@@ -37,15 +37,27 @@ def _init_llm_clients():
     # 3. OpenRouter
     openrouter_key = os.getenv("OPENROUTER_API_KEY")
     if openrouter_key:
+        openrouter_model = os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free")
         clients.append({
             "name": "openrouter",
             "client": OpenAI(api_key=openrouter_key, base_url="https://openrouter.ai/api/v1", max_retries=0),
-            "model": "meta-llama/llama-3.3-70b-instruct:free",
+            "model": openrouter_model,
             "timeout": 30,
             "type": "openai_compatible",
         })
 
-    # 4. Ollama local (native endpoint)
+    # 4. SubQ Savant (OpenAI-compatible, early access)
+    subq_key = os.getenv("SUBQ_API_KEY")
+    if subq_key:
+        clients.append({
+            "name": "subq",
+            "client": OpenAI(api_key=subq_key, base_url="https://api.subq.ai/v1", max_retries=0),
+            "model": "subq-savant-1.4",
+            "timeout": 60,
+            "type": "openai_compatible",
+        })
+
+    # 5. Ollama local (native endpoint)
     clients.append({
         "name": "ollama_local",
         "client": None,

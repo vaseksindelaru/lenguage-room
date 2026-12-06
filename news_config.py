@@ -39,6 +39,9 @@ LLM_MODELS_BY_PROVIDER = {
         "llama3.1:8b",
         "mistral:7b",
     ],
+    "subq": [
+        "subq-savant-1.4",
+    ],
 }
 
 # Default model per provider (used when config has no model yet)
@@ -48,6 +51,7 @@ LLM_DEFAULT_MODEL = {
     "cerebras": "gpt-oss-120b",
     "groq": "llama-3.1-8b-instant",
     "ollama": "qwen2.5:3b",
+    "subq": "subq-savant-1.4",
 }
 
 # ─── Valid summarize styles ────────────────────────────────────────────────

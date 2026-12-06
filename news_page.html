@@ -76,6 +76,7 @@
         <a href="/" class="module-btn active" data-section="rooms">🏠 Salas</a>
         <a href="/news" class="module-btn" data-section="briefing"></a>
         <a href="/chat" class="module-btn" data-section="chat">💬 Chat</a>
+        <a href="/dictionary" class="module-btn" data-section="dictionary">📖 Dictionary</a>
         <a href="#" class="module-btn disabled" data-section="library">📚 Library</a>
         <a href="#" class="module-btn disabled" data-section="story">📖 Story</a>
         <a href="#" class="module-btn disabled" data-section="productivity">$ Productivity</a>
@@ -168,12 +169,92 @@ async function refresh() {
     }
 }
 
-function read() {
-    const text = document.querySelector('.briefing-card .markdown')?.textContent;
-    if (!text) return;
-    const u = new SpeechSynthesisUtterance(text.slice(0, 4000));
-    u.lang = 'en-US'; u.rate = 0.9;
+// ─── Lectura en voz alta del briefing ───────────────────────────
+// Texto del briefing viene en markdown crudo: limpiar símbolos antes de leerlo,
+// trocear por frases (Chrome corta utterances largas) y encadenar sin cortes.
+function cleanForSpeech(text) {
+    return String(text || '')
+        .replace(/^\s*---\s*[\s\S]*?\s*---\s*\n/, '')   // frontmatter YAML
+        .replace(/```[\s\S]*?```/g, ' ')
+        .replace(/`([^`]*)`/g, '$1')
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/https?:\/\/\S+/g, ' ')
+        .replace(/^#{1,6}\s*/gm, '')
+        .replace(/^\s*[-*+]\s+/gm, '')
+        .replace(/^\s*\d+\.\s+/gm, '')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/\*([^*]+)\*/g, '$1')
+        .replace(/__([^_]+)__/g, '$1')
+        .replace(/_([^_]+)_/g, '$1')
+        .replace(/~~([^~]+)~~/g, '$1')
+        .replace(/^>\s?/gm, '')
+        .replace(/^\s*---+\s*$/gm, ' ')
+        .replace(/\|/g, ' ')
+        .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/gu, ' ')
+        .replace(/[•▪▫◦]/g, ' ')
+        .replace(/\s[—–-]\s/g, ', ')
+        .replace(/([\s"'.,;:!?])_([^_]+)_(?=[\s"'.,;:!?]|$)/g, '$1$2')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function splitIntoChunks(text, maxLen = 220) {
+    const sentences = text.match(/[^.!?]+[.!?]+["')\]]?\s*|\s*[^.!?]+$/g) || [text];
+    const chunks = [];
+    let cur = '';
+    for (const s of sentences) {
+        if (cur && (cur + s).length > maxLen) { chunks.push(cur.trim()); cur = ''; }
+        cur += s;
+    }
+    if (cur.trim()) chunks.push(cur.trim());
+    return chunks;
+}
+
+const readState = { queue: [], active: false, spoken: 0 };
+
+function stopReading() {
+    readState.queue = [];
+    readState.active = false;
+    try { speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+    const btn = document.getElementById('btnRead');
+    if (btn) btn.textContent = '🔊 Leer en voz alta';
+}
+
+function readNext() {
+    if (!readState.active) return;
+    if (!readState.queue.length) { stopReading(); return; }
+    const text = readState.queue.shift();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US';
+    u.rate = 0.95;
+    const voices = speechSynthesis.getVoices();
+    const v = voices.find(x => x.lang === 'en-US') || voices.find(x => x.lang.startsWith('en'));
+    if (v) u.voice = v;
+    u.onend = () => { readState.spoken++; readNext(); };
+    u.onerror = (e) => {
+        if (e.error === 'interrupted' || e.error === 'canceled') return;
+        readNext();
+    };
     speechSynthesis.speak(u);
+}
+
+function read() {
+    if (readState.active) { stopReading(); return; }
+    const raw = document.querySelector('.briefing-card .markdown')?.textContent || '';
+    const text = cleanForSpeech(raw);
+    if (!text) return;
+    readState.queue = splitIntoChunks(text);
+    readState.spoken = 0;
+    readState.active = true;
+    const btn = document.getElementById('btnRead');
+    if (btn) btn.textContent = '⏹ Detener lectura';
+    if (speechSynthesis.getVoices().length) {
+        readNext();
+    } else {
+        // Chrome: las voces cargan async
+        speechSynthesis.onvoiceschanged = () => { speechSynthesis.onvoiceschanged = null; readNext(); };
+    }
 }
 
 load();

@@ -44,3 +44,9 @@ build/
 
 # Local user config (per-instance, like .env)
 personas.json
+
+# Backups locales (pueden contener secretos)
+.env.bak*
+*.backup
+backup/
+snapshot/

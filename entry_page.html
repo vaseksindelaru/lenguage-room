@@ -256,6 +256,11 @@
                         <h3>Chat</h3>
                         <p>English practice conversation room</p>
                     </div>
+                    <div class="room-type-card" data-type="dictionary" data-route="/dictionary">
+                        <div class="emoji">📖</div>
+                        <h3>Dictionary</h3>
+                        <p>Vocabulary, translations and study room</p>
+                    </div>
                     <div class="room-type-card" data-type="library" data-route="#" disabled>
                         <div class="emoji">📚</div>
                         <h3>Library</h3>
@@ -294,10 +299,11 @@
 
 <script>
 const USER_ID = 'legacy_vaclav';
-const ROOM_ICONS = { conversation: '💬', news: '📰', assistant: '🤖', custom: '🛠' };
+const ROOM_ICONS = { conversation: '💬', news: '📰', assistant: '🤖', dictionary: '📖', custom: '🛠' };
 const ROOM_ROUTES = { 
     conversation: '/chat', 
     chat: '/chat',
+    dictionary: '/dictionary',
     news: '/news', 
     briefing: '/news',
     library: '/library',

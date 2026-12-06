@@ -1,0 +1,533 @@
+{
+  "meta": {
+    "description": "Diccionario base de KRK-9. Añade palabras propias desde la sala Diccionario o el gestor; este archivo no se modifica desde la app.",
+    "targetLanguage": "English",
+    "translationLanguages": [
+      "es",
+      "de"
+    ],
+    "source": "portado de roger_willkommen/wid-game/public/data/vocabulary.json"
+  },
+  "words": [
+    {
+      "word": "How's it going?",
+      "translation": "¿Cómo va?",
+      "translation1": "¿Cómo va?",
+      "translation2": "Wie läuft's?",
+      "category": "phrase",
+      "example": "Hey! How's it going today?",
+      "sceneRef": "",
+      "addedAt": 1764800000000
+    },
+    {
+      "word": "Nice to meet you",
+      "translation": "Encantado de conocerte",
+      "translation1": "Encantado de conocerte",
+      "translation2": "Freut mich",
+      "category": "phrase",
+      "example": "Nice to meet you — I'm Vaclav.",
+      "sceneRef": "",
+      "addedAt": 1764800060000
+    },
+    {
+      "word": "Long time no see",
+      "translation": "Cuánto tiempo sin verte",
+      "translation1": "Cuánto tiempo sin verte",
+      "translation2": "Lange nicht gesehen",
+      "category": "phrase",
+      "example": "Long time no see! How have you been?",
+      "sceneRef": "",
+      "addedAt": 1764800120000
+    },
+    {
+      "word": "take care",
+      "translation": "cuídate",
+      "translation1": "cuídate",
+      "translation2": "mach's gut",
+      "category": "phrase",
+      "example": "Take care, see you tomorrow.",
+      "sceneRef": "",
+      "addedAt": 1764800180000
+    },
+    {
+      "word": "no worries",
+      "translation": "no pasa nada",
+      "translation1": "no pasa nada",
+      "translation2": "kein Problem",
+      "category": "phrase",
+      "example": "No worries, it happens to everyone.",
+      "sceneRef": "",
+      "addedAt": 1764800240000
+    },
+    {
+      "word": "by the way",
+      "translation": "por cierto",
+      "translation1": "por cierto",
+      "translation2": "übrigens",
+      "category": "phrase",
+      "example": "By the way, did you get my email?",
+      "sceneRef": "",
+      "addedAt": 1764800300000
+    },
+    {
+      "word": "never mind",
+      "translation": "da igual, olvídalo",
+      "translation1": "da igual, olvídalo",
+      "translation2": "egal",
+      "category": "phrase",
+      "example": "Never mind, I'll do it later.",
+      "sceneRef": "",
+      "addedAt": 1764800360000
+    },
+    {
+      "word": "I'm not sure",
+      "translation": "no estoy seguro",
+      "translation1": "no estoy seguro",
+      "translation2": "ich bin mir nicht sicher",
+      "category": "phrase",
+      "example": "I'm not sure that's the right word.",
+      "sceneRef": "",
+      "addedAt": 1764800420000
+    },
+    {
+      "word": "Could you say that again?",
+      "translation": "¿Puedes repetirlo?",
+      "translation1": "¿Puedes repetirlo?",
+      "translation2": "Kannst du das wiederholen?",
+      "category": "phrase",
+      "example": "Sorry, could you say that again?",
+      "sceneRef": "",
+      "addedAt": 1764800480000
+    },
+    {
+      "word": "What do you mean?",
+      "translation": "¿Qué quieres decir?",
+      "translation1": "¿Qué quieres decir?",
+      "translation2": "Was meinst du?",
+      "category": "phrase",
+      "example": "What do you mean by that exactly?",
+      "sceneRef": "",
+      "addedAt": 1764800540000
+    },
+    {
+      "word": "it depends",
+      "translation": "depende",
+      "translation1": "depende",
+      "translation2": "es kommt darauf an",
+      "category": "phrase",
+      "example": "It depends on how much time we have.",
+      "sceneRef": "",
+      "addedAt": 1764800600000
+    },
+    {
+      "word": "fair enough",
+      "translation": "vale, justo",
+      "translation1": "vale, justo",
+      "translation2": "fair genug",
+      "category": "phrase",
+      "example": "Fair enough, that's a good point.",
+      "sceneRef": "",
+      "addedAt": 1764800660000
+    },
+    {
+      "word": "that makes sense",
+      "translation": "tiene sentido",
+      "translation1": "tiene sentido",
+      "translation2": "das ergibt Sinn",
+      "category": "phrase",
+      "example": "That makes sense now, thanks.",
+      "sceneRef": "",
+      "addedAt": 1764800720000
+    },
+    {
+      "word": "I'm looking forward to it",
+      "translation": "tengo ganas",
+      "translation1": "tengo ganas",
+      "translation2": "ich freue mich darauf",
+      "category": "phrase",
+      "example": "I'm looking forward to it.",
+      "sceneRef": "",
+      "addedAt": 1764800780000
+    },
+    {
+      "word": "overwhelmed",
+      "translation": "agobiado",
+      "translation1": "agobiado",
+      "translation2": "überfordert",
+      "category": "adjective",
+      "example": "I felt overwhelmed by the paperwork.",
+      "sceneRef": "",
+      "addedAt": 1764800840000
+    },
+    {
+      "word": "exhausted",
+      "translation": "agotado",
+      "translation1": "agotado",
+      "translation2": "erschöpft",
+      "category": "adjective",
+      "example": "I'm exhausted after that meeting.",
+      "sceneRef": "",
+      "addedAt": 1764800900000
+    },
+    {
+      "word": "relieved",
+      "translation": "aliviado",
+      "translation1": "aliviado",
+      "translation2": "erleichtert",
+      "category": "adjective",
+      "example": "I was relieved when the appointment worked out.",
+      "sceneRef": "",
+      "addedAt": 1764800960000
+    },
+    {
+      "word": "awkward",
+      "translation": "incómodo",
+      "translation1": "incómodo",
+      "translation2": "unangenehm",
+      "category": "adjective",
+      "example": "It was an awkward silence.",
+      "sceneRef": "",
+      "addedAt": 1764801020000
+    },
+    {
+      "word": "straightforward",
+      "translation": "sencillo, directo",
+      "translation1": "sencillo, directo",
+      "translation2": "unkompliziert",
+      "category": "adjective",
+      "example": "The process is pretty straightforward.",
+      "sceneRef": "",
+      "addedAt": 1764801080000
+    },
+    {
+      "word": "reliable",
+      "translation": "fiable",
+      "translation1": "fiable",
+      "translation2": "zuverlässig",
+      "category": "adjective",
+      "example": "He's a reliable colleague.",
+      "sceneRef": "",
+      "addedAt": 1764801140000
+    },
+    {
+      "word": "figure out",
+      "translation": "averiguar",
+      "translation1": "averiguar",
+      "translation2": "herausfinden",
+      "category": "verb",
+      "example": "I need to figure out the right form.",
+      "sceneRef": "",
+      "addedAt": 1764801200000
+    },
+    {
+      "word": "put off",
+      "translation": "posponer",
+      "translation1": "posponer",
+      "translation2": "aufschieben",
+      "category": "verb",
+      "example": "Don't put off the appointment again.",
+      "sceneRef": "",
+      "addedAt": 1764801260000
+    },
+    {
+      "word": "run into",
+      "translation": "encontrarse con",
+      "translation1": "encontrarse con",
+      "translation2": "zufällig treffen",
+      "category": "verb",
+      "example": "I ran into my neighbour at the office.",
+      "sceneRef": "",
+      "addedAt": 1764801320000
+    },
+    {
+      "word": "catch up",
+      "translation": "ponerse al día",
+      "translation1": "ponerse al día",
+      "translation2": "aufholen",
+      "category": "verb",
+      "example": "Let's catch up after the weekend.",
+      "sceneRef": "",
+      "addedAt": 1764801380000
+    },
+    {
+      "word": "give up",
+      "translation": "rendirse",
+      "translation1": "rendirse",
+      "translation2": "aufgeben",
+      "category": "verb",
+      "example": "Don't give up, you're improving.",
+      "sceneRef": "",
+      "addedAt": 1764801440000
+    },
+    {
+      "word": "show up",
+      "translation": "aparecer",
+      "translation1": "aparecer",
+      "translation2": "auftauchen",
+      "category": "verb",
+      "example": "He showed up twenty minutes late.",
+      "sceneRef": "",
+      "addedAt": 1764801500000
+    },
+    {
+      "word": "turn down",
+      "translation": "rechazar",
+      "translation1": "rechazar",
+      "translation2": "ablehnen",
+      "category": "verb",
+      "example": "She turned down the offer politely.",
+      "sceneRef": "",
+      "addedAt": 1764801560000
+    },
+    {
+      "word": "bring up",
+      "translation": "sacar un tema",
+      "translation1": "sacar un tema",
+      "translation2": "ansprechen",
+      "category": "verb",
+      "example": "I brought it up during the meeting.",
+      "sceneRef": "",
+      "addedAt": 1764801620000
+    },
+    {
+      "word": "look after",
+      "translation": "cuidar",
+      "translation1": "cuidar",
+      "translation2": "sich kümmern um",
+      "category": "verb",
+      "example": "Can you look after the keys?",
+      "sceneRef": "",
+      "addedAt": 1764801680000
+    },
+    {
+      "word": "get along",
+      "translation": "llevarse bien",
+      "translation1": "llevarse bien",
+      "translation2": "sich verstehen",
+      "category": "verb",
+      "example": "We get along really well.",
+      "sceneRef": "",
+      "addedAt": 1764801740000
+    },
+    {
+      "word": "deadline",
+      "translation": "plazo",
+      "translation1": "plazo",
+      "translation2": "Frist",
+      "category": "noun",
+      "example": "The deadline is next Friday.",
+      "sceneRef": "",
+      "addedAt": 1764801800000
+    },
+    {
+      "word": "meeting",
+      "translation": "reunión",
+      "translation1": "reunión",
+      "translation2": "Besprechung",
+      "category": "noun",
+      "example": "The meeting starts at nine.",
+      "sceneRef": "",
+      "addedAt": 1764801860000
+    },
+    {
+      "word": "feedback",
+      "translation": "comentarios",
+      "translation1": "comentarios",
+      "translation2": "Rückmeldung",
+      "category": "noun",
+      "example": "Thanks for the honest feedback.",
+      "sceneRef": "",
+      "addedAt": 1764801920000
+    },
+    {
+      "word": "workload",
+      "translation": "carga de trabajo",
+      "translation1": "carga de trabajo",
+      "translation2": "Arbeitslast",
+      "category": "noun",
+      "example": "My workload is heavy this week.",
+      "sceneRef": "",
+      "addedAt": 1764801980000
+    },
+    {
+      "word": "colleague",
+      "translation": "colega",
+      "translation1": "colega",
+      "translation2": "Kollege",
+      "category": "noun",
+      "example": "My colleague helped me with the form.",
+      "sceneRef": "",
+      "addedAt": 1764802040000
+    },
+    {
+      "word": "schedule",
+      "translation": "horario",
+      "translation1": "horario",
+      "translation2": "Zeitplan",
+      "category": "noun",
+      "example": "The schedule changed again.",
+      "sceneRef": "",
+      "addedAt": 1764802100000
+    },
+    {
+      "word": "follow-up",
+      "translation": "seguimiento",
+      "translation1": "seguimiento",
+      "translation2": "Nachfassen",
+      "category": "noun",
+      "example": "I'll send a follow-up email.",
+      "sceneRef": "",
+      "addedAt": 1764802160000
+    },
+    {
+      "word": "appointment",
+      "translation": "cita",
+      "translation1": "cita",
+      "translation2": "Termin",
+      "category": "noun",
+      "example": "I have an appointment at the Bürgeramt.",
+      "sceneRef": "",
+      "addedAt": 1764802220000
+    },
+    {
+      "word": "form",
+      "translation": "formulario",
+      "translation1": "formulario",
+      "translation2": "Formular",
+      "category": "noun",
+      "example": "Fill in this form, please.",
+      "sceneRef": "",
+      "addedAt": 1764802280000
+    },
+    {
+      "word": "receipt",
+      "translation": "recibo",
+      "translation1": "recibo",
+      "translation2": "Quittung",
+      "category": "noun",
+      "example": "Keep the receipt, just in case.",
+      "sceneRef": "",
+      "addedAt": 1764802340000
+    },
+    {
+      "word": "queue",
+      "translation": "cola",
+      "translation1": "cola",
+      "translation2": "Schlange",
+      "category": "noun",
+      "example": "There was a long queue outside.",
+      "sceneRef": "",
+      "addedAt": 1764802400000
+    },
+    {
+      "word": "neighbour",
+      "translation": "vecino",
+      "translation1": "vecino",
+      "translation2": "Nachbar",
+      "category": "noun",
+      "example": "My neighbour told me about it.",
+      "sceneRef": "",
+      "addedAt": 1764802460000
+    },
+    {
+      "word": "landlord",
+      "translation": "casero",
+      "translation1": "casero",
+      "translation2": "Vermieter",
+      "category": "noun",
+      "example": "The landlord signed the contract.",
+      "sceneRef": "",
+      "addedAt": 1764802520000
+    },
+    {
+      "word": "insurance",
+      "translation": "seguro",
+      "translation1": "seguro",
+      "translation2": "Versicherung",
+      "category": "noun",
+      "example": "Do you have health insurance?",
+      "sceneRef": "",
+      "addedAt": 1764802580000
+    },
+    {
+      "word": "registration",
+      "translation": "registro",
+      "translation1": "registro",
+      "translation2": "Anmeldung",
+      "category": "noun",
+      "example": "The registration took two hours.",
+      "sceneRef": "",
+      "addedAt": 1764802640000
+    },
+    {
+      "word": "in a row",
+      "translation": "seguido",
+      "translation1": "seguido",
+      "translation2": "hintereinander",
+      "category": "expression",
+      "example": "Three appointments in a row — exhausting.",
+      "sceneRef": "",
+      "addedAt": 1764802700000
+    },
+    {
+      "word": "sooner or later",
+      "translation": "tarde o temprano",
+      "translation1": "tarde o temprano",
+      "translation2": "früher oder später",
+      "category": "expression",
+      "example": "Sooner or later you'll get used to it.",
+      "sceneRef": "",
+      "addedAt": 1764802760000
+    },
+    {
+      "word": "meanwhile",
+      "translation": "mientras tanto",
+      "translation1": "mientras tanto",
+      "translation2": "inzwischen",
+      "category": "expression",
+      "example": "Meanwhile, I kept reading the news.",
+      "sceneRef": "",
+      "addedAt": 1764802820000
+    },
+    {
+      "word": "breakthrough",
+      "translation": "avance",
+      "translation1": "avance",
+      "translation2": "Durchbruch",
+      "category": "noun",
+      "example": "That was a real breakthrough for me.",
+      "sceneRef": "",
+      "addedAt": 1764802880000
+    },
+    {
+      "word": "trade-off",
+      "translation": "contrapartida",
+      "translation1": "contrapartida",
+      "translation2": "Kompromiss",
+      "category": "noun",
+      "example": "There's always a trade-off.",
+      "sceneRef": "",
+      "addedAt": 1764802940000
+    },
+    {
+      "word": "bias",
+      "translation": "sesgo",
+      "translation1": "sesgo",
+      "translation2": "Verzerrung",
+      "category": "noun",
+      "example": "The article has an obvious bias.",
+      "sceneRef": "",
+      "addedAt": 1764803000000
+    },
+    {
+      "word": "burnout",
+      "translation": "agotamiento",
+      "translation1": "agotamiento",
+      "translation2": "Burnout",
+      "category": "noun",
+      "example": "Burnout is common in that job.",
+      "sceneRef": "",
+      "addedAt": 1764803060000
+    }
+  ]
+}

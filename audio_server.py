@@ -674,6 +674,156 @@ async def rooms_delete_handler(request):
     
     return web.json_response({"success": True, "deleted_id": room_id})
 
+# ─── Dictionary API (sala Diccionario) ─────────────────────────────────────
+_LANG_NAMES = {
+    "en": "English", "es": "Spanish", "de": "German", "fr": "French",
+    "pt": "Portuguese", "it": "Italian", "cs": "Czech", "pl": "Polish",
+    "ru": "Russian", "uk": "Ukrainian", "tr": "Turkish", "ar": "Arabic",
+}
+
+
+def _dict_llm_sync(system: str, user: str) -> str:
+    """Llamada bloqueante al primer proveedor vivo (Cerebras). Se ejecuta en thread."""
+    from openai import OpenAI
+    key = os.getenv("CEREBRAS_API_KEY")
+    if not key:
+        raise RuntimeError("CEREBRAS_API_KEY no configurada")
+    client = OpenAI(api_key=key, base_url="https://api.cerebras.ai/v1", max_retries=0)
+    resp = client.chat.completions.create(
+        model="gpt-oss-120b",
+        messages=[
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
+        temperature=0.2,
+        max_tokens=400,
+        timeout=20,
+    )
+    return resp.choices[0].message.content
+
+
+def _parse_json_block(raw: str) -> dict:
+    """Extrae el primer objeto JSON de una respuesta del LLM."""
+    if not raw:
+        return {}
+    text = raw.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```[a-zA-Z]*\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+    start = text.find("{")
+    end = text.rfind("}")
+    if start < 0 or end <= start:
+        return {}
+    try:
+        return json.loads(text[start:end + 1])
+    except Exception:
+        return {}
+
+
+async def _mymemory_translate(text: str, src: str, dst: str) -> str:
+    """Traducción sin clave vía MyMemory (fallback cuando ningún LLM responde)."""
+    if not text or not dst:
+        return ""
+    try:
+        params = {"q": text, "langpair": f"{src or 'en'}|{dst}"}
+        async with aiohttp.ClientSession() as session:
+            async with session.get(
+                "https://api.mymemory.translated.net/get",
+                params=params,
+                timeout=aiohttp.ClientTimeout(total=12),
+            ) as resp:
+                if resp.status != 200:
+                    return ""
+                data = await resp.json()
+    except Exception as e:
+        logger.warning(f"⚠️ MyMemory falló ({dst}): {e}")
+        return ""
+    out = ((data or {}).get("responseData") or {}).get("translatedText") or ""
+    out = str(out).strip().strip('"').strip()
+    if not out or out.lower() == text.lower():
+        return ""
+    return out
+
+
+async def dict_translate_handler(request):
+    """POST /api/dictionary/translate {word, trans1, trans2, sourceLang}"""
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"error": "Invalid JSON"}, status=400)
+
+    word = (body.get("word") or "").strip()
+    if not word:
+        return web.json_response({"error": "word required"}, status=400)
+
+    trans1 = (body.get("trans1") or "es").strip()
+    trans2 = (body.get("trans2") or "").strip()
+    source_lang = (body.get("sourceLang") or "en").strip()
+
+    t1_name = _LANG_NAMES.get(trans1, trans1 or "Spanish")
+    t2_name = _LANG_NAMES.get(trans2, trans2) if trans2 else None
+    src_name = _LANG_NAMES.get(source_lang, source_lang)
+
+    system = (
+        "You are a bilingual dictionary assistant for a language learner. "
+        "Answer ONLY with a compact JSON object, no markdown, no comments."
+    )
+    user = (
+        f"The learner studies English. Input in {src_name}: {word!r}. "
+        f'"translation1" must be in {t1_name}. '
+        + (f'"translation2" must be in {t2_name}. ' if t2_name else '"translation2" must be an empty string. ')
+        + 'If the input is already English, "word_en" is identical. '
+        + '"category" must be one of: noun, verb, adjective, adverb, preposition, phrase, expression, general. '
+        + '"example" must be a short natural English sentence using the word. '
+        + 'Return exactly this JSON shape: '
+        + '{"word_en": "...", "translation1": "...", "translation2": "...", "category": "...", "example": "..."}'
+    )
+
+    raw = None
+    try:
+        raw = await asyncio.wait_for(asyncio.to_thread(_dict_llm_sync, system, user), timeout=12)
+    except Exception as e:
+        logger.warning(f"⚠️ dict translate (cerebras) falló: {e}")
+
+    if not raw:
+        # Fallback sin LLM: traducción directa multilingüe (en paralelo)
+        t1_task = _mymemory_translate(word, source_lang or "en", trans1) if trans1 else None
+        t2_task = _mymemory_translate(word, source_lang or "en", trans2) if trans2 else None
+        results = await asyncio.gather(*[t for t in (t1_task, t2_task) if t]) if (t1_task or t2_task) else []
+        it = iter(results)
+        t1_txt = next(it, "") if t1_task else ""
+        t2_txt = next(it, "") if t2_task else ""
+        if not t1_txt and not t2_txt:
+            return web.json_response({"error": "Traducción no disponible (sin LLM y sin respuesta de MyMemory)"}, status=503)
+        return web.json_response({
+            "word_en": word if (source_lang or "en") == "en" else "",
+            "translation1": t1_txt,
+            "translation2": t2_txt,
+            "category": "general",
+            "example": "",
+            "source": "mymemory",
+        })
+
+    data = _parse_json_block(raw)
+    if not data:
+        return web.json_response({"error": "Respuesta LLM inválida", "raw": raw[:400]}, status=502)
+
+    data.setdefault("word_en", word)
+    data.setdefault("translation1", "")
+    data.setdefault("translation2", "")
+    data.setdefault("category", "general")
+    data.setdefault("example", "")
+    return web.json_response(data)
+
+
+async def dict_image_import_handler(request):
+    """POST /api/dictionary/import/image — OCR no implementado todavía."""
+    return web.json_response(
+        {"error": "Importación desde imagen no disponible (falta OCR). Usa CSV, JSON o TXT."},
+        status=501,
+    )
+
+
 # ─── Server Setup ──────────────────────────────────────────────────────────
 @web.middleware
 async def error_middleware(request, handler):
@@ -801,11 +951,20 @@ async def start_audio_server():
     # ─── Entry/Page Routes (nuevas páginas) ──────────────────────────
     assistant_route = app.router.add_get('/assistant', lambda r: web.FileResponse("./assistant_page.html"))
     news_route = app.router.add_get('/news', lambda r: web.FileResponse("./news_page.html"))
+    dictionary_route = app.router.add_get('/dictionary', lambda r: web.FileResponse("./dictionary_page.html"))
+    dictionary_gestor_route = app.router.add_get('/dictionary-gestor', lambda r: web.FileResponse("./dictionary-gestor.html"))
+    dict_data_static = app.router.add_static('/dict-data/', path='./dict-data', name='dictdata')
+    dict_translate_route = app.router.add_post('/api/dictionary/translate', dict_translate_handler)
+    dict_image_route = app.router.add_post('/api/dictionary/import/image', dict_image_import_handler)
     rooms_get_route = app.router.add_get('/api/rooms', rooms_get_handler)
     rooms_post_route = app.router.add_post('/api/rooms', rooms_post_handler)
     rooms_delete_route = app.router.add_delete('/api/rooms/{room_id}', rooms_delete_handler)
     cors.add(assistant_route)
     cors.add(news_route)
+    cors.add(dictionary_route)
+    cors.add(dictionary_gestor_route)
+    cors.add(dict_translate_route)
+    cors.add(dict_image_route)
     cors.add(rooms_get_route)
     cors.add(rooms_post_route)
     cors.add(rooms_delete_route)

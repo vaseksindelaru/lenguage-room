@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📖 KRK-9 — Diccionario</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: 'Inter', sans-serif;
+    background: #0f172a;
+    color: #f1f5f9;
+    overflow: hidden;
+  }
+
+  /* ─── Top Nav Bar (mismo patrón que el resto de KRK-9) ─── */
+  .top-nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 1001;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 20px; background: rgba(22,33,62,0.85);
+    backdrop-filter: blur(12px); border-bottom: 1px solid #2a2a4a;
+    height: 56px;
+  }
+  .top-nav a { color: #ccc; text-decoration: none; font-size: .9rem; font-weight: 600;
+    padding: 6px 14px; border-radius: 8px; transition: all .15s; }
+  .top-nav a:hover { background: rgba(88,101,242,0.15); color: #5865f2; }
+  .top-nav a.active { background: rgba(88,101,242,0.2); color: #5865f2; border-bottom: 2px solid #5865f2; }
+  .top-nav .brand { color: #5865f2; font-size: 1.1rem; font-weight: 700; }
+  .top-nav .nav-links { display: flex; gap: 6px; align-items: center; }
+
+  /* ─── Host del overlay del diccionario ─── */
+  #dict-overlay-host {
+    position: fixed;
+    inset: 56px 0 0 0;
+    display: flex;
+  }
+
+  /* Fallback de carga */
+  #dict-boot {
+    position: absolute; inset: 0; display: flex; align-items: center;
+    justify-content: center; flex-direction: column; gap: 10px;
+    color: #64748b; font-size: 14px;
+  }
+  #dict-boot.hidden { display: none; }
+  #dict-boot .err { color: #f87171; font-weight: 600; }
+</style>
+</head>
+<body>
+  <nav class="top-nav">
+    <a href="/" class="brand">🎧 KRK-9</a>
+    <div class="nav-links">
+      <a href="/">🏠 Salas</a>
+      <a href="/chat">💬 Practice</a>
+      <a href="/news">📰 Briefing</a>
+      <a href="/assistant">🤖 Assistant</a>
+      <a href="/dictionary" class="active">📖 Diccionario</a>
+      <a href="/dictionary-gestor" title="Gestor del diccionario">🗂️</a>
+    </div>
+  </nav>
+
+  <div id="dict-overlay-host">
+    <div id="dict-boot">⏳ Cargando diccionario…</div>
+  </div>
+
+<script type="module">
+  import { DictionaryPage } from '/static/dict/DictionaryPage.js';
+
+  (async () => {
+    const boot = document.getElementById('dict-boot');
+    try {
+      const page = new DictionaryPage();
+      page.init('dict-overlay-host');
+      await page.mount();
+      boot?.classList.add('hidden');
+      window.__dictPage = page;
+    } catch (e) {
+      console.error(e);
+      if (boot) boot.innerHTML = '<div class="err">⚠️ No se pudo cargar el diccionario</div><div>' + (e?.message || e) + '</div>';
+    }
+  })();
+</script>
+</body>
+</html>
