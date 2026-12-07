@@ -101,6 +101,7 @@
     <div class="controls">
         <button class="btn-primary" id="btnRefresh" onclick="refresh()">🔄 Generar briefing</button>
         <button class="btn-secondary" id="btnRead" onclick="read()" disabled>🔊 Leer en voz alta</button>
+        <button class="btn-secondary" id="btnPin" onclick="pinToRooms()">📌 Añadir al inicio</button>
         <button class="btn-secondary" id="btnSettings" onclick="window.location.href='/news-config'">⚙️ Configuración</button>
     </div>
 
@@ -139,6 +140,28 @@ async function load() {
     } catch (e) {
         content.innerHTML = `<div class="empty-state"><div class="icon">❌</div><p>Error cargando briefing</p></div>`;
         showToast('Error: ' + e.message, true);
+    }
+}
+
+async function pinToRooms() {
+    // Colgar el briefing como sala en la página de inicio
+    try {
+        const r = await fetch(`/api/rooms?user_id=${USER_ID}`);
+        const data = await r.json();
+        if ((data.rooms || []).some(x => x.type === 'briefing' || x.type === 'news')) {
+            showToast('📌 El briefing ya está en el inicio');
+            return;
+        }
+        const resp = await fetch('/api/rooms', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ user_id: USER_ID, room_type: 'briefing', name: 'Morning Briefing' })
+        });
+        const res = await resp.json();
+        if (res.success) showToast('📌 Briefing añadido al inicio');
+        else showToast('❌ ' + (res.error || 'No se pudo añadir'), true);
+    } catch (e) {
+        showToast('❌ ' + e.message, true);
     }
 }
 

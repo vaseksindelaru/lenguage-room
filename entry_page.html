@@ -299,7 +299,7 @@
 
 <script>
 const USER_ID = 'legacy_vaclav';
-const ROOM_ICONS = { conversation: '💬', news: '📰', assistant: '🤖', dictionary: '📖', custom: '🛠' };
+const ROOM_ICONS = { conversation: '💬', news: '📰', briefing: '📰', assistant: '🤖', dictionary: '📖', custom: '🛠' };
 const ROOM_ROUTES = { 
     conversation: '/chat', 
     chat: '/chat',
@@ -366,7 +366,7 @@ async function load() {
   for (const room of data.rooms) {
     const div = document.createElement('div');
     div.className = 'card' + (room.enabled === false ? ' disabled' : '');
-    const desc = room.type === 'news' ? (room.config?.sources?.map(s=>s.name).join(', ') || 'RSS') : room.type;
+    const desc = (room.type === 'news' || room.type === 'briefing') ? (room.config?.sources?.map(s=>s.name).join(', ') || 'RSS') : room.type;
     
     // Room actions: Play (enter) and Delete (trash)
     const actionsHtml = room.enabled !== false ? `
