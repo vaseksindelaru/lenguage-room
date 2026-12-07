@@ -78,6 +78,9 @@
   .portal-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 20px; }
   .portal-tools .btn-primary, .portal-tools .btn-secondary { font-size: .78rem; padding: 7px 14px; }
   .portal-notes { font-size: .75rem; color: #777; font-style: italic; margin-bottom: 16px; }
+  .extra-section { white-space: pre-wrap; font-size: .8rem; line-height: 1.55; color: #333;
+    border-top: 1px solid #ddd; margin: 26px 0 0; padding-top: 16px; }
+  .extra-section a { color: #1a4f8a; word-break: break-all; }
 
   article.story { border-bottom: 1px solid #2a2a4a; padding: 18px 0 22px; }
   article.story:last-child { border-bottom: none; }
@@ -159,6 +162,7 @@
         </div>
         <div class="portal-notes" id="ibbexNotes"></div>
         <div id="ibbexItems"></div>
+        <div id="ibbexExtra"></div>
     </div>
 </div>
 
@@ -397,6 +401,16 @@ function ibbexRender(report) {
                 <button class="btn-secondary" onclick="ibbexFeedback('${it.id}', false)">👎 Dislike</button>
             </div>
         </article>`;
+    }).join('');
+
+    // Secciones extra (videos, repos, modelos): texto ya generado en IBBEX.
+    const extra = document.getElementById('ibbexExtra');
+    const blocks = report.extra_sections || [];
+    extra.innerHTML = blocks.map(b => {
+        const esc = b.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+        const linked = esc.replace(/(https?:\/\/[^\s)]+)/g,
+            '<a href="$1" target="_blank" rel="noopener">$1</a>');
+        return `<section class="extra-section">${linked}</section>`;
     }).join('');
 }
 

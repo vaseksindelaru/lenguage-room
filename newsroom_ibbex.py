@@ -157,6 +157,7 @@ def briefing(max_items: int | None = None, rank: dict | None = None) -> dict:
         "generated_at": rank.get("generated_at"),
         "items": len(rank.get("items", [])),
         "sections": sections,
+        "extra_sections": rank.get("extra_sections", []),
         "notes": rank.get("ranking_notes", []),
     }
 
@@ -175,7 +176,22 @@ def speech_text(briefing_data: dict, max_items: int = 6) -> str:
             for p in (it.get("body") or [])[:2]:
                 parts.append(p)
     if n == 0:
-        parts.append("No hay noticias relevantes en esta edición.")
+        parts.append("Sin noticias nuevas en esta edición.")
+    # Secciones extra: solo las que tienen contenido leíble (las viñetas con URL
+    # y los símbolos no se leen bien en voz alta).
+    for block in briefing_data.get("extra_sections") or []:
+        head = block.splitlines()[0] if block else ""
+        if "🎥" in head:
+            parts.append("Videos nuevos de YouTube: sin canales configurados por ahora."
+                         if "No hay canales" in block else "Videos nuevos de YouTube.")
+        elif "💡" in head:
+            repos = [ln.split(" – ")[0][2:] for ln in block.splitlines() if ln.startswith("- ")]
+            if repos:
+                parts.append(f"Proyectos nuevos en GitHub: {', '.join(repos[:5])}.")
+        elif "🤖" in head:
+            models = [ln.split(" – ")[0][2:] for ln in block.splitlines() if ln.startswith("- ")]
+            if models:
+                parts.append(f"Modelos destacados en Hugging Face: {', '.join(models[:3])}.")
     return "\n\n".join(parts)
 
 
