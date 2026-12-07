@@ -76,30 +76,10 @@ DEFAULT_NEWS_CONFIG = {
         "retry_delay_seconds": 10,
     },
     "sources": [
-        {"id": "the-decoder", "name": "The Decoder", "type": "rss",
-         "url": "https://the-decoder.com/feed/",
-         "enabled": True,  "max_items_per_source": 5,
-         "keywords_filter": "", "exclude_keywords": "", "language": "en"},
-        {"id": "marktechpost", "name": "MarkTechPost", "type": "rss",
-         "url": "https://marktechpost.com/feed/",
-         "enabled": True,  "max_items_per_source": 5,
-         "keywords_filter": "", "exclude_keywords": "", "language": "en"},
-        {"id": "arstechnica", "name": "Ars Technica", "type": "rss",
-         "url": "https://feeds.arstechnica.com/arstechnica/index",
-         "enabled": True,  "max_items_per_source": 5,
-         "keywords_filter": "", "exclude_keywords": "", "language": "en"},
-        {"id": "singularitynet", "name": "SingularityNET", "type": "rss",
-         "url": "https://singularitynet.io/feed/",
-         "enabled": True,  "max_items_per_source": 5,
-         "keywords_filter": "", "exclude_keywords": "", "language": "en"},
-        {"id": "huggingface", "name": "Hugging Face Blog", "type": "rss",
-         "url": "https://huggingface.co/blog/rss.xml",
-         "enabled": True,  "max_items_per_source": 5,
-         "keywords_filter": "", "exclude_keywords": "", "language": "en"},
-        {"id": "ai-weekly", "name": "AI Weekly", "type": "rss",
-         "url": "https://aiweekly.co/feed/",
-         "enabled": True,  "max_items_per_source": 5,
-         "keywords_filter": "", "exclude_keywords": "", "language": "en"},
+        # 2026-12-07: fuentes antiguas eliminadas. El News Room IBBEX
+        # (/api/news/ibbex/*) usa el catálogo de ~/artur-projects/ibbex
+        # config/newsources.yaml. Las fuentes añadidas aquí se usan para el
+        # briefing LLM clásico (news_room.generate_briefing).
     ],
     "agent": {
         "llm_model": "meta-llama/llama-3.3-70b-instruct:free",

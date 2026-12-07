@@ -22,6 +22,15 @@ async def news_config_get_handler(request):
     uid = request.query.get("user_id", "legacy_vaclav")
     state = load_state()
     cfg = get_news_config(state, uid)
+    # krk9 es espejo de IBBEX: el catálogo de fuentes se lee de IBBEX en vivo
+    # (13 fuentes). Si IBBEX no está disponible se usan los defaults locales.
+    try:
+        import newsroom_ibbex
+        if newsroom_ibbex.available():
+            cfg["sources"] = newsroom_ibbex.mirror_sources()
+            cfg["sources_mirrored_from"] = "ibbex"
+    except Exception as e:
+        logger.warning(f"IBBEX mirror de fuentes no disponible: {e}")
     # Find last run
     user = state.get("users", {}).get(uid, {})
     last_run = None
@@ -230,8 +239,168 @@ async def news_interests_handler(request):
     return web.json_response(result)
 
 
+# ─── IBBEX News Room (núcleo en ~/artur-projects/ibbex/newsroom) ─────────────
+
+def _ibbex_unavailable(web):
+    import newsroom_ibbex
+    return web.json_response(
+        {"error": "IBBEX newsroom unavailable", "detail": newsroom_ibbex.last_error()},
+        status=503,
+    )
+
+
+async def ibbex_refresh_handler(request):
+    """POST /api/news/ibbex/refresh {user_id} — genera y devuelve el JSON IBBEX."""
+    from aiohttp import web
+    import asyncio
+    import newsroom_ibbex
+    if not newsroom_ibbex.available():
+        return _ibbex_unavailable(web)
+    uid = "legacy_vaclav"
+    try:
+        uid = (await request.json()).get("user_id") or uid
+    except Exception:
+        pass
+    try:
+        report = await asyncio.wait_for(
+            asyncio.to_thread(newsroom_ibbex.rank_news), timeout=300)
+        # Cada nuevo briefing actualiza el contexto que ven los agentes del chat.
+        ctx = newsroom_ibbex.sync_news_context(report, uid)
+    except asyncio.TimeoutError:
+        return web.json_response({"error": "IBBEX refresh timed out (300s)"}, status=504)
+    except Exception as e:
+        logger.error(f"IBBEX refresh failed: {e}")
+        return web.json_response({"error": str(e)}, status=500)
+    return web.json_response({"ok": True, "report": report, "context": ctx})
+
+
+async def ibbex_latest_handler(request):
+    """GET /api/news/ibbex/latest?user_id=<uid> — último JSON IBBEX."""
+    from aiohttp import web
+    import newsroom_ibbex
+    if not newsroom_ibbex.available():
+        return _ibbex_unavailable(web)
+    try:
+        report = newsroom_ibbex.latest()
+    except Exception as e:
+        logger.error(f"IBBEX latest failed: {e}")
+        return web.json_response({"error": str(e)}, status=500)
+    if not report:
+        return web.json_response(
+            {"error": "no IBBEX report yet", "hint": "POST /api/news/ibbex/refresh"},
+            status=404)
+    return web.json_response({"ok": True, "report": report})
+
+
+async def ibbex_feedback_handler(request):
+    """POST /api/news/ibbex/feedback {user_id, item_id, like, reasons[]}."""
+    from aiohttp import web
+    import newsroom_ibbex
+    if not newsroom_ibbex.available():
+        return _ibbex_unavailable(web)
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"error": "Invalid JSON"}, status=400)
+    item_id = (body.get("item_id") or "").strip()
+    like = body.get("like")
+    reasons = body.get("reasons") or []
+    if not item_id or not isinstance(like, bool):
+        return web.json_response(
+            {"error": "Missing item_id or boolean like"}, status=400)
+    if not isinstance(reasons, list):
+        return web.json_response({"error": "reasons must be a list"}, status=400)
+    try:
+        result = newsroom_ibbex.apply_feedback(item_id, like, [str(r) for r in reasons])
+    except Exception as e:
+        logger.error(f"IBBEX feedback failed: {e}")
+        return web.json_response({"error": str(e)}, status=500)
+    return web.json_response(result)
+
+
+async def ibbex_briefing_handler(request):
+    """GET /api/news/ibbex/briefing?user_id=<uid>&max_items=N
+
+    Espejo del News Room de IBBEX: mismo ranking, agrupado por tema y en prosa.
+    """
+    from aiohttp import web
+    import asyncio
+    import newsroom_ibbex
+    if not newsroom_ibbex.available():
+        return _ibbex_unavailable(web)
+    try:
+        max_items = int(request.query.get("max_items", "0")) or None
+    except ValueError:
+        max_items = None
+    try:
+        rank = await asyncio.wait_for(
+            asyncio.to_thread(lambda: newsroom_ibbex.rank_news(max_items=max_items)),
+            timeout=300)
+        data = newsroom_ibbex.briefing(max_items=max_items, rank=rank)
+    except asyncio.TimeoutError:
+        return web.json_response({"error": "IBBEX briefing timed out (300s)"}, status=504)
+    except Exception as e:
+        logger.error(f"IBBEX briefing failed: {e}")
+        return web.json_response({"error": str(e)}, status=500)
+    return web.json_response({"ok": True, **data})
+
+
+async def ibbex_speech_handler(request):
+    """POST /api/news/ibbex/speech {user_id, max_items} -> texto plano para TTS."""
+    from aiohttp import web
+    import newsroom_ibbex
+    if not newsroom_ibbex.available():
+        return _ibbex_unavailable(web)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    max_items = int(body.get("max_items") or 6)
+    try:
+        rank = newsroom_ibbex.latest()
+        if rank is None:
+            rank = newsroom_ibbex.rank_news()
+        data = newsroom_ibbex.briefing(rank=rank)
+        text = newsroom_ibbex.speech_text(data, max_items=max_items)
+    except Exception as e:
+        logger.error(f"IBBEX speech failed: {e}")
+        return web.json_response({"error": str(e)}, status=500)
+    return web.json_response({"ok": True, "text": text})
+
+
+async def ibbex_sources_handler(request):
+    """GET /api/news/ibbex/sources — catálogo espejo de IBBEX (solo lectura)."""
+    from aiohttp import web
+    import newsroom_ibbex
+    if not newsroom_ibbex.available():
+        return _ibbex_unavailable(web)
+    try:
+        sources = newsroom_ibbex.mirror_sources()
+    except Exception as e:
+        logger.error(f"IBBEX sources failed: {e}")
+        return web.json_response({"error": str(e)}, status=500)
+    return web.json_response({"ok": True, "sources": sources,
+                              "count": len(sources), "readonly": True})
+
+
+async def ibbex_profile_handler(request):
+    """GET /api/news/ibbex/profile?user_id=<uid> — pesos resumidos."""
+    from aiohttp import web
+    import newsroom_ibbex
+    if not newsroom_ibbex.available():
+        return _ibbex_unavailable(web)
+    try:
+        return web.json_response({"ok": True, "profile": newsroom_ibbex.profile()})
+    except Exception as e:
+        logger.error(f"IBBEX profile failed: {e}")
+        return web.json_response({"error": str(e)}, status=500)
+
+
 def register_news_routes(app):
-    """Register all news room routes on the app."""
+    """Register all news room routes on the app (idempotente)."""
+    if app.get("_news_gui_routes_registered"):
+        return
+    app["_news_gui_routes_registered"] = True
     app.router.add_get('/news-config', news_gui_handler)
     app.router.add_get('/api/news/config', news_config_get_handler)
     app.router.add_post('/api/news/config', news_config_post_handler)
@@ -244,3 +413,11 @@ def register_news_routes(app):
     app.router.add_post('/api/news/chat', news_chat_handler)
     app.router.add_post('/api/news/like', news_like_handler)
     app.router.add_get('/api/news/interests', news_interests_handler)
+    # IBBEX News Room
+    app.router.add_post('/api/news/ibbex/refresh', ibbex_refresh_handler)
+    app.router.add_get('/api/news/ibbex/latest', ibbex_latest_handler)
+    app.router.add_post('/api/news/ibbex/feedback', ibbex_feedback_handler)
+    app.router.add_get('/api/news/ibbex/profile', ibbex_profile_handler)
+    app.router.add_get('/api/news/ibbex/briefing', ibbex_briefing_handler)
+    app.router.add_post('/api/news/ibbex/speech', ibbex_speech_handler)
+    app.router.add_get('/api/news/ibbex/sources', ibbex_sources_handler)

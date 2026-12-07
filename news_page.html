@@ -68,6 +68,46 @@
       .top-nav a { font-size: .75rem; padding: 4px 8px; }
       .container { padding: 0 12px; }
   }
+
+  /* ─── IBBEX News Portal ───────────────────── */
+  .portal { max-width: 860px; margin: 0 auto; }
+  .portal-masthead { border-bottom: 3px double #2a2a4a; padding-bottom: 14px; margin-bottom: 20px; }
+  .portal-masthead h1 { font-family: Georgia, 'Times New Roman', serif; font-size: 2.1rem;
+      letter-spacing: -.02em; color: #fff; margin-bottom: 4px; }
+  .portal-masthead .tagline { color: #888; font-size: .8rem; }
+  .portal-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 20px; }
+  .portal-tools .btn-primary, .portal-tools .btn-secondary { font-size: .78rem; padding: 7px 14px; }
+  .portal-notes { font-size: .75rem; color: #777; font-style: italic; margin-bottom: 16px; }
+
+  article.story { border-bottom: 1px solid #2a2a4a; padding: 18px 0 22px; }
+  article.story:last-child { border-bottom: none; }
+  .story .kicker { font-size: .68rem; letter-spacing: .12em; text-transform: uppercase;
+      color: #5865f2; font-weight: 700; margin-bottom: 6px; }
+  .story h2 { font-family: Georgia, 'Times New Roman', serif; font-size: 1.4rem;
+      line-height: 1.25; margin: 0 0 8px; }
+  .story h2 a { color: #fff; text-decoration: none; }
+  .story h2 a:hover { color: #5865f2; text-decoration: underline; }
+  .story .dek { font-size: .95rem; color: #b9b9c9; font-style: italic; margin-bottom: 8px; }
+  .story .byline { font-size: .7rem; color: #777; text-transform: uppercase;
+      letter-spacing: .06em; margin-bottom: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .story .body p { font-size: .9rem; line-height: 1.65; color: #d5d5e0; margin: 0 0 12px; }
+  .story .body p:first-child::first-letter { font-family: Georgia, serif; float: left;
+      font-size: 2.6rem; line-height: .9; padding: 2px 8px 0 0; color: #5865f2; }
+  .story .meta-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
+      font-size: .7rem; color: #888; margin-bottom: 10px; }
+  .story .score { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .story .facts { background: rgba(88,101,242,.06); border-left: 3px solid #5865f2;
+      padding: 8px 12px; margin: 12px 0; font-size: .78rem; color: #aab; }
+  .story .facts li { margin: 3px 0; list-style: none; }
+  .story .rate { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .story .rate select { background: #1e1e36; color: #ccc; border: 1px solid #2a2a4a;
+      border-radius: 6px; font-size: .72rem; padding: 3px; max-width: 280px; }
+  .story .rate button { font-size: .72rem; padding: 4px 10px; }
+  .story.decided { opacity: .55; }
+  .story .already { font-size: .72rem; color: #57f287; }
+  .portal-empty { text-align: center; padding: 48px 20px; color: #666; }
+  .portal-empty .icon { font-size: 3rem; margin-bottom: 12px; }
+  .profile-line { font-size: .72rem; color: #888; margin-top: 8px; }
 </style>
 <!-- ─── Top Navigation Bar ─────────────────────── -->
 <nav class="top-nav" id="top-nav">
@@ -99,13 +139,27 @@
     <p class="subtitle">Resumen diario de noticias en inglés — práctica de lectura y escucha</p>
 
     <div class="controls">
-        <button class="btn-primary" id="btnRefresh" onclick="refresh()">🔄 Generar briefing</button>
-        <button class="btn-secondary" id="btnRead" onclick="read()" disabled>🔊 Leer en voz alta</button>
+        <button class="btn-secondary" id="btnRead" onclick="read()">🔊 Leer el portal IBBEX</button>
         <button class="btn-secondary" id="btnPin" onclick="pinToRooms()">📌 Añadir al inicio</button>
         <button class="btn-secondary" id="btnSettings" onclick="window.location.href='/news-config'">⚙️ Configuración</button>
     </div>
 
-    <div id="briefingContent"></div>
+    <!-- ════ IBBEX News Room · portal ════ -->
+    <div class="portal" id="ibbexCard" style="margin-top:28px;">
+        <header class="portal-masthead">
+            <h1>IBBEX News Room</h1>
+            <div class="tagline">Infraestructura de IA · economía física del cómputo · sandboxes y runtimes de agentes</div>
+            <div class="profile-line" id="ibbexProfile"></div>
+        </header>
+        <div class="portal-tools">
+            <button class="btn-primary" id="btnIbbexRefresh" onclick="ibbexRefresh()">🔄 Nueva edición</button>
+            <button class="btn-secondary" onclick="ibbexLoadLatest()">📥 Última edición</button>
+            <button class="btn-secondary" onclick="ibbexListen()">🔊 Escuchar</button>
+            <span style="font-size:.72rem;color:#777;align-self:center;" id="ibbexMeta"></span>
+        </div>
+        <div class="portal-notes" id="ibbexNotes"></div>
+        <div id="ibbexItems"></div>
+    </div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -118,29 +172,6 @@ function showToast(msg, isError = false) {
     t.textContent = msg;
     t.className = 'toast show' + (isError ? ' error' : '');
     setTimeout(() => t.className = 'toast', 3000);
-}
-
-async function load() {
-    const content = document.getElementById('briefingContent');
-    content.innerHTML = '<div class="empty-state"><div class="icon">⏳</div><p>Cargando briefing...</p></div>';
-    try {
-        const r = await fetch(`/api/news/briefing?user_id=${USER_ID}`);
-        const data = await r.json();
-        if (data.briefing) {
-            content.innerHTML = `<div class="briefing-card">
-                <h2> del día</h2>
-                <div class="markdown">${data.briefing}</div>
-                <div class="timestamp">${data.cached ? '📌 Cacheado' : '🆕 Generado ahora'}</div>
-            </div>`;
-            document.getElementById('btnRead').disabled = false;
-        } else {
-            content.innerHTML = '<div class="empty-state"><div class="icon">📭</div><p>No hay briefing de hoy.</p><p style="margin-top:8px;font-size:.8rem;color:#888;">Haz clic en "Generar briefing" para crear uno.</p></div>';
-            document.getElementById('btnRead').disabled = true;
-        }
-    } catch (e) {
-        content.innerHTML = `<div class="empty-state"><div class="icon">❌</div><p>Error cargando briefing</p></div>`;
-        showToast('Error: ' + e.message, true);
-    }
 }
 
 async function pinToRooms() {
@@ -162,33 +193,6 @@ async function pinToRooms() {
         else showToast('❌ ' + (res.error || 'No se pudo añadir'), true);
     } catch (e) {
         showToast('❌ ' + e.message, true);
-    }
-}
-
-async function refresh() {
-    const btn = document.getElementById('btnRefresh');
-    btn.disabled = true; btn.textContent = '⏳ Generando...';
-    try {
-        const r = await fetch('/api/news/refresh', {
-            method: 'POST', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ user_id: USER_ID })
-        });
-        const data = await r.json();
-        if (data.briefing) {
-            document.getElementById('briefingContent').innerHTML = `<div class="briefing-card">
-                <h2> del día</h2>
-                <div class="markdown">${data.briefing}</div>
-                <div class="timestamp">🆕 Generado ahora</div>
-            </div>`;
-            document.getElementById('btnRead').disabled = false;
-            showToast('✅  generado');
-        } else {
-            showToast('❌ ' + (data.error || 'Error generando briefing'), true);
-        }
-    } catch (e) {
-        showToast('❌ ' + e.message, true);
-    } finally {
-        btn.disabled = false; btn.textContent = '🔄 Generar briefing';
     }
 }
 
@@ -302,12 +306,24 @@ function readNext() {
     }
 }
 
-function read() {
+async function read() {
     if (readState.active) { stopReading(); return; }
-    const raw = document.querySelector('.briefing-card .markdown')?.textContent || '';
-    const text = cleanForSpeech(raw);
+    // La voz lee el portal IBBEX: mismo ranking y prosa que la página.
+    let text = '';
+    try {
+        const r = await fetch('/api/news/ibbex/speech', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ user_id: USER_ID, max_items: 6 })
+        });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+        text = cleanForSpeech(d.text || '');
+    } catch (e) {
+        if (typeof showToast === 'function') showToast('❌ ' + e.message, true);
+        return;
+    }
     if (!text) {
-        if (typeof showToast === 'function') showToast('No hay texto del briefing para leer.', true);
+        if (typeof showToast === 'function') showToast('No hay texto del portal para leer.', true);
         return;
     }
     readState.queue = splitIntoChunks(text);
@@ -319,7 +335,152 @@ function read() {
     readNext();
 }
 
-load();
+// ─── IBBEX News Room ────────────────────────────────────────────
+let ibbexReport = null;
+
+function ibbexEsc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+
+function ibbexBadge(text, color) {
+    return `<span style="display:inline-block;font-size:.68rem;padding:2px 8px;border-radius:10px;
+        background:${color}22;color:${color};margin-right:4px;">${ibbexEsc(text)}</span>`;
+}
+
+function ibbexRender(report) {
+    ibbexReport = report;
+    const box = document.getElementById('ibbexItems');
+    const meta = document.getElementById('ibbexMeta');
+    const notes = document.getElementById('ibbexNotes');
+    if (!report || !report.items || !report.items.length) {
+        meta.textContent = '';
+        notes.textContent = '';
+        box.innerHTML = '<div class="portal-empty"><div class="icon">📭</div>' +
+            '<p>Sin noticias IBBEX todavía.</p>' +
+            '<p style="margin-top:6px;font-size:.8rem;color:#888;">Pulsa “Nueva edición”.</p></div>';
+        return;
+    }
+    meta.textContent = `${report.date} · ${report.items.length} noticias · prefs ${report.preferences_version}`;
+    notes.textContent = (report.ranking_notes || []).join(' · ');
+    const tierColor = { primary: '#57f287', research: '#faa61a', secondary: '#888' };
+
+    box.innerHTML = report.items.map(it => {
+        const total = Object.values(it.score).reduce((a, b) => a + b, 0);
+        const decided = it.like === true ? '👍' : it.like === false ? '👎' : '';
+        const facts = (it.summary_facts || []).map(f =>
+            `<li>${ibbexEsc(f)}</li>`).join('');
+        const body = (it.body || []).map(p => `<p>${ibbexEsc(p)}</p>`).join('');
+        const also = (it.also_reported_by || []).length
+            ? `<div style="font-size:.7rem;color:#777;">+ ${it.also_reported_by.length} coberturas agrupadas</div>` : '';
+        return `<article class="story ${decided ? 'decided' : ''}" id="story_${it.id}">
+            <div class="kicker">${ibbexEsc(it.kicker || it.topic_branch)}</div>
+            <h2><a href="${ibbexEsc(it.url)}" target="_blank" rel="noopener">${ibbexEsc(it.title)}</a></h2>
+            <div class="dek">${ibbexEsc(it.dek || '')}</div>
+            <div class="byline">
+                <span>${ibbexEsc(it.byline || 'IBBEX News Room')}</span>
+                <span>${it.published_at ? it.published_at.slice(0, 10) : 'sin fecha'}</span>
+                ${decided ? `<span class="already">${decided} ya valorada</span>` : ''}
+            </div>
+            <div class="meta-row">
+                ${ibbexBadge(it.source_tier, tierColor[it.source_tier] || '#888')}
+                ${ibbexBadge(it.verification_status, it.verification_status === 'verified' ? '#57f287' : '#faa61a')}
+                ${(it.labels || []).map(l => ibbexBadge(l, l === 'HECHO' ? '#5865f2' : '#faa61a')).join('')}
+                <span class="score">${total}/25 · ${ibbexEsc(it.evidence_type)}</span>
+            </div>
+            <div class="body">${body}</div>
+            <ul class="facts">${facts}</ul>
+            ${also}
+            <div class="rate">
+                <select id="reason_${it.id}" multiple size="3">
+                    ${(it.like_reason_options || []).map(o => `<option value="${ibbexEsc(o)}">👍 ${ibbexEsc(o)}</option>`).join('')}
+                    ${(it.dislike_reason_options || []).map(o => `<option value="${ibbexEsc(o)}">👎 ${ibbexEsc(o)}</option>`).join('')}
+                </select>
+                <button class="btn-primary" onclick="ibbexFeedback('${it.id}', true)">👍 Like</button>
+                <button class="btn-secondary" onclick="ibbexFeedback('${it.id}', false)">👎 Dislike</button>
+            </div>
+        </article>`;
+    }).join('');
+}
+
+async function ibbexLoadLatest() {
+    try {
+        const r = await fetch(`/api/news/ibbex/latest?user_id=${USER_ID}`);
+        if (r.status === 404) { ibbexRender(null); return; }
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+        ibbexRender(d.report);
+    } catch (e) { showToast('❌ IBBEX: ' + e.message, true); }
+}
+
+async function ibbexRefresh() {
+    const btn = document.getElementById('btnIbbexRefresh');
+    btn.disabled = true; btn.textContent = '⏳...';
+    try {
+        const r = await fetch('/api/news/ibbex/refresh', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ user_id: USER_ID })
+        });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || d.detail || ('HTTP ' + r.status));
+        ibbexRender(d.report);
+        showToast(`✅ IBBEX: ${d.report.items.length} items`);
+    } catch (e) { showToast('❌ IBBEX: ' + e.message, true); }
+    finally { btn.disabled = false; btn.textContent = '🔄 IBBEX refresh'; }
+}
+
+async function ibbexFeedback(itemId, like) {
+    const sel = document.getElementById('reason_' + itemId);
+    const reasons = sel ? Array.from(sel.selectedOptions).map(o => o.value) : [];
+    try {
+        const r = await fetch('/api/news/ibbex/feedback', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ user_id: USER_ID, item_id: itemId, like, reasons })
+        });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+        showToast(`${like ? '👍' : '👎'} guardado (${reasons.length} motivos)`);
+        await ibbexLoadLatest();
+        ibbexLoadProfile();
+    } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+async function ibbexLoadProfile() {
+    try {
+        const r = await fetch(`/api/news/ibbex/profile?user_id=${USER_ID}`);
+        const d = await r.json();
+        const el = document.getElementById('ibbexProfile');
+        const top = (d.profile && d.profile.top) || [];
+        el.innerHTML = top.length
+            ? '<div style="font-size:.72rem;color:#888;">Perfil de preferencias: ' +
+              top.slice(0, 6).map(t =>
+                `<span style="margin-right:6px;color:${t.weight > 0 ? '#57f287' : '#ed4245'};">${ibbexEsc(t.key)} ${t.weight > 0 ? '+' : ''}${t.weight}</span>`).join('') + '</div>'
+            : '';
+    } catch (e) { /* silencioso: perfil opcional */ }
+}
+
+// ── Leer la edición en voz alta (misma prosa que el portal) ──
+async function ibbexListen() {
+    if (readState.active) { stopReading(); return; }
+    try {
+        const r = await fetch('/api/news/ibbex/speech', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ user_id: USER_ID, max_items: 6 })
+        });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+        const chunks = splitSentences(d.text, 220);
+        if (!chunks.length) { showToast('No hay texto que leer'); return; }
+        readState.queue = chunks;
+        readState.active = true;
+        readState.spoken = 0;
+        readState.useServer = typeof speechSynthesis === 'undefined';
+        const btn = document.getElementById('btnRead');
+        if (btn) btn.textContent = '⏹ Detener';
+        readNext();
+        showToast(`🔊 Leyendo ${chunks.length} fragmentos`);
+    } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+ibbexLoadLatest();
+ibbexLoadProfile();
 </script>
 
 <button id="assistant-fab" title="Asistente KRK-9" onclick="location.href='/assistant'">🤖</button>

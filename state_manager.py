@@ -41,18 +41,21 @@ DEFAULT_NEWS_CONFIG = {
         "retry_delay_seconds": 10,
     },
     # ── Sources ──
+    # 2026-12-07: reemplazadas las 4 fuentes genéricas por 4 orientadas al
+    # objetivo IBBEX (infra de agentes, CAPEX físico, financiación de infra,
+    # economía del cómputo). Todas verificadas HTTP 200 ese día.
     "sources": [
-        {"id": "hn", "name": "Hacker News", "type": "rss",
-         "url": "https://hnrss.org/frontpage", "enabled": True,
+        {"id": "aws-whats-new", "name": "AWS What's New", "type": "rss",
+         "url": "https://aws.amazon.com/about-aws/whats-new/recent/feed/", "enabled": True,
          "max_items_per_source": 5, "keywords_filter": "", "exclude_keywords": "", "language": "en"},
-        {"id": "arstechnica-ai", "name": "Ars Technica AI", "type": "rss",
-         "url": "https://feeds.arstechnica.com/arstechnica/technology-lab", "enabled": True,
+        {"id": "gcp-release-notes", "name": "Google Cloud Release Notes", "type": "rss",
+         "url": "https://cloud.google.com/feeds/gcp-release-notes.xml", "enabled": True,
          "max_items_per_source": 5, "keywords_filter": "", "exclude_keywords": "", "language": "en"},
-        {"id": "bbc-news", "name": "BBC News", "type": "rss",
-         "url": "https://feeds.bbci.co.uk/news/rss.xml", "enabled": True,
+        {"id": "the-decoder", "name": "The Decoder", "type": "rss",
+         "url": "https://the-decoder.com/feed/", "enabled": True,
          "max_items_per_source": 5, "keywords_filter": "", "exclude_keywords": "", "language": "en"},
-        {"id": "nyt-world", "name": "NYT World", "type": "rss",
-         "url": "https://rss.nytimes.com/services/xml/rss/nyt/World.xml", "enabled": True,
+        {"id": "tech-eu", "name": "Tech.eu", "type": "rss",
+         "url": "https://tech.eu/feed/", "enabled": True,
          "max_items_per_source": 5, "keywords_filter": "", "exclude_keywords": "", "language": "en"},
     ],
     # ── AI Agent ──

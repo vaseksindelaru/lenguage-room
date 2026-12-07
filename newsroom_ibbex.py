@@ -1,0 +1,246 @@
+"""Puente entre KRK-9 y el núcleo News Room de IBBEX.
+
+No copia código: importa `newsroom` desde el repo IBBEX (por defecto
+~/artur-projects/ibbex, o IBBEX_REPO). Si el repo no existe, la importación
+falla con un mensaje claro y la página /news sigue con el flujo antiguo.
+"""
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+IBBEX_REPO = Path(os.environ.get("IBBEX_REPO", Path.home() / "artur-projects" / "ibbex"))
+PREFS_DIR = Path(os.environ.get("IBBEX_NEWS_PREFS",
+                               Path.home() / ".english-bot" / "ibbex-news"))
+
+_loaded = False
+_import_error: str | None = None
+
+
+def _load() -> bool:
+    """Añade el repo IBBEX a sys.path. Devuelve True si `newsroom` es importable."""
+    global _loaded, _import_error
+    if _loaded:
+        return True
+    if not (IBBEX_REPO / "newsroom").is_dir():
+        _import_error = f"IBBEX repo not found: {IBBEX_REPO}"
+        return False
+    if str(IBBEX_REPO) not in sys.path:
+        sys.path.insert(0, str(IBBEX_REPO))
+    try:
+        import newsroom  # noqa: F401
+    except Exception as e:  # noqa: BLE001
+        _import_error = f"cannot import newsroom from {IBBEX_REPO}: {e}"
+        return False
+    _loaded = True
+    return True
+
+
+def available() -> bool:
+    return _load()
+
+
+def last_error() -> str | None:
+    return _import_error
+
+
+def rank_news(**kwargs):
+    if not _load():
+        raise RuntimeError(_import_error)
+    from newsroom.rank import rank_news as _rank
+    kwargs.setdefault("prefs_dir", PREFS_DIR)
+    return _rank(IBBEX_REPO, **kwargs)
+
+
+def validate_news_json(path):
+    if not _load():
+        raise RuntimeError(_import_error)
+    import json
+    from newsroom.schema import validate_report
+    return validate_report(json.loads(Path(path).read_text(encoding="utf-8")))
+
+
+def latest():
+    if not _load():
+        raise RuntimeError(_import_error)
+    from newsroom.rank import load_latest
+    return load_latest(PREFS_DIR)
+
+
+def apply_feedback(item_id: str, like: bool, reasons: list[str]) -> dict:
+    if not _load():
+        raise RuntimeError(_import_error)
+    import json
+    from newsroom.preferences import (
+        apply_feedback as _apply, load_profile, log_feedback,
+        profile_summary, save_profile,
+    )
+    from newsroom.rank import set_item_like
+
+    latest_path = PREFS_DIR / "rankings" / "latest.json"
+    item: dict = {}
+    if latest_path.exists():
+        data = json.loads(latest_path.read_text(encoding="utf-8"))
+        item = next((i for i in data.get("items", []) if i.get("id") == item_id), {})
+
+    profile = load_profile(PREFS_DIR)
+    _apply(item, like, reasons, profile)
+    save_profile(PREFS_DIR, profile)
+    log_feedback(PREFS_DIR / "feedback.jsonl", item, like, reasons)
+    set_item_like(PREFS_DIR, item_id, like)
+    return {"ok": True, "item_id": item_id, "like": like,
+            "profile_summary": profile_summary(profile)}
+
+
+def profile():
+    if not _load():
+        raise RuntimeError(_import_error)
+    from newsroom.preferences import load_profile, profile_summary
+    return profile_summary(load_profile(PREFS_DIR))
+
+
+def mirror_sources() -> list[dict]:
+    """Catálogo de IBBEX en formato de fuente de krk9 (espejo, solo lectura).
+
+    Se copia tal cual a la config de krk9 para que la GUI muestre las mismas
+    fuentes que IBBEX. La edición real se hace en
+    ~/artur-projects/ibbex/config/newsources.yaml.
+    """
+    if not _load():
+        raise RuntimeError(_import_error)
+    from newsroom.sources import load_sources
+    cfg = load_sources(IBBEX_REPO)
+    return [
+        {
+            "id": s.id,
+            "name": s.name,
+            "type": s.kind if s.kind in ("rss", "atom") else "rss",
+            "url": s.url,
+            "enabled": True,
+            "max_items_per_source": s.max_items_per_source,
+            "keywords_filter": "",
+            "exclude_keywords": "",
+            "language": "en",
+            "mirrored_from": "ibbex",
+            "tier": s.tier,
+            "topic": s.topic,
+        }
+        for s in cfg.sources
+    ]
+
+
+def briefing(max_items: int | None = None, rank: dict | None = None) -> dict:
+    """Resumen legible del ranking IBBEX para la página de noticias de krk9.
+
+    Usa el mismo ranking que IBBEX (no refetchea si se pasa `rank`).
+    """
+    if rank is None:
+        rank = rank_news(max_items=max_items)
+    sections: dict[str, list[dict]] = {}
+    for it in rank.get("items", []):
+        sections.setdefault(it.get("topic_branch") or "other", []).append({
+            "id": it["id"],
+            "title": it["title"],
+            "url": it["url"],
+            "source": it["source"],
+            "kicker": it.get("kicker", ""),
+            "dek": it.get("dek", ""),
+            "body": it.get("body", []),
+            "labels": it.get("labels", []),
+            "verification_status": it.get("verification_status"),
+            "score_total": sum(it.get("score", {}).values()),
+            "like": it.get("like"),
+        })
+    return {
+        "date": rank.get("date"),
+        "generated_at": rank.get("generated_at"),
+        "items": len(rank.get("items", [])),
+        "sections": sections,
+        "notes": rank.get("ranking_notes", []),
+    }
+
+
+def speech_text(briefing_data: dict, max_items: int = 6) -> str:
+    """Texto plano para TTS: prosa del portal, sin markdown ni URLs."""
+    parts = [f"IBBEX News Room, edición del {briefing_data.get('date')}."]
+    n = 0
+    for items in (briefing_data.get("sections") or {}).values():
+        for it in items:
+            if n >= max_items:
+                break
+            n += 1
+            title = it.get("title", "").rstrip(".")
+            parts.append(f"{title}. Fuente: {it.get('source')}.")
+            for p in (it.get("body") or [])[:2]:
+                parts.append(p)
+    if n == 0:
+        parts.append("No hay noticias relevantes en esta edición.")
+    return "\n\n".join(parts)
+
+
+def sync_news_context(report: dict, uid: str = "legacy_vaclav") -> dict:
+    """Actualiza el contexto que usan los agentes del chat con el último briefing.
+
+    Guarda en state["users"][uid]["news_conversation"]["last_briefing"] los
+    artículos del portal IBBEX (mismo ranking que IBBEX), para que Alex, Maya,
+    Jordan y Sam conversen sobre las noticias reales y no sobre uno viejo.
+    Cada refresco reemplaza el contexto anterior y resetea el hilo de preguntas.
+    """
+    from datetime import datetime
+    from state_manager import load_state, save_state
+
+    state = load_state()
+    user = state.setdefault("users", {}).setdefault(uid, {})
+    prev = (user.get("news_conversation") or {}).get("last_briefing") or {}
+
+    articles = []
+    for i, it in enumerate(report.get("items") or []):
+        summary = " ".join([it.get("dek") or "", *(it.get("body") or []),
+                            *(it.get("summary_facts") or [])]).strip()
+        articles.append({
+            "index": i,
+            "title": it.get("title"),
+            "link": it.get("url"),
+            "summary": summary[:600],
+            # Detalle completo para que los agentes puedan profundizar.
+            "dek": it.get("dek") or "",
+            "body": it.get("body") or [],
+            "facts": it.get("summary_facts") or [],
+            "why": it.get("why_relevant") or "",
+            "topic": it.get("topic_branch"),
+            "source_tier": it.get("source_tier"),
+            "published_at": it.get("published_at"),
+            "source": it.get("source"),
+        })
+
+    user["news_conversation"] = {
+        "last_briefing": {
+            "date": datetime.now().isoformat(),
+            "style": "ibbex_portal",
+            "generated_at": report.get("generated_at"),
+            "markdown": "",          # el portal se lee desde latest.json
+            "articles": articles,
+        },
+        "history": [],               # un briefing nuevo = hilo nuevo
+    }
+    save_state(state)
+    return {"ok": True, "articles": len(articles),
+            "previous_articles": len(prev.get("articles") or []),
+            "date": user["news_conversation"]["last_briefing"]["date"]}
+
+
+def main(argv=None):
+    """CLI: usa el entrypoint del núcleo con --prefs-dir por defecto."""
+    if not _load():
+        print(_import_error, file=sys.stderr)
+        return 2
+    from newsroom.__main__ import main as _main
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if "--prefs-dir" not in argv:
+        argv += ["--prefs-dir", str(PREFS_DIR)]
+    return _main(argv)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
