@@ -601,12 +601,26 @@ async def news_refresh_handler(request):
 # ─── Assistant API Handlers ─────────────────────────────────────────────────
 async def assistant_chat_handler(request):
     """POST /api/assistant/chat {user_id, message}"""
+    from datetime import datetime
     try:
         body = await request.json()
         uid = body.get("user_id", "legacy_vaclav")
         message = (body.get("message") or "").strip()
         if not message:
             return web.json_response({"error": "message required"}, status=400)
+        # El mensaje del usuario entra en su sesión activa (historial por sesión).
+        try:
+            from state_manager import load_state, save_state
+            from chat_context import ensure_chat_session, append_chat_message
+            st = load_state()
+            ensure_chat_session(st, uid)
+            append_chat_message(st["users"][uid],
+                                {"author": "Vaclav", "content": message,
+                                 "timestamp": datetime.now().isoformat(),
+                                 "is_human": True})
+            save_state(st)
+        except Exception as e:
+            logger.warning(f"No se pudo registrar el mensaje en la sesión: {e}")
         from krk9_assistant import assistant_reply
         reply = await assistant_reply(uid, message)
         return web.json_response({"reply": reply})
@@ -933,6 +947,22 @@ async def start_audio_server():
     news_chat_route = app.router.add_post('/api/news/chat', news_chat_handler)
     news_like_route = app.router.add_post('/api/news/like', news_like_handler)
     news_interests_route = app.router.add_get('/api/news/interests', news_interests_handler)
+    # IBBEX News Room
+    from news_gui_routes import (
+        ibbex_refresh_handler, ibbex_latest_handler,
+        ibbex_feedback_handler, ibbex_profile_handler,
+        ibbex_briefing_handler, ibbex_speech_handler, ibbex_sources_handler,
+    )
+    ibbex_refresh_route = app.router.add_post('/api/news/ibbex/refresh', ibbex_refresh_handler)
+    ibbex_latest_route = app.router.add_get('/api/news/ibbex/latest', ibbex_latest_handler)
+    ibbex_feedback_route = app.router.add_post('/api/news/ibbex/feedback', ibbex_feedback_handler)
+    ibbex_profile_route = app.router.add_get('/api/news/ibbex/profile', ibbex_profile_handler)
+    ibbex_briefing_route = app.router.add_get('/api/news/ibbex/briefing', ibbex_briefing_handler)
+    ibbex_speech_route = app.router.add_post('/api/news/ibbex/speech', ibbex_speech_handler)
+    ibbex_sources_route = app.router.add_get('/api/news/ibbex/sources', ibbex_sources_handler)
+    # register_news_routes() no se invoca desde audio_server.py: si algún día
+    # se llama, no debe duplicar estas rutas.
+    app["_news_gui_routes_registered"] = True
     cors.add(gui_route)
     cors.add(config_get_route)
     cors.add(config_post_route)
@@ -943,6 +973,13 @@ async def start_audio_server():
     cors.add(news_chat_route)
     cors.add(news_like_route)
     cors.add(news_interests_route)
+    cors.add(ibbex_refresh_route)
+    cors.add(ibbex_latest_route)
+    cors.add(ibbex_feedback_route)
+    cors.add(ibbex_profile_route)
+    cors.add(ibbex_briefing_route)
+    cors.add(ibbex_speech_route)
+    cors.add(ibbex_sources_route)
 
 
     # ─── Assistant API ────────────────────────────────────────────────

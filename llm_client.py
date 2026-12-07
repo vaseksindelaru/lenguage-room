@@ -146,9 +146,27 @@ async def call_openrouter(messages, system="", temperature=0.8,
             last_error = e
             if provider["type"] == "openai_compatible":
                 status_code = getattr(e, "status_code", None)
+                msg = str(e)
                 if status_code == 429:
                     logger.warning(f"⚠️ {provider['name']} rate limited (429), trying next...")
                     continue
+                # Algunos modelos (p.ej. SubQ) rechazan temperature != 1:
+                # reintentar una vez sin temperatura antes de pasar al siguiente.
+                if status_code == 400 and "temperature" in msg and not provider.get("_retried_no_temp"):
+                    provider["_retried_no_temp"] = True
+                    try:
+                        resp = provider["client"].chat.completions.create(
+                            model=provider["model"],
+                            messages=payload_messages,
+                            max_tokens=max_tokens,
+                            timeout=provider.get("timeout", 15),
+                        )
+                        logger.info(f"✅ {provider['name']} respondió sin temperature")
+                        return resp.choices[0].message.content
+                    except Exception as e2:
+                        last_error = e2
+                        logger.warning(f"⚠️ {provider['name']} también falló sin temperature: {e2}")
+                        continue
             logger.warning(f"⚠️ {provider['name']} exception: {e}")
             continue
 

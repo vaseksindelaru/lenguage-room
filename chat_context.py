@@ -71,3 +71,57 @@ def build_context(messages, topic=None, limit: int = 20, learner: str = "Vaclav"
     who = f"The human learner is {learner}. Messages from {learner} are the student's own words.\n"
     body = history if history else "(no messages yet)"
     return f"{header}{who}\nRecent conversation:\n{body}"
+
+
+# ─── Historial por sesión del chat de Discord ────────────────────────────────
+# Cada sesión guarda sus mensajes en state["users"][uid]["sessions"][sid]["messages"]
+# y es independiente: al cambiar de sesión, el chat arranca con SU historial.
+
+SESSION_MESSAGE_LIMIT = 500   # mensajes por sesión antes de recortar
+
+
+def ensure_chat_session(state: dict, uid: str, topic: str = "Chat de noticias") -> dict:
+    """Sesión activa del usuario, creándola si no existe."""
+    user = state.setdefault("users", {}).setdefault(uid, {})
+    sessions = user.setdefault("sessions", [])
+    active = user.get("active_session")
+    for s in sessions:
+        if s.get("id") == active:
+            return s
+    # Sin sesión activa: crear una.
+    import uuid
+    from datetime import datetime
+    s = {"id": str(uuid.uuid4())[:8], "topic": topic,
+         "created": datetime.now().isoformat(),
+         "updated": datetime.now().isoformat(), "messages": []}
+    sessions.append(s)
+    user["active_session"] = s["id"]
+    return s
+
+
+def append_chat_message(user: dict, message: dict) -> dict:
+    """Añade un mensaje a la sesión activa y la marca actualizada."""
+    from datetime import datetime
+    sessions = user.setdefault("sessions", [])
+    active = user.get("active_session")
+    session = next((s for s in sessions if s.get("id") == active), None)
+    if session is None:
+        return {}
+    session.setdefault("messages", []).append(message)
+    session["messages"] = session["messages"][-SESSION_MESSAGE_LIMIT:]
+    session["updated"] = datetime.now().isoformat()
+    return session
+
+
+def session_transcript(session: dict, limit: int | None = None) -> list[dict]:
+    """Mensajes de una sesión en formato normalizado de autor/contenido."""
+    msgs = (session or {}).get("messages") or []
+    if limit:
+        msgs = msgs[-limit:]
+    out = []
+    for m in msgs:
+        author, content = normalize_message(m)
+        if content:
+            out.append({"author": author, "content": content,
+                        "timestamp": m.get("timestamp") or m.get("time")})
+    return out

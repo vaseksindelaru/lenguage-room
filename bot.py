@@ -638,8 +638,16 @@ async def send_agent_message(channel: discord.TextChannel, agent_name: str, text
 
     # Persistir por sesión (se borra al empezar una sesión nueva)
     try:
-        user_state = load_state().get("users", {}).get(str(user_id), {}) if user_id else {}
-        persist_session_history(agent_name, text, False, user_state.get("active_session") or "default")
+        from state_manager import load_state, save_state
+        from chat_context import ensure_chat_session, append_chat_message
+        st = load_state()
+        uid = str(user_id) if user_id else "legacy_vaclav"
+        ensure_chat_session(st, uid)
+        u = st.get("users", {}).get(uid, {})
+        append_chat_message(u, {"author": agent_name, "content": text,
+                                "timestamp": datetime.now().isoformat(),
+                                "is_human": False})
+        save_state(st)
     except Exception as e:
         logger.warning(f"No se pudo persistir el historial: {e}")
 
@@ -707,7 +715,7 @@ async def _current_topic_dict(uid: str | None = None) -> dict:
     return topics[current_topic_index % len(topics)]
 
 
-async def generate_agent_reply(conversation_context: list, agent_name: str, vaclav_recent: bool = False) -> str:
+async def generate_agent_reply(conversation_context: list, agent_name: str, vaclav_recent: bool = False, user_id: Optional[str] = None) -> str:
     """Generate a reply from a specific agent based on conversation context."""
     # Hot-reload persona & LLM config from personas.json
     provider_override = None
@@ -721,10 +729,20 @@ async def generate_agent_reply(conversation_context: list, agent_name: str, vacl
     except Exception:
         persona = AGENT_PERSONAS[agent_name]
 
-    # Contexto: tema activo + historial normalizado (últimos 20 mensajes)
-    from chat_context import build_context
+    # Contexto: tema activo + historial normalizado de la SESIÓN activa
+    # (cada sesión es independiente; sin sesión se usa la cola en memoria).
+    from chat_context import build_context, session_transcript
+    from state_manager import get_active_session
+    session_ctx = None
+    try:
+        _st = load_state()
+        _sess = get_active_session(_st, str(user_id)) if user_id else None
+        if _sess:
+            session_ctx = session_transcript(_sess, limit=20)
+    except Exception as e:
+        logger.warning(f"No se pudo leer la sesión activa: {e}")
     context_text = build_context(
-        conversation_context,
+        session_ctx if session_ctx else conversation_context,
         topic=await _current_topic_dict(),
         limit=20,
     )
@@ -978,7 +996,7 @@ async def conversation_loop():
     agent_name = await decide_next_agent()
 
     # Generate their message
-    text = await generate_agent_reply(conversation_history, agent_name)
+    text = await generate_agent_reply(conversation_history, agent_name, user_id=CHANNEL_ID)
 
     # Send it
     await send_agent_message(channel, agent_name, text)
@@ -1150,7 +1168,6 @@ async def on_message(message: discord.Message):
     user_state = load_state().get("users", {}).get(str(message.author.id), {})
     session_id = user_state.get("active_session") or "default"
     persist_session_history(author_name, message.content, is_human, session_id)
-    
     # ─── Conteo de vocabulario Casete (humanos y agentes) ───
     user_id = str(message.author.id)
     state = load_state()
@@ -1179,16 +1196,16 @@ async def on_message(message: discord.Message):
     agent_name = await decide_next_agent()
     
     # Generate and send response
-    text = await generate_agent_reply(conversation_history, agent_name, vaclav_recent=True)
+    text = await generate_agent_reply(conversation_history, agent_name, vaclav_recent=True, user_id=user_id)
     await asyncio.sleep(calculate_delay(text))
-    await send_agent_message(message.channel, agent_name, text)
+    await send_agent_message(message.channel, agent_name, text, user_id=user_id)
     
     # Sam's follow-up (40% chance)
     if random.random() < 0.4:
         sam_delay = calculate_delay(text) + 1.0
         await asyncio.sleep(sam_delay)
-        sam_text = await generate_agent_reply(conversation_history, "Sam", vaclav_recent=True)
-        await send_agent_message(message.channel, "Sam", sam_text)
+        sam_text = await generate_agent_reply(conversation_history, "Sam", vaclav_recent=True, user_id=user_id)
+        await send_agent_message(message.channel, "Sam", sam_text, user_id=user_id)
 
 
 # ─── Commands ───────────────────────────────────────────────────────────────
