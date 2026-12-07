@@ -441,6 +441,7 @@
     <div class="log" id="log"></div>
 
     <div class="controls">
+        <button id="btnPin" class="btn-secondary" onclick="pinToRooms()">📌 Añadir al inicio</button>
         <button id="btnReconnect" class="btn-secondary" onclick="connect()">🔌 Reconectar</button>
         <button id="btnClear" class="btn-secondary" onclick="clearLog()">🗑️ Limpiar log</button>
         <button id="btnTest" class="btn-primary" onclick="testAudio()">🔊 Test audio</button>
@@ -1386,6 +1387,27 @@ ${tableRows}
         
         // ─── F11 Historial y Sesiones ──────────
         let currentUserId = 'legacy_vaclav';  // TODO: detect from real auth if multiple users log into GUI
+
+        async function pinToRooms() {
+            // Colgar la sala de chat en la página de inicio
+            try {
+                const r = await fetch(`/api/rooms?user_id=${currentUserId}`);
+                const data = await r.json();
+                if ((data.rooms || []).some(x => x.type === 'chat' || x.type === 'conversation')) {
+                    log('📌 La sala de chat ya está en el inicio');
+                    return;
+                }
+                const resp = await fetch('/api/rooms', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ user_id: currentUserId, room_type: 'chat', name: 'English Practice' })
+                });
+                const res = await resp.json();
+                log(res.success ? '📌 Sala de chat añadida al inicio' : '❌ ' + (res.error || 'No se pudo añadir'));
+            } catch (e) {
+                log('❌ ' + e.message);
+            }
+        }
 
         async function openHistoryModal() {
             try {
