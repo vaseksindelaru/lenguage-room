@@ -213,7 +213,8 @@ def reset_state() -> Dict[str, Any]:
 def get_welcome_message(state: Dict[str, Any], topics: Optional[list] = None) -> str:
     """Generate welcome back message from state."""
     if topics is None:
-        from bot import TOPICS as topics
+        from news_topics import get_news_topics
+        topics = get_news_topics()
 
     last_session = state.get("last_session")
     topic_idx = state.get("current_topic_index", 0)

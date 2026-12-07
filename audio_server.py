@@ -498,7 +498,8 @@ async def topics_list_handler(request):
     user_id = request.query.get("user_id", "")
     from state_manager import load_state
     state = load_state()
-    from bot import TOPICS
+    from news_topics import get_news_topics
+    TOPICS = get_news_topics()
     suggestions = []
     if user_id:
         suggestions = state.get("users", {}).get(user_id, {}).get("last_topic_suggestions", {}).get("topics", [])

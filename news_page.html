@@ -211,50 +211,89 @@ function splitIntoChunks(text, maxLen = 220) {
     return chunks;
 }
 
-const readState = { queue: [], active: false, spoken: 0 };
+const readState = { queue: [], active: false, spoken: 0, useServer: false, audio: null, urls: [] };
 
 function stopReading() {
     readState.queue = [];
     readState.active = false;
-    try { speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+    if (readState.audio) {
+        try { readState.audio.pause(); } catch (e) { /* ignore */ }
+        readState.audio = null;
+    }
+    readState.urls.forEach(u => URL.revokeObjectURL(u));
+    readState.urls = [];
+    try { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); } catch (e) { /* ignore */ }
     const btn = document.getElementById('btnRead');
     if (btn) btn.textContent = '🔊 Leer en voz alta';
+}
+
+// ── Voz del navegador (la que funcionaba ayer) ──
+function speakBrowser(text) {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US';
+    u.rate = 0.95;
+    u.onend = () => { readState.spoken++; readNext(); };
+    u.onerror = (e) => {
+        if (e.error === 'interrupted' || e.error === 'canceled') return;
+        // Sin voces instaladas o audio bloqueado: seguir con la voz del servidor
+        readState.useServer = true;
+        readNext();
+    };
+    speechSynthesis.speak(u);
+}
+
+// ── Plan B: voz generada en el servidor (Edge TTS) ──
+async function fetchSpeech(text) {
+    const r = await fetch('/api/tts-preview', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ text, voice: 'en-US-JennyNeural' }),
+    });
+    if (!r.ok) throw new Error('TTS HTTP ' + r.status);
+    return await r.blob();
+}
+
+async function playServer(text) {
+    const blob = await fetchSpeech(text);
+    if (!readState.active) return;
+    const url = URL.createObjectURL(blob);
+    readState.urls.push(url);
+    const audio = new Audio(url);
+    readState.audio = audio;
+    audio.onended = () => { readState.spoken++; readNext(); };
+    audio.onerror = () => readNext();
+    await audio.play();
 }
 
 function readNext() {
     if (!readState.active) return;
     if (!readState.queue.length) { stopReading(); return; }
     const text = readState.queue.shift();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'en-US';
-    u.rate = 0.95;
-    const voices = speechSynthesis.getVoices();
-    const v = voices.find(x => x.lang === 'en-US') || voices.find(x => x.lang.startsWith('en'));
-    if (v) u.voice = v;
-    u.onend = () => { readState.spoken++; readNext(); };
-    u.onerror = (e) => {
-        if (e.error === 'interrupted' || e.error === 'canceled') return;
-        readNext();
-    };
-    speechSynthesis.speak(u);
+    if (readState.useServer || typeof speechSynthesis === 'undefined') {
+        playServer(text).catch(err => {
+            if (typeof showToast === 'function') showToast('No se pudo reproducir la voz: ' + err.message, true);
+            stopReading();
+        });
+    } else {
+        speakBrowser(text);
+    }
 }
 
 function read() {
     if (readState.active) { stopReading(); return; }
     const raw = document.querySelector('.briefing-card .markdown')?.textContent || '';
     const text = cleanForSpeech(raw);
-    if (!text) return;
+    if (!text) {
+        if (typeof showToast === 'function') showToast('No hay texto del briefing para leer.', true);
+        return;
+    }
     readState.queue = splitIntoChunks(text);
     readState.spoken = 0;
+    readState.useServer = (typeof speechSynthesis === 'undefined');
     readState.active = true;
     const btn = document.getElementById('btnRead');
     if (btn) btn.textContent = '⏹ Detener lectura';
-    if (speechSynthesis.getVoices().length) {
-        readNext();
-    } else {
-        // Chrome: las voces cargan async
-        speechSynthesis.onvoiceschanged = () => { speechSynthesis.onvoiceschanged = null; readNext(); };
-    }
+    readNext();
 }
 
 load();

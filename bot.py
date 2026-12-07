@@ -143,44 +143,6 @@ AGENTS = {
 }
 
 # Topics rotation with seed vocabulary
-TOPICS = [
-    {
-        "theme": "AI & Technology",
-        "seed_vocab": ["breakthrough", "bias", "reliable", "automate", "ethical concerns", "trade-off"],
-        "hook": "If you could have one AI assistant that does ANYTHING for you, what would it be — and what's the one thing you'd never let AI do?"
-    },
-    {
-        "theme": "Crypto & Markets",
-        "seed_vocab": ["volatile", "rally", "correction", "bearish", "hedge", "liquidity"],
-        "hook": "Would you trust a trading bot with your life savings? What's the difference between gambling and investing in crypto?"
-    },
-    {
-        "theme": "Daily Life & Opinions",
-        "seed_vocab": ["figure out", "weird", "chill", "hang out", "ended up", "run into"],
-        "hook": "What's a daily habit that changed your life but seems weird to other people?"
-    },
-    {
-        "theme": "Debate & Critical Thinking",
-        "seed_vocab": ["I'd argue", "fair point", "it depends", "nuanced", "long-term", "short-term"],
-        "hook": "Is it better to be honest and hurt someone's feelings, or kind and tell a white lie? What determines which to choose?"
-    },
-    {
-        "theme": "Stories & Movies",
-        "seed_vocab": ["twist", "plot", "cliffhanger", "inspiring", "relatable", "spoiler"],
-        "hook": "What's a movie or series that totally changed how you see the world? No spoilers!"
-    },
-    {
-        "theme": "Work & Productivity",
-        "seed_vocab": ["procrastinate", "deadline", "burn out", "get stuff done", "overwhelming", "workflow"],
-        "hook": "Are you a morning person or a night owl? Do you think society is built for one type and it's unfair to the other?"
-    },
-    {
-        "theme": "Travel & Culture",
-        "seed_vocab": ["wander off", "off the beaten path", "culture shock", "hidden gem", "local", "tourist trap"],
-        "hook": "If you could teleport to any country right now, where would you go and why?"
-    },
-]
-
 # ─── System Prompts ─────────────────────────────────────────────────────────
 AGENT_PERSONAS = {
     "Alex": """You are Alex — The Curious One in a friendly group chat.
@@ -347,17 +309,46 @@ last_vaclav_activity = datetime.now()  # track user activity for timing
 TOPICS_FILE = os.path.join(os.path.dirname(__file__), "topics.json")
 
 def load_topics():
-    """Load topics from JSON file, or create default if not exists."""
+    """Load topics from JSON file, or the news-briefing topics if it doesn't exist."""
     if os.path.exists(TOPICS_FILE):
         with open(TOPICS_FILE) as f:
             return json.load(f)
-    return TOPICS
+    return _news_topics_for(load_state())
 
 def get_topic(day_of_week: int) -> dict:
     """Get topic based on day of week (Monday=0)."""
     topics = load_topics()
     idx = day_of_week % len(topics)
     return topics[idx]
+
+
+def _news_topics_for(state: dict) -> list:
+    """Temas actuales = artículos del briefing (ver news_topics.py)."""
+    from news_topics import get_news_topics
+    return get_news_topics(None, state)
+
+
+def persist_session_history(author: str, content: str, is_human: bool, session_id: str) -> None:
+    """Guarda el mensaje en el historial de SU sesión (máx. MAX_HISTORY)."""
+    state = load_state()
+    sessions = state.setdefault("session_histories", {})
+    history = sessions.setdefault(session_id, [])
+    history.append({
+        "author": author,
+        "content": content,
+        "timestamp": datetime.now().isoformat(),
+        "is_human": is_human,
+    })
+    sessions[session_id] = history[-MAX_HISTORY:]
+    save_state(state)
+    # Espejo dentro de la sesión del usuario (si existe) para el modal 📜
+    for user in state.get("users", {}).values():
+        for session in user.get("sessions", []) or []:
+            if session.get("id") == session_id:
+                session.setdefault("messages", []).append({"author": author, "content": content})
+                session["updated"] = datetime.now().isoformat()
+                save_state(state)
+                return
 
 # ─── Multi-Provider LLM Router (Cerebras → Groq → OpenRouter → Ollama) ──────
 import httpx
@@ -645,6 +636,13 @@ async def send_agent_message(channel: discord.TextChannel, agent_name: str, text
         "timestamp": datetime.now().isoformat(),
     })
 
+    # Persistir por sesión (se borra al empezar una sesión nueva)
+    try:
+        user_state = load_state().get("users", {}).get(str(user_id), {}) if user_id else {}
+        persist_session_history(agent_name, text, False, user_state.get("active_session") or "default")
+    except Exception as e:
+        logger.warning(f"No se pudo persistir el historial: {e}")
+
 
 async def generate_conversation_starter(topic: dict) -> List[Dict]:
     """Generate the opening messages for a new topic."""
@@ -652,9 +650,10 @@ async def generate_conversation_starter(topic: dict) -> List[Dict]:
         {
             "role": "user",
             "content": (
-                f"Today's topic: {topic['theme']}\n"
-                f"Vocabulary to work in naturally: {', '.join(topic['seed_vocab'])}\n"
-                f"Hook/question: {topic['hook']}\n\n"
+                f"Today's topic (a news story): {topic['theme']}\n"
+                + (f"News summary: {topic['summary']}\n" if topic.get("summary") else "")
+                + (f"Vocabulary to work in naturally: {', '.join(topic['seed_vocab'])}\n" if topic.get("seed_vocab") else "")
+                + f"Hook/question: {topic['hook']}\n\n"
                 f"Generate 3 opening messages:\n"
                 f"1. ALEX introduces the topic with enthusiasm and asks the hook question\n"
                 f"2. MAYA adds some context and structures the discussion\n"
@@ -671,7 +670,7 @@ async def generate_conversation_starter(topic: dict) -> List[Dict]:
     response = await call_openrouter(messages, temperature=0.9)
     if not response:
         return [
-            {"agent": "Alex", "text": f"Hey everyone! Today we're talking about {topic['theme']}. {topic['hook']}"},
+            {"agent": "Alex", "text": f"Hey everyone! Did you see this news? {topic['theme']}. {topic['hook']}"},
             {"agent": "Maya", "text": "This should be a great discussion. I'm curious what everyone thinks."},
             {"agent": "Jordan", "text": f"Oh I've got thoughts on {topic['theme']}! Let's do this."},
         ]
@@ -690,11 +689,22 @@ async def generate_conversation_starter(topic: dict) -> List[Dict]:
 
     if not results:
         return [
-            {"agent": "Alex", "text": f"Hey everyone! Today we're talking about {topic['theme']}. {topic['hook']}"},
+            {"agent": "Alex", "text": f"Hey everyone! Did you see this news? {topic['theme']}. {topic['hook']}"},
             {"agent": "Maya", "text": "This should be a great discussion. I'm curious what everyone thinks."},
         ]
 
     return results[:3]
+
+
+async def _current_topic_dict(uid: str | None = None) -> dict:
+    """Tema activo: el elegido con !topic, o un artículo del último briefing."""
+    from state_manager import load_state
+    from news_topics import get_news_topics
+    state = load_state()
+    if state.get("custom_topic"):
+        return state["custom_topic"]
+    topics = get_news_topics(uid, state)
+    return topics[current_topic_index % len(topics)]
 
 
 async def generate_agent_reply(conversation_context: list, agent_name: str, vaclav_recent: bool = False) -> str:
@@ -711,10 +721,12 @@ async def generate_agent_reply(conversation_context: list, agent_name: str, vacl
     except Exception:
         persona = AGENT_PERSONAS[agent_name]
 
-    # Build conversation summary
-    context_text = "\n".join(
-        f"{msg.get('author', msg.get('agent', 'Unknown'))}: {msg['content']}"
-        for msg in conversation_context[-10:]  # last 10 messages
+    # Contexto: tema activo + historial normalizado (últimos 20 mensajes)
+    from chat_context import build_context
+    context_text = build_context(
+        conversation_context,
+        topic=await _current_topic_dict(),
+        limit=20,
     )
 
     extra_instruction = ""
@@ -740,8 +752,7 @@ async def generate_agent_reply(conversation_context: list, agent_name: str, vacl
                 "BEFORE you continue with the previous topic or your own thoughts."
             )
 
-    prompt = f"""Recent conversation:
-{context_text}
+    prompt = f"""{context_text}
 
 {extra_instruction}
 
@@ -1075,7 +1086,7 @@ async def on_ready():
     # Welcome back message (no auto topic rotation)
     channel = bot.get_channel(CHANNEL_ID)
     if channel:
-        await channel.send(get_welcome_message(state, TOPICS))
+        await channel.send(get_welcome_message(state, _news_topics_for(state)))
         save_state(state)
 
     # Start conversation loop only if not paused and not topic-locked
@@ -1136,6 +1147,9 @@ async def on_message(message: discord.Message):
         "timestamp": datetime.now().isoformat(),
         "is_human": is_human,
     })
+    user_state = load_state().get("users", {}).get(str(message.author.id), {})
+    session_id = user_state.get("active_session") or "default"
+    persist_session_history(author_name, message.content, is_human, session_id)
     
     # ─── Conteo de vocabulario Casete (humanos y agentes) ───
     user_id = str(message.author.id)
@@ -1227,6 +1241,7 @@ async def cmd_topic(ctx, *, subcommand: str = ""):
     if subcommand.startswith("pick "):
         custom = subcommand[5:].strip()
         state["custom_topic"] = {"theme": custom, "hook": f"Let's talk about {custom}!"}
+        state["conversation_history"] = []   # tema nuevo = contexto nuevo
         save_state(state)
         await ctx.send(f"✅ Tema personalizado fijado: **{custom}**")
         return
@@ -1251,13 +1266,14 @@ async def cmd_topic(ctx, *, subcommand: str = ""):
         return
     
     if not subcommand or subcommand == "show":
-        # Show current topic
+        # Show current topic (noticia del briefing o tema elegido)
         if state.get("custom_topic"):
             topic = state["custom_topic"]
             vocab_text = "Custom LLM Suggestion"
         else:
-            topic = TOPICS[current_topic_index]
-            vocab_text = ", ".join(topic.get('seed_vocab', []))
+            _topics = _news_topics_for(state)
+            topic = _topics[current_topic_index % len(_topics)]
+            vocab_text = ", ".join(topic.get('seed_vocab', [])) or "news briefing"
             
         embed = discord.Embed(
             title=f"📚 Current Topic: {topic['theme']}",
@@ -1270,7 +1286,8 @@ async def cmd_topic(ctx, *, subcommand: str = ""):
     if subcommand == "list":
         # List all topics with index
         lines = []
-        for i, topic in enumerate(TOPICS):
+        _topics = _news_topics_for(state)
+        for i, topic in enumerate(_topics):
             marker = "▶️ " if i == current_topic_index else "   "
             lines.append(f"{marker}{i}: {topic['theme']} — {topic['hook'][:60]}...")
         embed = discord.Embed(
@@ -1283,8 +1300,9 @@ async def cmd_topic(ctx, *, subcommand: str = ""):
     
     if subcommand == "next":
         # Go to next topic
-        current_topic_index = (current_topic_index + 1) % len(TOPICS)
-        new_topic = TOPICS[current_topic_index]
+        _topics = _news_topics_for(state)
+        current_topic_index = (current_topic_index + 1) % len(_topics)
+        new_topic = _topics[current_topic_index]
         await ctx.send(f"🔄 Topic changed to: **{new_topic['theme']}**")
         
         # Persist state
@@ -1311,9 +1329,10 @@ async def cmd_topic(ctx, *, subcommand: str = ""):
     # Try to parse as index
     try:
         idx = int(subcommand)
-        if 0 <= idx < len(TOPICS):
+        _topics = _news_topics_for(state)
+        if 0 <= idx < len(_topics):
             current_topic_index = idx
-            new_topic = TOPICS[current_topic_index]
+            new_topic = _topics[current_topic_index]
             await ctx.send(f"🔄 Topic changed to: **{new_topic['theme']}**")
             
             # Persist state
@@ -1339,10 +1358,10 @@ async def cmd_topic(ctx, *, subcommand: str = ""):
     
     # Try to match by name (partial match)
     subcommand_lower = subcommand.lower()
-    for i, topic in enumerate(TOPICS):
+    for i, topic in enumerate(_news_topics_for(state)):
         if subcommand_lower in topic["theme"].lower():
             current_topic_index = i
-            new_topic = TOPICS[current_topic_index]
+            new_topic = _news_topics_for(state)[current_topic_index]
             await ctx.send(f"🔄 Topic changed to: **{new_topic['theme']}**")
             
             state = load_state()
@@ -1387,8 +1406,9 @@ async def generate_topic_suggestions(user_id: str, state: dict, force_refresh: b
             pass
     
     if not interests:
-        # Sin intereses: usar TOPICS aleatorios
-        topics = random.sample(TOPICS, min(5, len(TOPICS)))
+        # Sin intereses: usar las noticias del briefing
+        _topics = _news_topics_for(state)
+        topics = random.sample(_topics, min(5, len(_topics)))
     else:
         prompt = f"""Generate 5 conversation topics for an English practice group chat.
 User interests: {', '.join(interests)}
@@ -1410,7 +1430,7 @@ Example:
             topics = json.loads(response)
         except (json.JSONDecodeError, Exception) as e:
             logger.warning(f"⚠️ generate_topic_suggestions LLM fallback: {e}")
-            topics = TOPICS[:5]
+            topics = _news_topics_for(state)[:5]
     
     # Cachear
     state.setdefault("users", {}).setdefault(user_id, {})
@@ -1454,7 +1474,8 @@ async def cmd_speak(ctx):
             return
 
         # Send "Inviting" message ONLY ONCE
-        topic = TOPICS[current_topic_index]
+        _topics = _news_topics_for(load_state())
+        topic = _topics[current_topic_index % len(_topics)]
         logger.info(f"  Sending: '💬 Inviting bots to speak about {topic['theme']}...'")
         await ctx.send(f"💬 Inviting bots to speak about **{topic['theme']}**...")
         logger.info(f"  Sent 'Inviting' message")
