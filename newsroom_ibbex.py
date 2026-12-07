@@ -50,6 +50,17 @@ def rank_news(**kwargs):
         raise RuntimeError(_import_error)
     from newsroom.rank import rank_news as _rank
     kwargs.setdefault("prefs_dir", PREFS_DIR)
+    # Canales de YouTube a seguir: la lista vive en la config de krk9 y se
+    # inyecta aquí para que IBBEX no dependa de reconectar el servidor.
+    try:
+        import state_manager
+        st = state_manager.load_state()
+        uid = kwargs.pop("user_id", None) or "legacy_vaclav"
+        channels = state_manager.get_youtube_channels(st, uid)
+        kwargs.setdefault("youtube_channels", channels)
+        kwargs.setdefault("reference_videos", state_manager.get_interesting_videos(st, uid))
+    except Exception:
+        pass
     return _rank(IBBEX_REPO, **kwargs)
 
 

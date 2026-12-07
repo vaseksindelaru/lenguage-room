@@ -375,6 +375,23 @@ def get_assistant_config(state: Dict[str, Any], uid: str) -> Dict[str, Any]:
     out.update(cfg)
     return out
 
+
+def get_youtube_channels(state: Dict[str, Any], uid: str) -> list:
+    """Canales de YouTube seguidos: [{channel_id, name}] guardados en la config del briefing."""
+    cfg = get_news_config(state, uid)
+    out = []
+    for ch in (cfg.get("briefing_interests") or {}).get("youtube_channels") or []:
+        cid = (ch.get("channel_id") or "").strip() if isinstance(ch, dict) else str(ch).strip()
+        if cid:
+            out.append({"channel_id": cid, "name": (ch.get("name") or "") if isinstance(ch, dict) else ""})
+    return out
+
+
+def get_interesting_videos(state: Dict[str, Any], uid: str) -> list:
+    """Videos marcados como referencia: [{url, title, note, added}]."""
+    cfg = get_news_config(state, uid)
+    return list((cfg.get("briefing_interests") or {}).get("interesting_videos") or [])
+
 def get_news_config(state: Dict[str, Any], uid: str) -> Dict[str, Any]:
     """Config de la sala 'news' del usuario (o defaults si no existe).
     Hace deep merge para que las nuevas claves (scheduling, agent, etc.) aparezcan."""
@@ -383,9 +400,25 @@ def get_news_config(state: Dict[str, Any], uid: str) -> Dict[str, Any]:
         if r.get("type") == "news":
             saved = r.get("config", {})
             cfg = json.loads(json.dumps(DEFAULT_NEWS_CONFIG))
-            _deep_merge(cfg, saved)
-            return cfg
+            merged = _merge_over(cfg, saved)
+            return merged
     return json.loads(json.dumps(DEFAULT_NEWS_CONFIG))
+
+
+def _merge_over(default: dict, saved: dict) -> dict:
+    """Merge de lo guardado sobre los defaults, conservando TODO lo guardado.
+
+    A diferencia de _deep_merge, no descarta claves que no estén en los
+    defaults: si una versión anterior borró una clave del DEFAULT, lo guardado
+    por el usuario se perdería al leerlo (canales de YouTube, videos, etc.).
+    """
+    out = dict(default)
+    for key, value in (saved or {}).items():
+        if isinstance(out.get(key), dict) and isinstance(value, dict):
+            out[key] = _merge_over(out[key], value)
+        else:
+            out[key] = value
+    return out
 
 def _deep_merge(default: dict, saved: dict) -> None:
     """Merge saved config into default, keeping only keys that exist in DEFAULT.
@@ -399,12 +432,17 @@ def _deep_merge(default: dict, saved: dict) -> None:
             default[key] = value
 
 def save_news_config(state: Dict[str, Any], uid: str, new_config: Dict[str, Any]) -> bool:
-    user = state.get("users", {}).get(uid, {})
+    user = state.setdefault("users", {}).setdefault(uid, {})
     for r in user.get("rooms", []):
         if r.get("type") == "news":
             r.setdefault("config", {}).update(new_config)
             return True
-    return False
+    # Sin sala de noticias (p.ej. usuario solo-chat): se crea una para no
+    # perder la configuración del briefing.
+    room = {"id": "news_default", "type": "news", "name": "News Room",
+            "enabled": True, "config": dict(new_config)}
+    user.setdefault("rooms", []).append(room)
+    return True
 
 
 # ─── Personas Persistence ──────────────────────────────────────────────────

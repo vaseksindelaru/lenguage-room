@@ -1,5 +1,5 @@
 """Routes for news room GUI: serve page + config API."""
-import json, logging
+import asyncio, json, logging, re, urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -42,6 +42,123 @@ async def news_config_get_handler(request):
         "last_run": last_run,
         "version": cfg.get("version", 1),
     })
+
+# ─── Briefing interests: canales de YouTube y videos de referencia ──────────
+
+_YT_URL_RE = re.compile(r"(youtube\.com|youtu\.be)")
+
+
+def _http_get(url: str, user_agent: str, timeout: int = 15) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": user_agent,
+                                              "Accept-Language": "en-US,en;q=0.8"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read()
+        charset = r.headers.get_content_charset() or "utf-8"
+    return raw.decode(charset, errors="replace")
+
+
+def _channel_id_from_html(html: str) -> str:
+    m = re.search(r'"channelId":"(UC[\w-]{20,})"', html) or \
+        re.search(r'channel_id=(UC[\w-]{20,})', html)
+    return m.group(1) if m else ""
+
+
+def resolve_youtube_channel(value: str, fetch_fn=None) -> dict:
+    """Resuelve lo que pegue el usuario a un dict de canal.
+
+    Acepta channel_id (UC...), URL del canal, video (se resuelve a su canal),
+    @handle o nombre. Devuelve {"channel_id", "name"} o lanza ValueError.
+    """
+    v = (value or "").strip()
+    if not v:
+        raise ValueError("Indica un canal (URL, @handle, nombre o channel_id).")
+    if re.fullmatch(r"UC[\w-]{20,}", v):
+        return {"channel_id": v, "name": ""}
+
+    fetch = fetch_fn or (lambda url: _http_get(url, UA_BROWSER))
+    candidates: list[str] = []
+    if _YT_URL_RE.search(v):
+        url = v if v.startswith("http") else "https://" + v
+        # Video → su canal: se lee la página del video.
+        candidates.append(url)
+    elif v.startswith("@"):
+        candidates.append(f"https://www.youtube.com/{v}")
+    else:
+        candidates.append(f"https://www.youtube.com/@{v.replace(' ', '')}")
+        candidates.append(f"https://www.youtube.com/results?search_query={v.replace(' ', '+')}")
+
+    last_err = None
+    for url in candidates:
+        try:
+            html = fetch(url)
+        except Exception as e:  # red / 404
+            last_err = e
+            continue
+        cid = _channel_id_from_html(html)
+        if cid:
+            m = re.search(r'<title>([^<]+)</title>', html)
+            name = (m.group(1).replace(" - YouTube", "").strip() if m else "")
+            return {"channel_id": cid, "name": name}
+    raise ValueError(f"No se pudo resolver el canal {v!r}"
+                     + (f": {last_err}" if last_err else " (sin channel_id en la página)."))
+
+
+UA_BROWSER = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
+
+
+async def briefing_interests_handler(request):
+    """GET/POST /api/news/briefing-interests {user_id, youtube_channels, interesting_videos}"""
+    from aiohttp import web
+    from state_manager import load_state, save_state, get_news_config
+    uid = request.query.get("user_id", "legacy_vaclav")
+    if request.method == "GET":
+        cfg = get_news_config(load_state(), uid)
+        return web.json_response({"briefing_interests": cfg.get("briefing_interests") or {}})
+
+    body = await request.json()
+    uid = body.get("user_id", uid)
+    state = load_state()
+    cfg = get_news_config(state, uid)
+    interests = dict(cfg.get("briefing_interests") or {})
+
+    if "youtube_channels" in body:
+        chans, seen = [], set()
+        for ch in body.get("youtube_channels") or []:
+            cid = ((ch.get("channel_id") if isinstance(ch, dict) else str(ch)) or "").strip()
+            if cid and cid not in seen:
+                seen.add(cid)
+                chans.append({"channel_id": cid,
+                              "name": ((ch.get("name") or "") if isinstance(ch, dict) else "")})
+        interests["youtube_channels"] = chans
+    if "interesting_videos" in body:
+        vids, seen = [], set()
+        for v in body.get("interesting_videos") or []:
+            url = ((v.get("url") if isinstance(v, dict) else str(v)) or "").strip()
+            if url and url not in seen:
+                seen.add(url)
+                vids.append({"url": url,
+                             "title": (v.get("title") or "") if isinstance(v, dict) else "",
+                             "note": (v.get("note") or "") if isinstance(v, dict) else "",
+                             "added": (v.get("added") or datetime.now().isoformat(timespec="seconds"))})
+        interests["interesting_videos"] = vids
+    cfg["briefing_interests"] = interests
+    from state_manager import save_news_config
+    save_news_config(state, uid, cfg)
+    save_state(state)
+    return web.json_response({"ok": True, "briefing_interests": interests})
+
+
+async def youtube_resolve_handler(request):
+    """GET /api/news/youtube/resolve?value=<url|@handle|nombre|channel_id>"""
+    from aiohttp import web
+    value = request.query.get("value", "")
+    try:
+        ch = await asyncio.to_thread(resolve_youtube_channel, value)
+        return web.json_response({"ok": True, **ch})
+    except ValueError as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=400)
+
 
 async def news_config_post_handler(request):
     """POST /api/news/config — save user's news config."""

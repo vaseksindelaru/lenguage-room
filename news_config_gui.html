@@ -480,6 +480,36 @@
                 <button class="btn btn-primary" onclick="sendChat()" id="btnChat">Send</button>
             </div>
         </div>
+        <div class="section">
+            <div class="section-title">📺 Canales de YouTube que te interesan</div>
+            <p style="font-size:.78rem;color:#888;margin:0 0 10px;">
+                Alimenta la sección 🎥 del briefing. Pega el channel_id (UC…), la URL del canal, un video (se detecta su canal), @handle o el nombre.
+            </p>
+            <div style="display:flex;gap:8px;margin-bottom:10px;">
+                <input type="text" id="ytChannelInput" placeholder="UC… / https://youtube.com/@canal / https://youtu.be/VIDEO"
+                    style="flex:1;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-family:'Inter',sans-serif;font-size:.85rem;outline:none;"
+                    onkeydown="if(event.key==='Enter')addYtChannel()">
+                <button class="btn btn-primary" onclick="addYtChannel()">➕ Añadir</button>
+            </div>
+            <div id="ytChannelList" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+        <div class="section">
+            <div class="section-title">📌 Videos que te llamaron la atención (referencias)</div>
+            <p style="font-size:.78rem;color:#888;margin:0 0 10px;">
+                Guarda videos como referencia para las siguientes recomendaciones. Un video marcado aquí no se vuelve a recomendar.
+            </p>
+            <div style="display:grid;grid-template-columns:2fr 2fr 1fr auto;gap:8px;margin-bottom:10px;">
+                <input type="text" id="vidUrl" placeholder="Enlace del video"
+                    style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;">
+                <input type="text" id="vidTitle" placeholder="Título (opcional)"
+                    style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;">
+                <input type="text" id="vidNote" placeholder="Nota"
+                    style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;"
+                    onkeydown="if(event.key==='Enter')addInterestingVideo()">
+                <button class="btn btn-primary" onclick="addInterestingVideo()">➕ Guardar</button>
+            </div>
+            <div id="vidRefList" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
     </div>
 
     <!-- Actions -->
@@ -1042,6 +1072,103 @@ function esc(s) { const d = document.createElement('div'); d.textContent = s || 
 // Init
 loadConfig();
 loadInterests();
+loadBriefingInterests();
+// ─── Briefing interests: canales de YouTube y videos de referencia ─────────
+let ytChannels = [];
+let interestingVideos = [];
+
+function renderYtChannels() {
+    const box = document.getElementById('ytChannelList');
+    box.innerHTML = ytChannels.length ? ytChannels.map((c, i) =>
+        `<div style="display:flex;align-items:center;gap:8px;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;font-size:.82rem;color:#ccc;">
+            <span>📺 ${c.name ? c.name + ' · ' : ''}<code style="color:#999;">${c.channel_id}</code></span>
+            <button class="btn btn-secondary" style="margin-left:auto;padding:3px 10px;font-size:.72rem;" onclick="removeYtChannel(${i})">✕</button>
+        </div>`).join('')
+        : '<span style="font-size:.8rem;color:#666;">Sin canales todavía.</span>';
+}
+
+async function addYtChannel() {
+    const input = document.getElementById('ytChannelInput');
+    const value = (input.value || '').trim();
+    if (!value) return;
+    try {
+        const r = await fetch(`/api/news/youtube/resolve?value=${encodeURIComponent(value)}`);
+        const d = await r.json();
+        if (!d.ok) { showToast(d.error || 'No se pudo resolver el canal', 'error'); return; }
+        if (ytChannels.some(c => c.channel_id === d.channel_id)) { showToast('Ese canal ya está en la lista', 'error'); return; }
+        ytChannels.push({ channel_id: d.channel_id, name: d.name || '' });
+    } catch (e) {
+        showToast('Error resolviendo el canal', 'error'); return;
+    }
+    input.value = '';
+    renderYtChannels();
+    saveBriefingInterests();
+}
+
+function removeYtChannel(i) {
+    ytChannels.splice(i, 1);
+    renderYtChannels();
+    saveBriefingInterests();
+}
+
+function renderInterestingVideos() {
+    const box = document.getElementById('vidRefList');
+    box.innerHTML = interestingVideos.length ? interestingVideos.map((v, i) =>
+        `<div style="display:flex;align-items:center;gap:8px;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;font-size:.82rem;color:#ccc;">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📌 ${v.title || v.url}${v.note ? ` <em style="color:#888;">(${v.note})</em>` : ''}</span>
+            <button class="btn btn-secondary" style="margin-left:auto;padding:3px 10px;font-size:.72rem;" onclick="removeInterestingVideo(${i})">✕</button>
+        </div>`).join('')
+        : '<span style="font-size:.8rem;color:#666;">Sin videos de referencia todavía.</span>';
+}
+
+function addInterestingVideo() {
+    const url = (document.getElementById('vidUrl').value || '').trim();
+    if (!url) { showToast('Pega el enlace del video', 'error'); return; }
+    if (interestingVideos.some(v => v.url === url)) { showToast('Ese video ya está guardado', 'error'); return; }
+    interestingVideos.push({
+        url,
+        title: (document.getElementById('vidTitle').value || '').trim(),
+        note: (document.getElementById('vidNote').value || '').trim(),
+        added: new Date().toISOString(),
+    });
+    ['vidUrl', 'vidTitle', 'vidNote'].forEach(id => document.getElementById(id).value = '');
+    renderInterestingVideos();
+    saveBriefingInterests();
+}
+
+function removeInterestingVideo(i) {
+    interestingVideos.splice(i, 1);
+    renderInterestingVideos();
+    saveBriefingInterests();
+}
+
+async function saveBriefingInterests() {
+    try {
+        const r = await fetch('/api/news/briefing-interests', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: USER_ID, youtube_channels: ytChannels, interesting_videos: interestingVideos }),
+        });
+        const d = await r.json();
+        if (d.ok) showToast('✅ Intereses del briefing guardados', 'success');
+        else showToast(d.error || 'No se pudo guardar', 'error');
+    } catch (e) {
+        showToast('Error guardando los intereses del briefing', 'error');
+    }
+}
+
+async function loadBriefingInterests() {
+    try {
+        const r = await fetch(`/api/news/briefing-interests?user_id=${USER_ID}`);
+        const d = await r.json();
+        ytChannels = (d.briefing_interests || {}).youtube_channels || [];
+        interestingVideos = (d.briefing_interests || {}).interesting_videos || [];
+    } catch (e) {
+        ytChannels = []; interestingVideos = [];
+    }
+    renderYtChannels();
+    renderInterestingVideos();
+}
 </script>
 </body>
 </html>

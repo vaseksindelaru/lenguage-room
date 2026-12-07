@@ -142,6 +142,14 @@ DEFAULT_NEWS_CONFIG = {
         "log_level": "INFO",
         "test_mode": False,
     },
+    # ── Briefing Interests ──
+    # Canales de YouTube a seguir y videos que llamaron la atención (referencia
+    # para recomendar los siguientes). Los canales alimentan la sección
+    # 🎥 del briefing; los videos marcados se excluyen de las recomendaciones.
+    "briefing_interests": {
+        "youtube_channels": [],   # [{"channel_id": "UC...", "name": "Canal"}]
+        "interesting_videos": [], # [{"url": "...", "title": "...", "note": "...", "added": "ISO"}]
+    },
 }
 
 # ─── Helpers ───────────────────────────────────────────────────────────────
