@@ -636,10 +636,10 @@
             document.getElementById('audioBanner').style.display = 'none';
             
             log('🔊 Audio activado');
-            
-            // Connect WebSocket now
-            connect();
         });
+
+        // El WebSocket no necesita gesto del usuario: conectar ya al cargar
+        connect();
         
         // ─── Speech Recognition (Web Speech API) ──────────────────────────
         let recognition = null;
