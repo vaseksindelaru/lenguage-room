@@ -370,11 +370,24 @@ async def chat_followup(uid: str, message: str) -> Dict:
 
     target_lang = agent_cfg.get("target_language", "es")
 
-    # Build context for the LLM
-    articles_context = "\n".join(
-        f"{a['index']+1}. [{a['source']}] {a['title']}\n   {a['summary'][:300]}\n   Link: {a['link']}"
-        for a in articles
-    )
+    # Build context for the LLM: TODAS las noticias con su detalle completo,
+    # para que el agente pueda profundizar si el usuario lo pide.
+    def _article_block(a):
+        lines = [f"{a['index']+1}. [{a.get('source')}] {a.get('title')}"]
+        if a.get("dek"):
+            lines.append(f"   Entradilla: {a['dek']}")
+        for p in a.get("body") or []:
+            lines.append(f"   {p}")
+        for f in a.get("facts") or []:
+            lines.append(f"   Hecho: {f}")
+        if a.get("why"):
+            lines.append(f"   Por qué importa: {a['why']}")
+        if a.get("summary") and not a.get("body"):
+            lines.append(f"   Resumen: {a['summary'][:300]}")
+        lines.append(f"   Link: {a.get('link')}")
+        return "\n".join(lines)
+
+    articles_context = "\n\n".join(_article_block(a) for a in articles)
 
     # Include recent conversation history (cap at 10 turns)
     history_context = ""
