@@ -398,6 +398,25 @@ def get_source_pack(state: Dict[str, Any], uid: str) -> str:
     cfg = get_news_config(state, uid)
     return ((cfg.get("briefing_interests") or {}).get("source_pack") or "default").strip() or "default"
 
+
+def get_source_order(state: Dict[str, Any], uid: str) -> Dict[str, int]:
+    """Fuentes fijadas arriba del resumen: {nombre: posición}. 0 = sin fijar.
+
+    La GUI guarda en briefing_interests.source_order, p. ej. {"AWS": 1, "NVIDIA": 3}.
+    """
+    cfg = get_news_config(state, uid)
+    raw = (cfg.get("briefing_interests") or {}).get("source_order") or {}
+    out: Dict[str, int] = {}
+    if isinstance(raw, dict):
+        for name, pos in raw.items():
+            try:
+                pos = int(pos)
+            except (TypeError, ValueError):
+                continue
+            if str(name).strip() and pos >= 1:
+                out[str(name).strip()] = pos
+    return out
+
 def get_news_config(state: Dict[str, Any], uid: str) -> Dict[str, Any]:
     """Config de la sala 'news' del usuario (o defaults si no existe).
     Hace deep merge para que las nuevas claves (scheduling, agent, etc.) aparezcan."""

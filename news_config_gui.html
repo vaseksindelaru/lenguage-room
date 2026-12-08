@@ -492,6 +492,15 @@
             </div>
         </div>
         <div class="section">
+            <div class="section-title">🎯 Prioridad de fuentes (orden del resumen)</div>
+            <p style="font-size:.78rem;color:#888;margin:0 0 10px;">
+                Apagado, las fuentes aparecen en lugar aleatorio. Encendido, la fuente va arriba en la
+                posición que elijas (top1, top2, top3…). Si una fuente fijada no trae noticias,
+                el resumen avisa con «topX:0 news».
+            </p>
+            <div id="sourceOrderList" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+        <div class="section">
             <div class="section-title">📺 Canales de YouTube que te interesan</div>
             <p style="font-size:.78rem;color:#888;margin:0 0 10px;">
                 Alimenta la sección 🎥 del briefing. Pega el channel_id (UC…), la URL del canal, un video (se detecta su canal), @handle o el nombre.
@@ -737,6 +746,7 @@ function populateForm(cfg) {
 
     // Sources
     renderSourceList(cfg.sources || []);
+    renderSourceOrder();
 }
 
 // ─── Sources ─────────────────────────
@@ -1158,7 +1168,7 @@ async function saveBriefingInterests() {
         const r = await fetch('/api/news/briefing-interests', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ user_id: USER_ID, youtube_channels: ytChannels, interesting_videos: interestingVideos }),
+            body: JSON.stringify({ user_id: USER_ID, youtube_channels: ytChannels, interesting_videos: interestingVideos, source_order: sourceOrder }),
         });
         const d = await r.json();
         if (d.ok) showToast('✅ Intereses del briefing guardados', 'success');
@@ -1176,12 +1186,62 @@ async function loadBriefingInterests() {
         ytChannels = bi.youtube_channels || [];
         interestingVideos = bi.interesting_videos || [];
         currentSourcePack = bi.source_pack || 'default';
+        sourceOrder = bi.source_order || {};
     } catch (e) {
-        ytChannels = []; interestingVideos = []; currentSourcePack = 'default';
+        ytChannels = []; interestingVideos = []; currentSourcePack = 'default'; sourceOrder = {};
     }
     renderYtChannels();
     renderInterestingVideos();
+    renderSourceOrder();
     await renderSourcePacks();
+}
+
+// ─── Prioridad de fuentes: botón por fuente + posición top ─────────
+let sourceOrder = {};   // {nombre de fuente: posición}
+
+function renderSourceOrder() {
+    const list = document.getElementById('sourceOrderList');
+    if (!list) return;
+    const names = (currentConfig?.sources || []).map(s => s.name || s.id).filter(Boolean);
+    if (!names.length) {
+        list.innerHTML = '<span style="font-size:.78rem;color:#666;">Añade fuentes en la pestaña Sources.</span>';
+        return;
+    }
+    list.innerHTML = names.map(name => {
+        const pos = sourceOrder[name] || 0;
+        return `<div style="display:flex;gap:10px;align-items:center;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;">
+            <label style="display:flex;align-items:center;gap:8px;flex:1;font-size:.82rem;color:#ccc;cursor:pointer;">
+                <input type="checkbox" ${pos ? 'checked' : ''} onchange="toggleSourcePriority('${esc(name)}', this.checked)">
+                ${esc(name)}
+            </label>
+            <span style="font-size:.75rem;color:#888;">top</span>
+            <input type="number" min="1" max="20" value="${pos || 1}" ${pos ? '' : 'disabled'}
+                onchange="setSourcePriority('${esc(name)}', this.value)"
+                style="width:64px;background:#16162a;border:1px solid #2a2a4a;border-radius:6px;padding:4px 8px;color:#ddd;font-size:.8rem;">
+            <span style="font-size:.7rem;color:#666;min-width:90px;">${pos ? 'fijada arriba' : 'lugar aleatorio'}</span>
+        </div>`;
+    }).join('');
+}
+
+function toggleSourcePriority(name, on) {
+    if (on) { sourceOrder[name] = sourceOrder[name] || nextFreeTop(); }
+    else { delete sourceOrder[name]; }
+    renderSourceOrder();
+    saveBriefingInterests();
+}
+
+function setSourcePriority(name, value) {
+    const pos = parseInt(value) || 0;
+    if (pos >= 1) sourceOrder[name] = pos; else delete sourceOrder[name];
+    renderSourceOrder();
+    saveBriefingInterests();
+}
+
+function nextFreeTop() {
+    const used = new Set(Object.values(sourceOrder));
+    let p = 1;
+    while (used.has(p)) p++;
+    return p;
 }
 
 let currentSourcePack = 'default';

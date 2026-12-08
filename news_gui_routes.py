@@ -144,6 +144,16 @@ async def briefing_interests_handler(request):
                              "note": (v.get("note") or "") if isinstance(v, dict) else "",
                              "added": (v.get("added") or datetime.now().isoformat(timespec="seconds"))})
         interests["interesting_videos"] = vids
+    if "source_order" in body:
+        order = {}
+        for name, pos in (body.get("source_order") or {}).items():
+            try:
+                pos = int(pos)
+            except (TypeError, ValueError):
+                continue
+            if str(name).strip() and pos >= 1:
+                order[str(name).strip()] = pos
+        interests["source_order"] = order
     cfg["briefing_interests"] = interests
     from state_manager import save_news_config
     save_news_config(state, uid, cfg)
@@ -202,7 +212,7 @@ async def news_config_post_handler(request):
     # si llega vacío/ausente en este POST, no debe pisar lo ya guardado.
     existing = (get_news_config(state, uid).get("briefing_interests") or {})
     incoming = config.get("briefing_interests") or {}
-    interest_keys = ("source_pack", "youtube_channels", "interesting_videos")
+    interest_keys = ("source_pack", "source_order", "youtube_channels", "interesting_videos")
     if any(incoming.get(k) for k in interest_keys):
         existing.update({k: incoming[k] for k in interest_keys if k in incoming})
     config["briefing_interests"] = existing

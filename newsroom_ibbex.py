@@ -60,6 +60,9 @@ def rank_news(**kwargs):
         kwargs.setdefault("youtube_channels", channels)
         kwargs.setdefault("reference_videos", state_manager.get_interesting_videos(st, uid))
         kwargs.setdefault("source_pack", state_manager.get_source_pack(st, uid))
+        order = state_manager.get_source_order(st, uid)
+        if order:
+            kwargs.setdefault("order_opts", {"source_order": order})
     except Exception:
         pass
     return _rank(IBBEX_REPO, **kwargs)
