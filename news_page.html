@@ -468,7 +468,8 @@ function ibbexRender(report) {
             '<p style="margin-top:6px;font-size:.8rem;color:#888;">Pulsa “Nueva edición”.</p></div>';
         return;
     }
-    meta.textContent = `${report.date} · ${report.items.length} noticias · prefs ${report.preferences_version}`;
+    meta.textContent = `${report.date} · ${report.items.length} noticias · prefs ${report.preferences_version}` +
+        (report.generated_at ? ` · generado ${new Date(report.generated_at).toLocaleTimeString()}` : '');
     notes.textContent = (report.ranking_notes || []).join(' · ');
     const tierColor = { primary: '#57f287', research: '#faa61a', secondary: '#888' };
 
@@ -593,9 +594,9 @@ async function ibbexRefresh() {
         const d = await r.json();
         if (!r.ok || !d.ok) throw new Error(d.error || d.detail || ('HTTP ' + r.status));
         ibbexRender(d.report);
-        showToast(`✅ IBBEX: ${d.report.items.length} items`);
+        showToast(`✅ Nueva edición: ${d.report.items.length} noticias · ${new Date().toLocaleTimeString()}`);
     } catch (e) { showToast('❌ IBBEX: ' + e.message, true); }
-    finally { btn.disabled = false; btn.textContent = '🔄 IBBEX refresh'; }
+    finally { btn.disabled = false; btn.textContent = '🔄 Nueva edición'; }
 }
 
 async function ibbexFeedback(itemId, like) {
