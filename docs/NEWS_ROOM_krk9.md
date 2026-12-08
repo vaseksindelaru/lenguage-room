@@ -27,4 +27,6 @@ fuentes que se inyectan en cada edición.
 - Prosa y descubrimiento (YouTube/GitHub/HF): §9-10.
 - Rutas HTTP y puente krk9: §11-12.
 - Configuración del briefing y persistencia: §13-14.
-- Operación y límites: §15-16.
+- Operación: §15.
+- Manual de operación para un agente (recetas, comandos, comprobaciones): §16.
+- Decisiones de diseño y límites: §17.
