@@ -177,6 +177,51 @@ def briefing(max_items: int | None = None, rank: dict | None = None) -> dict:
     }
 
 
+_MONTHS_ES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+              "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+
+
+def speak_date(iso: str | None) -> str:
+    """'2026-12-08' → '8 de diciembre de 2026' (el TTS no lee bien ISO)."""
+    try:
+        from datetime import date
+        d = date.fromisoformat(str(iso)[:10])
+        return f"{d.day} de {_MONTHS_ES[d.month - 1]} de {d.year}"
+    except Exception:
+        return str(iso or "")
+
+
+def tts_clean(text: str) -> str:
+    """Quita de la prosa lo que suena mal leído en voz alta.
+
+    - Paréntesis de fecha y origen repetido: '(NVIDIA Blog, 2026-12-07)',
+      '(2026-12-07)'.
+    - Paréntesis con SOLO una fuente: '(Google Developers Blog)'.
+    - URLs y marcas de markdown.
+    Los paréntesis con contenido propio ('(activo de la burbuja)') se quedan.
+    """
+    import re
+    s = str(text or "")
+    date = r"\d{4}-\d{2}-\d{2}"
+    # (Fuente, fecha) y (fecha)
+    s = re.sub(rf"\s*\([^()]{{1,60}},\s*{date}\)", "", s)
+    s = re.sub(rf"\s*\(?\b{date}\)?", "", s)
+    # (Fuente) sola: paréntesis corto sin frase (sin punto ni coma) → fuera.
+    # Los que son una frase («activo de la burbuja») se quedan.
+    s = re.sub(r"\s*\(([^().,;:!?]{1,50})\)",
+               lambda m: "" if len(m.group(1).split()) <= 6 else m.group(0), s)
+    # URLs y markdown
+    s = re.sub(r"https?://\S+", "", s)
+    s = re.sub(r"[*_`#>\[\]]", "", s)
+    s = re.sub(r"\s{2,}", " ", s)
+    return s.strip(" ,;·-")
+
+
+def speakable(text: str) -> str:
+    """Texto corto listo para voz (título o frase)."""
+    return tts_clean(text)
+
+
 def markdown(rank: dict) -> str:
     """Resumen de la edición en Markdown, listo para compartir (chat, doc, email).
 
@@ -221,17 +266,17 @@ def speech_text(briefing_data: dict, max_items: int = 6) -> str:
     Cada noticia es un bloque (separado por línea en blanco) para que el
     reproductor pueda saltar de noticia en noticia con ⏮/⏭.
     """
-    parts = [f"IBBEX News Room, edición del {briefing_data.get('date')}."]
+    parts = [f"IBBEX News Room, edición del {speak_date(briefing_data.get('date'))}."]
     n = 0
     for items in (briefing_data.get("sections") or {}).values():
         for it in items:
             if n >= max_items:
                 break
             n += 1
-            title = it.get("title", "").rstrip(".")
+            title = speakable(it.get("title", "")).rstrip(".")
             block = [f"{title}. Fuente: {it.get('source')}."]
-            block.extend((it.get("body") or [])[:2])
-            parts.append(" ".join(block))
+            block.extend(tts_clean(p) for p in (it.get("body") or [])[:2])
+            parts.append(" ".join(x for x in block if x))
     if n == 0:
         parts.append("Sin noticias nuevas en esta edición.")
     # Secciones extra: solo las que tienen contenido leíble (las viñetas con URL
