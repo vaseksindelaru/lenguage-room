@@ -481,6 +481,17 @@
             </div>
         </div>
         <div class="section">
+            <div class="section-title">🗂️ Paquete de fuentes</div>
+            <p style="font-size:.78rem;color:#888;margin:0 0 10px;">
+                Conjunto de fuentes que alimenta el briefing. Los paquetes viven en IBBEX (<code>config/newsources/&lt;pack&gt;.yaml</code>); por ahora solo existe el actual (default).
+            </p>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <select id="sourcePackSelect" class="select" style="flex:1;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;"
+                    onchange="setSourcePack(this.value)"></select>
+                <span id="sourcePackCount" style="font-size:.75rem;color:#666;"></span>
+            </div>
+        </div>
+        <div class="section">
             <div class="section-title">📺 Canales de YouTube que te interesan</div>
             <p style="font-size:.78rem;color:#888;margin:0 0 10px;">
                 Alimenta la sección 🎥 del briefing. Pega el channel_id (UC…), la URL del canal, un video (se detecta su canal), @handle o el nombre.
@@ -1161,13 +1172,46 @@ async function loadBriefingInterests() {
     try {
         const r = await fetch(`/api/news/briefing-interests?user_id=${USER_ID}`);
         const d = await r.json();
-        ytChannels = (d.briefing_interests || {}).youtube_channels || [];
-        interestingVideos = (d.briefing_interests || {}).interesting_videos || [];
+        const bi = d.briefing_interests || {};
+        ytChannels = bi.youtube_channels || [];
+        interestingVideos = bi.interesting_videos || [];
+        currentSourcePack = bi.source_pack || 'default';
     } catch (e) {
-        ytChannels = []; interestingVideos = [];
+        ytChannels = []; interestingVideos = []; currentSourcePack = 'default';
     }
     renderYtChannels();
     renderInterestingVideos();
+    await renderSourcePacks();
+}
+
+let currentSourcePack = 'default';
+let availablePacks = ['default'];
+
+async function renderSourcePacks() {
+    try {
+        const r = await fetch('/api/news/source-packs');
+        const d = await r.json();
+        availablePacks = d.packs && d.packs.length ? d.packs : ['default'];
+    } catch (e) { availablePacks = ['default']; }
+    const sel = document.getElementById('sourcePackSelect');
+    if (!sel) return;
+    sel.innerHTML = availablePacks.map(p =>
+        `<option value="${p}" ${p === currentSourcePack ? 'selected' : ''}>${p === 'default' ? 'default (el actual)' : p}</option>`).join('');
+    document.getElementById('sourcePackCount').textContent =
+        availablePacks.length > 1 ? `${availablePacks.length} paquetes disponibles` : 'solo el actual por ahora';
+}
+
+async function setSourcePack(pack) {
+    try {
+        const r = await fetch('/api/news/briefing-interests', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: USER_ID, source_pack: pack }),
+        });
+        const d = await r.json();
+        if (d.ok) { currentSourcePack = pack; showToast(`✅ Paquete de fuentes: ${pack}`, 'success'); }
+        else showToast(d.error || 'No se pudo guardar el paquete', 'error');
+    } catch (e) { showToast('Error guardando el paquete de fuentes', 'error'); }
 }
 </script>
 </body>

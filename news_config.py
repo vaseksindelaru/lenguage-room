@@ -147,6 +147,7 @@ DEFAULT_NEWS_CONFIG = {
     # para recomendar los siguientes). Los canales alimentan la sección
     # 🎥 del briefing; los videos marcados se excluyen de las recomendaciones.
     "briefing_interests": {
+        "source_pack": "default",  # paquete de fuentes: default = config/newsources.yaml
         "youtube_channels": [],   # [{"channel_id": "UC...", "name": "Canal"}]
         "interesting_videos": [], # [{"url": "...", "title": "...", "note": "...", "added": "ISO"}]
     },

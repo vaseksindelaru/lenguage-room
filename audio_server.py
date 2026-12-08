@@ -965,6 +965,8 @@ async def start_audio_server():
     interests_get_route = app.router.add_get('/api/news/briefing-interests', briefing_interests_handler)
     interests_post_route = app.router.add_post('/api/news/briefing-interests', briefing_interests_handler)
     yt_resolve_route = app.router.add_get('/api/news/youtube/resolve', youtube_resolve_handler)
+    from news_gui_routes import source_packs_handler
+    source_packs_route = app.router.add_get('/api/news/source-packs', source_packs_handler)
     # register_news_routes() no se invoca desde audio_server.py: si algún día
     # se llama, no debe duplicar estas rutas.
     app["_news_gui_routes_registered"] = True
@@ -988,6 +990,7 @@ async def start_audio_server():
     cors.add(interests_get_route)
     cors.add(interests_post_route)
     cors.add(yt_resolve_route)
+    cors.add(source_packs_route)
 
 
     # ─── Assistant API ────────────────────────────────────────────────

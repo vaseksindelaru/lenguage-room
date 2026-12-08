@@ -122,6 +122,8 @@ async def briefing_interests_handler(request):
     cfg = get_news_config(state, uid)
     interests = dict(cfg.get("briefing_interests") or {})
 
+    if "source_pack" in body:
+        interests["source_pack"] = (str(body.get("source_pack") or "default")).strip() or "default"
     if "youtube_channels" in body:
         chans, seen = [], set()
         for ch in body.get("youtube_channels") or []:
@@ -158,6 +160,20 @@ async def youtube_resolve_handler(request):
         return web.json_response({"ok": True, **ch})
     except ValueError as e:
         return web.json_response({"ok": False, "error": str(e)}, status=400)
+
+
+async def source_packs_handler(request):
+    """GET /api/news/source-packs — paquetes de fuentes disponibles (default + config/newsources/*.yaml)."""
+    from aiohttp import web
+    packs = ["default"]
+    try:
+        import newsroom_ibbex
+        if newsroom_ibbex.available():
+            from newsroom.sources import available_packs
+            packs = available_packs(newsroom_ibbex.IBBEX_REPO)
+    except Exception as e:
+        logger.warning(f"paquetes de fuentes no disponibles: {e}")
+    return web.json_response({"packs": packs, "active": "default"})
 
 
 async def news_config_post_handler(request):

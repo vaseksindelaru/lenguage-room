@@ -392,6 +392,12 @@ def get_interesting_videos(state: Dict[str, Any], uid: str) -> list:
     cfg = get_news_config(state, uid)
     return list((cfg.get("briefing_interests") or {}).get("interesting_videos") or [])
 
+
+def get_source_pack(state: Dict[str, Any], uid: str) -> str:
+    """Paquete de fuentes elegido (default = el catálogo actual)."""
+    cfg = get_news_config(state, uid)
+    return ((cfg.get("briefing_interests") or {}).get("source_pack") or "default").strip() or "default"
+
 def get_news_config(state: Dict[str, Any], uid: str) -> Dict[str, Any]:
     """Config de la sala 'news' del usuario (o defaults si no existe).
     Hace deep merge para que las nuevas claves (scheduling, agent, etc.) aparezcan."""
