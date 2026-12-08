@@ -71,16 +71,25 @@
 
   /* ─── IBBEX News Portal ───────────────────── */
   .portal { max-width: 860px; margin: 0 auto; }
-  .portal-masthead { border-bottom: 3px double #2a2a4a; padding-bottom: 14px; margin-bottom: 20px; }
+  .portal-masthead { margin-bottom: 10px; }
   .portal-masthead h1 { font-family: Georgia, 'Times New Roman', serif; font-size: 2.1rem;
       letter-spacing: -.02em; color: #fff; margin-bottom: 4px; }
   .portal-masthead .tagline { color: #888; font-size: .8rem; }
-  .portal-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0 20px; }
-  .portal-tools .btn-primary, .portal-tools .btn-secondary { font-size: .78rem; padding: 7px 14px; }
+  .portal-sticky-panel {
+      position: sticky; top: 52px; z-index: 900;
+      background: rgba(22, 33, 62, 0.95); backdrop-filter: blur(12px);
+      border: 1px solid #2a2a4a; border-radius: 12px;
+      padding: 10px 14px; margin: 12px 0 18px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      display: flex; flex-direction: column; gap: 10px;
+  }
+  .portal-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0; }
+  .portal-tools .btn-primary, .portal-tools .btn-secondary { font-size: .78rem; padding: 7px 12px; }
+  .portal-player-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 
   /* Mando de lectura: atrás / pausa / adelante / stop + qué se está leyendo. */
   .player { display: flex; align-items: center; gap: 6px; background: #16162a; border: 1px solid #33334f;
-    border-radius: 999px; padding: 4px 10px 4px 6px; margin: 0 0 18px; width: fit-content; max-width: 100%; }
+    border-radius: 999px; padding: 4px 10px 4px 6px; margin: 0; width: fit-content; max-width: 100%; }
   .player button { background: #2a2a4a; color: #ddd; border: none; border-radius: 999px;
     width: 34px; height: 34px; padding: 0; cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center;
@@ -93,10 +102,10 @@
   .portal-notes { font-size: .75rem; color: #777; font-style: italic; margin-bottom: 16px; }
 
   /* Secciones de descubrimiento: tarjetas por sección, entradas legibles. */
-  #ibbexExtra { display: flex; flex-direction: column; gap: 14px; margin-top: 30px; }
+  #ibbexExtra { display: flex; flex-direction: column; gap: 14px; margin-top: 30px; scroll-margin-top: 190px; }
   .extra-section { background: #f7f7f9; border: 1px solid #e3e3e8; border-left: 4px solid #5865f2;
     border-radius: 10px; padding: 14px 18px 16px; font-size: .85rem; color: #2b2b33;
-    scroll-margin-top: 16px; }
+    scroll-margin-top: 170px; }
   .extra-section h3 { font-size: .82rem; text-transform: uppercase; letter-spacing: .06em;
     margin: 0 0 10px; color: #3b3b46; }
   .extra-section ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
@@ -168,37 +177,33 @@
 </nav>
 
 <div class="container">
-    <h1>📰 Morning </h1>
-    <p class="subtitle">Resumen diario de noticias en inglés — práctica de lectura y escucha</p>
-
-    <div class="controls">
-        <button class="btn-secondary" id="btnPin" onclick="pinToRooms()">📌 Añadir al inicio</button>
-        <button class="btn-secondary" id="btnSettings" onclick="window.location.href='/news-config'">⚙️ Configuración</button>
-    </div>
-
     <!-- ════ IBBEX News Room · portal ════ -->
-    <div class="portal" id="ibbexCard" style="margin-top:28px;">
+    <div class="portal" id="ibbexCard" style="margin-top:4px;">
         <header class="portal-masthead">
             <h1>IBBEX News Room</h1>
             <div class="tagline">Infraestructura de IA · economía física del cómputo · sandboxes y runtimes de agentes</div>
             <div class="profile-line" id="ibbexProfile"></div>
         </header>
-        <div class="portal-tools">
-            <button class="btn-primary" id="btnIbbexRefresh" onclick="ibbexRefresh()">🔄 Nueva edición</button>
-            <button class="btn-secondary" id="btnIbbexLatest" onclick="ibbexLoadLatest()" title="Recarga la última edición guardada sin volver a descargar las fuentes">📥 Última edición</button>
-            <button class="btn-secondary" id="btnIbbexListen" onclick="ibbexListen()">🔊 Escuchar</button>
-            <button class="btn-secondary" id="btnIbbexDiscover" onclick="ibbexJumpToDiscovery()">🎥💡🤖 Descubrimiento</button>
-            <span style="font-size:.72rem;color:#777;align-self:center;" id="ibbexMeta"></span>
+        <div class="portal-sticky-panel" id="ibbexPanel">
+            <div class="portal-tools">
+                <button class="btn-primary" id="btnIbbexRefresh" onclick="ibbexRefresh()">🔄 Nueva edición</button>
+                <button class="btn-secondary" id="btnIbbexLatest" onclick="ibbexLoadLatest()" title="Recarga la última edición guardada sin volver a descargar las fuentes">📥 Última edición</button>
+                <button class="btn-secondary" id="btnIbbexDiscover" onclick="ibbexJumpToDiscovery()">🎥💡🤖 Descubrimiento</button>
+                <button class="btn-secondary" id="btnPin" onclick="pinToRooms()">📌 Añadir al inicio</button>
+                <button class="btn-secondary" id="btnSettings" onclick="window.location.href='/news-config'">⚙️ Configuración</button>
+            </div>
+            <div class="portal-player-row">
+                <div class="player" id="ibbexPlayer">
+                    <button id="playerPrev" onclick="readPrev()" title="Noticia anterior">⏮</button>
+                    <button id="playerPlay" onclick="readPlay()" title="Escuchar / Reproducir">▶</button>
+                    <button id="playerPause" onclick="readPause()" title="Pausa">⏸</button>
+                    <button id="playerNext" onclick="readNextItem()" title="Noticia siguiente">⏭</button>
+                    <button id="playerStop" class="stop" onclick="stopReading()" title="Detener">⏹</button>
+                    <span class="now" id="playerNow"></span>
+                </div>
+                <span style="font-size:.72rem;color:#777;" id="ibbexMeta"></span>
+            </div>
         </div>
-        <div class="player" id="ibbexPlayer">
-            <button id="playerPrev" onclick="readPrev()" title="Noticia anterior">⏮</button>
-            <button id="playerPlay" onclick="readPlay()" title="Reproducir">▶</button>
-            <button id="playerPause" onclick="readPause()" title="Pausa">⏸</button>
-            <button id="playerNext" onclick="readNextItem()" title="Noticia siguiente">⏭</button>
-            <button id="playerStop" class="stop" onclick="stopReading()" title="Detener">⏹</button>
-            <span class="now" id="playerNow"></span>
-        </div>
-        <div class="portal-notes" id="ibbexNotes"></div>
         <div id="ibbexItems"></div>
         <div id="ibbexExtra"></div>
     </div>
@@ -316,8 +321,6 @@ function stopReading() {
     readState.urls.forEach(u => URL.revokeObjectURL(u));
     readState.urls = [];
     try { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); } catch (e) { /* ignore */ }
-    const btn = document.getElementById('btnIbbexListen');
-    if (btn) btn.textContent = '🔊 Escuchar';
     playerShow(false); playerUpdate();
 }
 
@@ -459,10 +462,8 @@ function ibbexRender(report) {
     ibbexReport = report;
     const box = document.getElementById('ibbexItems');
     const meta = document.getElementById('ibbexMeta');
-    const notes = document.getElementById('ibbexNotes');
     if (!report || !report.items || !report.items.length) {
         meta.textContent = '';
-        notes.textContent = '';
         box.innerHTML = '<div class="portal-empty"><div class="icon">📭</div>' +
             '<p>Sin noticias IBBEX todavía.</p>' +
             '<p style="margin-top:6px;font-size:.8rem;color:#888;">Pulsa “Nueva edición”.</p></div>';
@@ -470,7 +471,6 @@ function ibbexRender(report) {
     }
     meta.textContent = `${report.date} · ${report.items.length} noticias · prefs ${report.preferences_version}` +
         (report.generated_at ? ` · generado ${new Date(report.generated_at).toLocaleTimeString()}` : '');
-    notes.textContent = (report.ranking_notes || []).join(' · ');
     const tierColor = { primary: '#57f287', research: '#faa61a', secondary: '#888' };
 
     box.innerHTML = report.items.map(it => {
@@ -654,12 +654,24 @@ async function ibbexListen() {
         readState.active = true;
         readState.useServer = typeof speechSynthesis === 'undefined';
         playerShow(true); playerUpdate();
-        const btn = document.getElementById('btnIbbexListen');
-        if (btn) btn.textContent = '⏹ Detener';
         speakNextChunk();
         showToast(`🔊 Leyendo ${blocks.length} bloques`);
     } catch (e) { showToast('❌ ' + e.message, true); }
 }
+
+function syncStickyPanelOffset() {
+    const nav = document.getElementById('top-nav');
+    const panel = document.getElementById('ibbexPanel');
+    const extra = document.getElementById('ibbexExtra');
+    const navH = nav ? Math.ceil(nav.getBoundingClientRect().height) : 52;
+    if (panel) {
+        panel.style.top = navH + 'px';
+        const offset = navH + Math.ceil(panel.getBoundingClientRect().height) + 16;
+        if (extra) extra.style.scrollMarginTop = offset + 'px';
+    }
+}
+window.addEventListener('resize', syncStickyPanelOffset);
+syncStickyPanelOffset();
 
 ibbexLoadLatest();
 ibbexLoadProfile();
