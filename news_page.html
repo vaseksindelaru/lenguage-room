@@ -79,9 +79,8 @@
   .portal-tools .btn-primary, .portal-tools .btn-secondary { font-size: .78rem; padding: 7px 14px; }
 
   /* Mando de lectura: atrás / pausa / adelante / stop + qué se está leyendo. */
-  .player { display: none; align-items: center; gap: 6px; background: #16162a; border: 1px solid #33334f;
+  .player { display: flex; align-items: center; gap: 6px; background: #16162a; border: 1px solid #33334f;
     border-radius: 999px; padding: 4px 10px 4px 6px; margin: 0 0 18px; width: fit-content; max-width: 100%; }
-  .player.on { display: flex; }
   .player button { background: #2a2a4a; color: #ddd; border: none; border-radius: 999px;
     width: 34px; height: 34px; padding: 0; cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center;
@@ -173,7 +172,6 @@
     <p class="subtitle">Resumen diario de noticias en inglés — práctica de lectura y escucha</p>
 
     <div class="controls">
-        <button class="btn-secondary" id="btnRead" onclick="read()">🔊 Leer el portal IBBEX</button>
         <button class="btn-secondary" id="btnPin" onclick="pinToRooms()">📌 Añadir al inicio</button>
         <button class="btn-secondary" id="btnSettings" onclick="window.location.href='/news-config'">⚙️ Configuración</button>
     </div>
@@ -324,7 +322,9 @@ function stopReading() {
 }
 
 // Al saltar de noticia hay que cortar lo que suena: si no, la voz anterior sigue.
+// La generación invalida además los audios que aún están llegando del servidor.
 function cutCurrent() {
+    readState.gen = (readState.gen || 0) + 1;
     if (readState.audio) {
         try { readState.audio.onended = null; readState.audio.onerror = null; readState.audio.pause(); }
         catch (e) { /* ignore */ }
@@ -341,10 +341,10 @@ function readPrev() {
 
 function readNextItem() {
     if (!readState.active || readState.idx >= readState.items.length - 1) return;
-    cutCurrent();
-    readState.idx += 1;
+    readState.idx += 1;                         // subir primero: cutCurrent dispara
+    readState.paused = false;                   // callbacks que podrían pisarlo
     readState.sub = splitIntoChunks(readState.items[readState.idx]);
-    readState.paused = false;
+    cutCurrent();
     playerUpdate();
     speakNextChunk();
 }
@@ -376,12 +376,14 @@ function readPlay() {
 
 // ── Voz del navegador (la que funcionaba ayer) ──
 function speakBrowser(text) {
+    const gen = readState.gen || 0;
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'en-US';
     u.rate = 0.95;
-    u.onend = () => { if (!readState.paused) speakNextChunk(); };
+    u.onend = () => { if (gen === (readState.gen || 0) && !readState.paused) speakNextChunk(); };
     u.onerror = (e) => {
         if (e.error === 'interrupted' || e.error === 'canceled') return;
+        if (gen !== (readState.gen || 0)) return;
         // Sin voces instaladas o audio bloqueado: seguir con la voz del servidor
         readState.useServer = true;
         speakNextChunk();
@@ -401,8 +403,9 @@ async function fetchSpeech(text) {
 }
 
 async function playServer(text) {
+    const gen = readState.gen || 0;
     const blob = await fetchSpeech(text);
-    if (!readState.active) return;
+    if (!readState.active || gen !== (readState.gen || 0)) return;   // noticia ya saltada
     const url = URL.createObjectURL(blob);
     readState.urls.push(url);
     const audio = new Audio(url);
@@ -440,39 +443,6 @@ function speakNextChunk() {
     } else {
         speakBrowser(text);
     }
-}
-
-async function read() {
-    if (readState.active) { stopReading(); return; }
-    // La voz lee el portal IBBEX: mismo ranking y prosa que la página.
-    let text = '';
-    try {
-        const r = await fetch('/api/news/ibbex/speech', {
-            method: 'POST', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ user_id: USER_ID, max_items: 6 })
-        });
-        const d = await r.json();
-        if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
-        text = cleanForSpeech(d.text || '');
-    } catch (e) {
-        if (typeof showToast === 'function') showToast('❌ ' + e.message, true);
-        return;
-    }
-    if (!text) {
-        if (typeof showToast === 'function') showToast('No hay texto del portal para leer.', true);
-        return;
-    }
-    readState.items = [text];
-    readState.labels = ['Portal IBBEX'];
-    readState.idx = 0;
-    readState.sub = splitIntoChunks(text);
-    readState.paused = false;
-    readState.useServer = (typeof speechSynthesis === 'undefined');
-    readState.active = true;
-    playerShow(true); playerUpdate();
-    const btn = document.getElementById('btnRead');
-    if (btn) btn.textContent = '⏹ Detener lectura';
-    speakNextChunk();
 }
 
 // ─── IBBEX News Room ────────────────────────────────────────────
