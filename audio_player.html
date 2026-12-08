@@ -937,6 +937,28 @@
             }
         }
 
+        // Conectar / desconectar un agente del chat (interruptor individual).
+        // Se guarda en personas.json (enabled) y se aplica al instante.
+        async function toggleAgentEnabled(name) {
+            const agent = settingsData[name] || (settingsData[name] = {});
+            agent.enabled = agent.enabled === false ? true : false;
+            renderPanel(name);
+            try {
+                const resp = await fetch('/api/personas', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ agent: name, enabled: agent.enabled }),
+                });
+                if (!resp.ok) {
+                    const err = await resp.json().catch(() => ({}));
+                    throw new Error(err.error || resp.status);
+                }
+                showToast(agent.enabled ? `${name} conectado al chat` : `${name} desconectado del chat`);
+                await refreshAgentCards();
+                updateCardsOpacity();
+            } catch (e) { showToast(`No se pudo cambiar ${name}: ${e.message}`, true); }
+        }
+
         // ─── Render Participants Panel ─────────────────
         function renderParticipantsPanel() {
             const body = document.getElementById('modalBody');
@@ -1032,6 +1054,16 @@
                                 }>${p.label}</option>`
                             ).join('')}
                         </select>
+                    </div>
+
+                    <div class="selector-row">
+                        <label>Chat</label>
+                        <button type="button" id="enabled-${name}"
+                                class="btn-participant ${agent.enabled !== false ? 'selected' : ''}"
+                                onclick="toggleAgentEnabled('${name}')"
+                                title="Conectar o desconectar este agente del chat">
+                            ${agent.enabled !== false ? '☑ Conectado' : '☐ Desconectado'}
+                        </button>
                     </div>
 
                     <div class="selector-row" id="modelRow-${name}" style="${(!agent.llm_provider || agent.llm_provider === 'router') ? 'display:none' : ''}">

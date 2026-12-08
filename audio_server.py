@@ -274,9 +274,9 @@ async def personas_post_handler(request):
         agent_data = personas["agents"].setdefault(agent_name, {})
 
         # Update only provided fields
-        for field in ("persona", "voice", "emoji", "llm_provider", "llm_model"):
+        for field in ("persona", "voice", "emoji", "llm_provider", "llm_model", "enabled"):
             if field in body:
-                agent_data[field] = body[field]
+                agent_data[field] = bool(body[field]) if field == "enabled" else body[field]
 
         save_personas(personas)
         return web.json_response({"status": "ok", "agent": agent_name})
@@ -553,10 +553,11 @@ async def preferences_handler(request):
             return web.json_response({"error": str(e)}, status=500)
 
 async def active_agents_get_handler(request):
-    from state_manager import load_state
+    from state_manager import load_state, enabled_agents
     state = load_state()
     active = state.get("active_agents", ["Alex", "Maya", "Jordan", "Sam", "Casete"])
-    return web.json_response({"active_agents": active})
+    # Interruptor individual por agente (personas.json): enabled=false lo saca.
+    return web.json_response({"active_agents": active, "enabled_agents": enabled_agents()})
 
 
 async def active_agents_post_handler(request):

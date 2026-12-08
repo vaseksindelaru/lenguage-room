@@ -17,7 +17,7 @@ STATE_DIR = Path.home() / ".english-bot"
 STATE_PATH = STATE_DIR / "state.json"
 PERSONAS_PATH = Path(__file__).parent / "personas.json"
 VALID_AGENTS = {"Alex", "Maya", "Jordan", "Sam", "Casete"}
-VALID_FIELDS = {"persona", "voice", "emoji", "llm_provider", "llm_model"}
+VALID_FIELDS = {"persona", "voice", "emoji", "llm_provider", "llm_model", "enabled"}
 MAX_HISTORY = 50
 
 DEFAULT_ASSISTANT_CONFIG = {
@@ -502,6 +502,7 @@ Rules:
             "emoji": "🟦",
             "llm_provider": None,
             "llm_model": None,
+            "enabled": True,
         },
         "Maya": {
             "persona": """You are Maya — The Structured Thinker in a friendly group chat.
@@ -529,6 +530,7 @@ Rules:
             "emoji": "🟩",
             "llm_provider": None,
             "llm_model": None,
+            "enabled": True,
         },
         "Jordan": {
             "persona": """You are Jordan — The Enthusiast in a friendly group chat.
@@ -557,6 +559,7 @@ Rules:
             "emoji": "🟧",
             "llm_provider": None,
             "llm_model": None,
+            "enabled": True,
         },
         "Sam": {
             "persona": """You are Sam — The Patient Tutor in a friendly group chat.
@@ -596,6 +599,7 @@ Rules:
             "emoji": "🟪",
             "llm_provider": None,
             "llm_model": None,
+            "enabled": True,
         },
         "Casete": {
             "persona": """You are Casete, a cyborg parrot. You have an integrated recording
@@ -614,6 +618,7 @@ short sentences (≤15 words), simple but enthusiastic vocabulary.""",
             "emoji": "🦜",
             "llm_provider": "auto",   # entra al router cerebras→groq→openrouter→ollama
             "llm_model": None,
+            "enabled": True,
         },
     }
 }
@@ -622,6 +627,18 @@ short sentences (≤15 words), simple but enthusiastic vocabulary.""",
 def get_default_personas() -> Dict[str, Any]:
     """Return a deep copy of the default personas config."""
     return copy.deepcopy(DEFAULT_PERSONAS)
+
+
+def enabled_agents() -> list:
+    """Agentes con el interruptor individual encendido (personas.json enabled).
+
+    Un agente sin el campo cuenta como encendido (compatibilidad con lo guardado).
+    """
+    try:
+        agents = load_personas().get("agents", {})
+    except Exception:
+        return ["Alex", "Maya", "Jordan", "Sam", "Casete"]
+    return [name for name, cfg in agents.items() if (cfg or {}).get("enabled", True) is not False]
 
 
 def load_personas() -> Dict[str, Any]:

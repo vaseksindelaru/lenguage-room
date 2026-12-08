@@ -857,9 +857,15 @@ async def decide_next_agent() -> str:
     recent_agents = [msg["agent"] for msg in conversation_history[-4:] if "agent" in msg]
     vaclav_recent = any(msg.get("author") == "Vaclav" for msg in conversation_history[-3:])
 
-    # Load active agents
+    # Load active agents (lista de la sala) menos los apagados uno a uno
     state = load_state()
     active = state.get("active_agents", ["Alex", "Maya", "Jordan", "Sam"])
+    try:
+        from state_manager import enabled_agents
+        enabled = set(enabled_agents())
+        active = [a for a in active if a in enabled]
+    except Exception:
+        pass
     if set(active).intersection(["Alex", "Maya", "Jordan", "Sam"]) == set():
         active = ["Alex"] # Fallback if none chosen
 
@@ -942,10 +948,10 @@ async def on_casete_help(channel, user_id: str, target_word: str) -> None:
 
 async def maybe_invoke_casete(message) -> bool:
     """Evalúa triggers en on_message. Devuelve True si Casete respondió (y hay que parar)."""
-    from state_manager import load_state
+    from state_manager import load_state, enabled_agents
     state = load_state()
     active = state.get("active_agents", ["Alex", "Maya", "Jordan", "Sam", "Casete"])
-    if "Casete" not in active:
+    if "Casete" not in active or "Casete" not in enabled_agents():
         return False
         
     if _CASETE_TRIGGERS_RE.search(message.content):
@@ -1548,10 +1554,10 @@ async def cmd_speak(ctx):
 @bot.command(name="casete")
 async def cmd_casete(ctx, *, word: str = ""):
     """Pide a Casete que sople una palabra. !casete <word>"""
-    from state_manager import load_state
+    from state_manager import load_state, enabled_agents
     state = load_state()
     active = state.get("active_agents", ["Alex", "Maya", "Jordan", "Sam", "Casete"])
-    if "Casete" not in active:
+    if "Casete" not in active or "Casete" not in enabled_agents():
         return
     await on_casete_help(ctx.channel, str(ctx.author.id), word)
 
@@ -1621,8 +1627,14 @@ async def cmd_video(ctx, url: str = ""):
         from state_manager import load_state
         state = load_state()
         active = state.get("active_agents", ["Alex", "Maya", "Jordan", "Sam", "Casete"])
-        # Filter out Casete (event-triggered only) and pick 2-3 to respond
-        speakers = [a for a in active if a in ["Alex", "Maya", "Jordan", "Sam"]][:3]
+        # Filter out Casete (event-triggered only), the individually disabled
+        # agents (personas.json enabled=false) and pick 2-3 to respond
+        try:
+            from state_manager import enabled_agents
+            _enabled = set(enabled_agents())
+        except Exception:
+            _enabled = set(active)
+        speakers = [a for a in active if a in ["Alex", "Maya", "Jordan", "Sam"] and a in _enabled][:3]
         
         for idx, agent_name in enumerate(speakers):
             if idx > 0:
