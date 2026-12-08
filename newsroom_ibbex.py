@@ -217,6 +217,16 @@ def tts_clean(text: str) -> str:
     return s.strip(" ,;·-")
 
 
+def _strip_source_prefix(text: str, source: str) -> str:
+    """Quita 'Según <fuente>:' del inicio para no repetir la fuente ya dicha."""
+    import re
+    if not text or not source:
+        return text
+    s = re.escape(source.strip())
+    return re.sub(rf"^\s*(según|segun|according to|per)\s+{s}\s*[:,]?\s*", "", text,
+                  flags=re.IGNORECASE).strip()
+
+
 def speakable(text: str) -> str:
     """Texto corto listo para voz (título o frase)."""
     return tts_clean(text)
@@ -274,8 +284,15 @@ def speech_text(briefing_data: dict, max_items: int = 6) -> str:
                 break
             n += 1
             title = speakable(it.get("title", "")).rstrip(".")
-            block = [f"{title}. Fuente: {it.get('source')}."]
-            block.extend(tts_clean(p) for p in (it.get("body") or [])[:2])
+            source = it.get("source") or ""
+            block = [f"{title}."]
+            for p in (it.get("body") or [])[:2]:
+                p = _strip_source_prefix(tts_clean(p), source)
+                if p:
+                    block.append(p)
+            # La fuente se dice UNA vez, al final del bloque.
+            if source:
+                block.append(f"Fuente: {source}.")
             parts.append(" ".join(x for x in block if x))
     if n == 0:
         parts.append("Sin noticias nuevas en esta edición.")
