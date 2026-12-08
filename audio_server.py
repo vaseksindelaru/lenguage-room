@@ -68,27 +68,36 @@ async def websocket_handler(request):
     return ws
 
 
-async def broadcast_audio(audio_bytes: bytes, agent_name: str):
-    """Send audio to all connected browsers."""
+async def broadcast_audio(audio_bytes: bytes, agent_name: str, text: str = ""):
+    """Send audio (and optional transcript text) to all connected browsers."""
     if not connected_clients:
         return
-    
-    # Encode as base64 for JSON transport
-    b64 = base64.b64encode(audio_bytes).decode()
-    payload = json.dumps({
-        "type": "audio",
-        "agent": agent_name,
-        "data": b64,
-        "mime": "audio/mpeg"
-    })
-    
+
+    if audio_bytes:
+        b64 = base64.b64encode(audio_bytes).decode()
+        payload = json.dumps({
+            "type": "audio",
+            "agent": agent_name,
+            "text": text,
+            "data": b64,
+            "mime": "audio/mpeg"
+        })
+    elif text:
+        payload = json.dumps({
+            "type": "text",
+            "agent": agent_name,
+            "text": text,
+        })
+    else:
+        return
+
     dead = []
-    for ws in connected_clients:
+    for ws in list(connected_clients):
         try:
             await ws.send_str(payload)
         except Exception:
             dead.append(ws)
-    
+
     for ws in dead:
         connected_clients.discard(ws)
 
@@ -105,20 +114,19 @@ async def health_handler(request):
     return web.json_response({"status": "ok", "clients": len(connected_clients)})
 
 async def broadcast_audio_http(request):
-    """HTTP endpoint for bot to send audio to browsers."""
+    """HTTP endpoint for bot to send audio + transcript text to browsers."""
     try:
         data = await request.json()
-        audio_bytes = data.get("data", "")
+        audio_b64 = data.get("data", "")
         agent_name = data.get("agent", "Unknown")
-        
-        if not audio_bytes:
-            return web.json_response({"error": "No audio data"}, status=400)
-        
-        # audio_bytes comes as base64 string from bot
-        import base64
-        audio_data = base64.b64decode(audio_bytes)
-        
-        await broadcast_audio(audio_data, agent_name)
+        text = data.get("text", "")
+
+        if not audio_b64 and not text:
+            return web.json_response({"error": "No audio or text data"}, status=400)
+
+        audio_data = base64.b64decode(audio_b64) if audio_b64 else b""
+
+        await broadcast_audio(audio_data, agent_name, text=text)
         return web.json_response({"status": "ok"})
     except Exception as e:
         return web.json_response({"error": str(e)}, status=500)
@@ -126,26 +134,29 @@ async def broadcast_audio_http(request):
 
 async def voice_text_handler(request):
     """HTTP endpoint for browser to send recognized speech text to Discord."""
+    global VOICE_WEBHOOK_URL
     try:
         data = await request.json()
         text = data.get("text", "").strip()
-        
+
         if not text:
             return web.json_response({"error": "No text provided"}, status=400)
-        
-        if not VOICE_WEBHOOK_URL:
-            return web.json_response({"error": "Voice webhook not configured"}, status=500)
-        
+
+        webhook_url = VOICE_WEBHOOK_URL or load_voice_webhook_url()
+        if not webhook_url:
+            return web.json_response({"error": "Voice webhook not configured (is bot.py running?)"}, status=500)
+        VOICE_WEBHOOK_URL = webhook_url
+
         # Send to Discord via webhook
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
             async with session.post(
-                VOICE_WEBHOOK_URL,
+                webhook_url,
                 json={"content": f"🎤 **Vaclav (voice):** {text}"},
                 headers={"Content-Type": "application/json"}
             ) as resp:
                 if resp.status >= 400:
                     return web.json_response({"error": f"Discord webhook failed: {resp.status}"}, status=500)
-        
+
         return web.json_response({"status": "ok", "text": text})
     except Exception as e:
         return web.json_response({"error": str(e)}, status=500)
@@ -558,7 +569,6 @@ async def active_agents_get_handler(request):
     active = state.get("active_agents", ["Alex", "Maya", "Jordan", "Sam", "Casete"])
     # Interruptor individual por agente (personas.json): enabled=false lo saca.
     return web.json_response({"active_agents": active, "enabled_agents": enabled_agents()})
-
 
 async def active_agents_post_handler(request):
     from state_manager import load_state, save_state
@@ -1048,8 +1058,8 @@ async def init_audio_server():
         logger.warning(f"⚠️ Audio server not reachable at localhost:8081: {e}")
         logger.info("   Start it with: python audio_server.py")
 
-async def send_audio_to_browsers(audio_bytes: bytes, agent_name: str):
-    await broadcast_audio(audio_bytes, agent_name)
+async def send_audio_to_browsers(audio_bytes: bytes, agent_name: str, text: str = ""):
+    await broadcast_audio(audio_bytes, agent_name, text=text)
 
 
 if __name__ == "__main__":

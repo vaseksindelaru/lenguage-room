@@ -84,6 +84,17 @@
         .log-agent.Maya { color: #57f287; }
         .log-agent.Jordan { color: #fee75c; }
         .log-agent.Sam { color: #eb459e; }
+        .log-agent.Vaclav { color: #a5b4fc; }
+        .log-text { color: #e2e8f0; }
+
+        .text-fallback-bar {
+            display: flex; gap: 8px; width: 100%; max-width: 520px; margin-top: 4px;
+        }
+        .text-fallback-bar input {
+            flex: 1; background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 8px;
+            padding: 10px 14px; color: #eee; font-size: 0.9rem; outline: none;
+        }
+        .text-fallback-bar input:focus { border-color: #5865f2; }
         
         .controls { margin-top: 20px; display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
         button { 
@@ -118,6 +129,9 @@
             gap: 8px;
             box-shadow: 0 4px 20px rgba(88, 101, 242, 0.3);
             transition: all 0.2s;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
         }
         .mic-btn:hover:not(:disabled) {
             transform: scale(1.05);
@@ -444,15 +458,21 @@
         <button id="btnPin" class="btn-secondary" onclick="pinToRooms()">📌 Añadir al inicio</button>
         <button id="btnReconnect" class="btn-secondary" onclick="connect()">🔌 Reconectar</button>
         <button id="btnClear" class="btn-secondary" onclick="clearLog()">🗑️ Limpiar log</button>
+        <button id="btnStopAudio" class="btn-secondary" onclick="stopAllBotAudio()">⏹ Parar audio</button>
         <button id="btnTest" class="btn-primary" onclick="testAudio()">🔊 Test audio</button>
     </div>
 
     <div class="voice-controls">
-        <button id="btnMic" class="btn-primary mic-btn" onmousedown="startListening(event)" onmouseup="stopListening(event)" onmouseleave="stopListening(event)" ontouchstart="startListening(event)" ontouchend="stopListening(event)">
+        <button id="btnMic" class="btn-primary mic-btn" title="Mantén presionado para hablar, o toca para iniciar/parar (también con Barra Espaciadora)">
             <span class="mic-icon">🎤</span>
-            <span class="mic-text">Mantén para hablar</span>
+            <span class="mic-text">Mantén o toca</span>
         </button>
-        <div id="voiceStatus" class="voice-status"></div>
+        <div id="voiceStatus" class="voice-status">Listo para hablar (mantén o toca 🎤, o mantén Espacio)</div>
+        <div class="text-fallback-bar">
+            <input id="textFallbackInput" type="text" placeholder="O escribe en inglés aquí (Enter para enviar)..."
+                   onkeydown="if(event.key==='Enter'){event.preventDefault();sendTextInput();}">
+            <button type="button" class="btn-secondary" onclick="sendTextInput()">➤ Enviar</button>
+        </div>
     </div>
 
     <!-- ═══════════════════════════════════════════════════════════════ -->
@@ -488,134 +508,233 @@
 
     <script>
         // ════════════════════════════════════════════════════════════
-        // Core Audio Player (unchanged from original)
+        // Core Audio Player & WebSocket
         // ════════════════════════════════════════════════════════════
         let ws = null;
+        let wsPingTimer = null;
+        let wsReconnectTimer = null;
         let audioContext = null;
         const audioQueue = [];
         let isPlaying = false;
-        
+        let isBotAudioPlaying = false;
+        let activeAudioSource = null;
+        let audioGeneration = 0;
+
+        // Clean up any legacy localStorage mic lock from older versions
+        try { localStorage.removeItem('recognition_blocked_until'); } catch (e) {}
+
         const statusEl = document.getElementById('status');
         const logEl = document.getElementById('log');
-        
+
         // Agent colors for log
         const agentColors = {
-            Alex: '#5865f2', Maya: '#57f287', Jordan: '#fee75c', Sam: '#eb459e', Casete: '#00ffaa'
+            Alex: '#5865f2', Maya: '#57f287', Jordan: '#fee75c', Sam: '#eb459e', Casete: '#00ffaa', Vaclav: '#a5b4fc'
         };
-        
+
         function setStatus(text, className) {
             statusEl.textContent = text;
             statusEl.className = 'status ' + className;
         }
-        
+
         function log(message, agent = null) {
             const entry = document.createElement('div');
             entry.className = 'log-entry';
             const time = new Date().toLocaleTimeString();
-            const agentSpan = agent ? `<span class="log-agent ${agent}" style="color:${agentColors[agent]}">${agent}</span>: ` : '';
-            entry.innerHTML = `<span class="log-time">[${time}]</span> ${agentSpan}${message}`;
+            const safeMsg = escapeHtml(String(message || ''));
+            const agentSpan = agent
+                ? `<span class="log-agent ${escapeHtml(agent)}" style="color:${agentColors[agent] || '#ccc'}">${escapeHtml(agent)}</span>: `
+                : '';
+            entry.innerHTML = `<span class="log-time">[${time}]</span> ${agentSpan}<span class="log-text">${safeMsg}</span>`;
             logEl.appendChild(entry);
             logEl.scrollTop = logEl.scrollHeight;
         }
-        
+
         function clearLog() { logEl.innerHTML = ''; }
-        
-        function activateAgent(agent) {
+
+        function clearActiveAgents() {
             document.querySelectorAll('.agent-card').forEach(c => c.classList.remove('active'));
+        }
+
+        function activateAgent(agent, keepActive = false) {
+            clearActiveAgents();
             const card = document.getElementById('card-' + agent);
             if (card) card.classList.add('active');
-            setTimeout(() => card?.classList.remove('active'), 2000);
+            if (!keepActive) {
+                setTimeout(() => card?.classList.remove('active'), 2500);
+            }
         }
-        
-        async function playAudio(audioBytes) {
-            if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
-            if (audioContext.state === 'suspended') await audioContext.resume();
 
-            // ═══ ANTI-ECHO: bloquear reconocimiento durante reproducción + margen ═══
-            // Cuando el bot habla, el audio sale por los speakers. Si Discord TTS
-            // reemite el mensaje o el Web Speech API capta el eco del audio del bot,
-            // entra al mic como "voz del usuario" → loop infinito.
-            // Bloqueamos recognition durante la duración del audio + 2s de margen
-            // para evitar que el micro capte el "tail" del audio que sale por speakers.
-            const recognitionBlockedUntil = Date.now() + (audioBytes.length / 16000) * 1000 + 2000;
-            try { localStorage.setItem('recognition_blocked_until', String(recognitionBlockedUntil)); } catch (e) {}
+        function stopAllBotAudio() {
+            audioGeneration += 1;
+            audioQueue.length = 0;
+            if (activeAudioSource) {
+                try {
+                    activeAudioSource.onended = null;
+                    activeAudioSource.stop();
+                } catch (e) {}
+                activeAudioSource = null;
+            }
+            isBotAudioPlaying = false;
+            isPlaying = false;
+            clearActiveAgents();
+        }
+
+        async function ensureAudioContext() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioContext.state === 'suspended') {
+                await Promise.race([
+                    audioContext.resume().catch(() => {}),
+                    new Promise(resolve => setTimeout(resolve, 800))
+                ]);
+            }
+            return audioContext.state === 'running';
+        }
+
+        async function playAudio(audioBytes, generation) {
+            const unlocked = await ensureAudioContext();
+            if (!unlocked) {
+                const banner = document.getElementById('audioBanner');
+                if (banner) banner.style.display = 'flex';
+                log('⚠️ Haz clic para desbloquear el audio del navegador');
+                return;
+            }
+            if (generation !== audioGeneration) return;
 
             try {
-                const arrayBuffer = audioBytes.buffer;
+                const arrayBuffer = audioBytes.slice().buffer;
                 const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+                if (generation !== audioGeneration) return;
+
                 const source = audioContext.createBufferSource();
                 source.buffer = audioBuffer;
                 source.connect(audioContext.destination);
-                source.start(0);
-                return new Promise(resolve => source.onended = resolve);
+                activeAudioSource = source;
+                isBotAudioPlaying = true;
+
+                await new Promise(resolve => {
+                    let finished = false;
+                    const finish = () => {
+                        if (finished) return;
+                        finished = true;
+                        clearTimeout(safety);
+                        resolve();
+                    };
+                    const maxMs = Math.max(1500, Math.ceil(audioBuffer.duration * 1000) + 1500);
+                    const safety = setTimeout(finish, maxMs);
+                    source.onended = finish;
+                    try {
+                        source.start(0);
+                    } catch (err) {
+                        console.error('Audio start error:', err);
+                        finish();
+                    }
+                });
             } catch (e) {
                 console.error('Audio decode error:', e);
+            } finally {
+                activeAudioSource = null;
+                isBotAudioPlaying = false;
             }
         }
-        
+
         async function processQueue() {
             if (isPlaying || audioQueue.length === 0) return;
             isPlaying = true;
-            
-            while (audioQueue.length > 0) {
-                const { audioBytes, agent } = audioQueue.shift();
-                await playAudio(audioBytes);
+            const myGen = audioGeneration;
+
+            try {
+                while (audioQueue.length > 0 && myGen === audioGeneration) {
+                    const { audioBytes, agent, text } = audioQueue.shift();
+                    activateAgent(agent, true);
+                    log(text || `🔊 Audio de ${agent}`, agent);
+                    if (audioBytes && audioBytes.length > 0) {
+                        await playAudio(audioBytes, myGen);
+                    }
+                }
+            } finally {
+                if (myGen === audioGeneration) {
+                    isPlaying = false;
+                    clearActiveAgents();
+                }
             }
-            
-            isPlaying = false;
         }
-        
+
         function base64ToArrayBuffer(base64) {
             const binary = atob(base64);
             const bytes = new Uint8Array(binary.length);
             for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
             return bytes.buffer;
         }
-        
+
         function connect() {
             if (ws && ws.readyState === WebSocket.OPEN) return;
-            
+            if (wsReconnectTimer) {
+                clearTimeout(wsReconnectTimer);
+                wsReconnectTimer = null;
+            }
+            if (ws) {
+                ws.onclose = null;
+                ws.onerror = null;
+                try { ws.close(); } catch (e) {}
+            }
+            if (wsPingTimer) {
+                clearInterval(wsPingTimer);
+                wsPingTimer = null;
+            }
+
             setStatus('🔄 Conectando...', 'connecting');
-            ws = new WebSocket('ws://localhost:8081/ws');
-            
+            const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsHost = location.host || 'localhost:8081';
+            ws = new WebSocket(`${wsProto}//${wsHost}/ws`);
+
             ws.onopen = () => {
                 setStatus('✅ Conectado — esperando audio', 'connected');
                 log('WebSocket conectado');
-                // Refresh agent cards from personas when connected
                 refreshAgentCards();
+                wsPingTimer = setInterval(() => {
+                    if (ws && ws.readyState === WebSocket.OPEN) {
+                        try { ws.send(JSON.stringify({ type: 'ping' })); } catch (e) {}
+                    }
+                }, 25000);
             };
-            
+
             ws.onmessage = (event) => {
                 const msg = JSON.parse(event.data);
-                
-                if (msg.type === 'audio') {
+
+                if (msg.type === 'audio' && msg.data) {
                     const audioBytes = new Uint8Array(base64ToArrayBuffer(msg.data));
-                    activateAgent(msg.agent);
-                    log(`🔊 Reproduciendo audio de ${msg.agent}`, msg.agent);
-                    audioQueue.push({ audioBytes, agent: msg.agent });
+                    audioQueue.push({ audioBytes, agent: msg.agent, text: msg.text || '' });
                     processQueue();
+                } else if (msg.type === 'text' || (msg.type === 'audio' && !msg.data && msg.text)) {
+                    activateAgent(msg.agent, false);
+                    log(msg.text || '', msg.agent);
                 } else if (msg.type === 'pong') {
                     // keepalive
                 }
             };
-            
+
             ws.onclose = () => {
+                if (wsPingTimer) {
+                    clearInterval(wsPingTimer);
+                    wsPingTimer = null;
+                }
                 setStatus('❌ Desconectado — reintentando en 3s', 'disconnected');
                 log('Desconectado');
-                setTimeout(connect, 3000);
+                wsReconnectTimer = setTimeout(connect, 3000);
             };
-            
+
             ws.onerror = (err) => {
                 console.error('WS error:', err);
                 setStatus('⚠️ Error de conexión', 'disconnected');
             };
         }
-        
+
         // Test with a simple beep
         async function testAudio() {
-            if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
-            if (audioContext.state === 'suspended') await audioContext.resume();
-            
+            await ensureAudioContext();
+
             const oscillator = audioContext.createOscillator();
             const gain = audioContext.createGain();
             oscillator.connect(gain);
@@ -626,160 +745,261 @@
             setTimeout(() => oscillator.stop(), 200);
             log('🔊 Test beep reproducido');
         }
-        
+
         // ─── Audio activation banner ───────────────────────────
         document.getElementById('audioBanner').addEventListener('click', async () => {
-            // Initialize audio context on user click (required by browsers)
-            if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
-            if (audioContext.state === 'suspended') await audioContext.resume();
-            
-            // Hide banner
+            await ensureAudioContext();
             document.getElementById('audioBanner').style.display = 'none';
-            
             log('🔊 Audio activado');
         });
 
         // El WebSocket no necesita gesto del usuario: conectar ya al cargar
         connect();
-        
+
         // ─── Speech Recognition (Web Speech API) ──────────────────────────
+        const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
         let recognition = null;
-        let isRecognizing = false;
-        
-        function initSpeechRecognition() {
-            // Check for Web Speech API support
-            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-            if (!SpeechRecognition) {
-                const btn = document.getElementById('btnMic');
-                const status = document.getElementById('voiceStatus');
+        let micState = 'idle'; // 'idle' | 'starting' | 'listening' | 'stopping'
+        let pendingStop = false;
+        let activePointerId = null;
+        let pressStartedAt = 0;
+        let spaceHeld = false;
+        let finalTranscript = '';
+        let interimTranscript = '';
+        let hasSentThisSession = false;
+        let lastMicError = '';
+        let micSafetyTimer = null;
+
+        function setMicUI(listening, labelText) {
+            const btn = document.getElementById('btnMic');
+            if (!btn) return;
+            btn.classList.toggle('listening', !!listening);
+            const txtEl = btn.querySelector('.mic-text');
+            if (txtEl && labelText) txtEl.textContent = labelText;
+        }
+
+        function setVoiceStatus(text, kind = '') {
+            const status = document.getElementById('voiceStatus');
+            if (!status) return;
+            status.textContent = text;
+            status.className = kind ? `voice-status ${kind}` : 'voice-status';
+        }
+
+        if (!SpeechRecognitionCtor) {
+            const btn = document.getElementById('btnMic');
+            if (btn) {
                 btn.disabled = true;
-                btn.textContent = '🎤 No soportado en este navegador';
-                status.textContent = '⚠️ Speech Recognition no disponible (usa Chrome/Edge)';
-                status.className = 'voice-status error';
-                return null;
+                setMicUI(false, '🎤 No soportado');
             }
-            
-            recognition = new SpeechRecognition();
-            recognition.lang = 'en-US';  // English practice
-            recognition.continuous = false;
-            recognition.interimResults = true;
-            recognition.maxAlternatives = 1;
-            
-            recognition.onstart = () => {
-                isRecognizing = true;
-                const btn = document.getElementById('btnMic');
-                const status = document.getElementById('voiceStatus');
-                btn.classList.add('listening');
-                btn.querySelector('.mic-text').textContent = 'Escuchando...';
-                status.textContent = '🎙️ Escuchando... habla ahora';
-                status.className = 'voice-status listening';
-            };
-            
-            recognition.onresult = (event) => {
-                let finalTranscript = '';
-                let interimTranscript = '';
-                
-                for (let i = event.resultIndex; i < event.results.length; i++) {
-                    const transcript = event.results[i][0].transcript;
-                    if (event.results[i].isFinal) {
-                        finalTranscript += transcript;
-                    } else {
-                        interimTranscript += transcript;
-                    }
-                }
-                
-                const status = document.getElementById('voiceStatus');
-                if (interimTranscript) {
-                    status.textContent = '🎙️ ' + interimTranscript;
-                }
-                
-                if (finalTranscript) {
-                    // ═══ ANTI-ECHO: descartar transcripción durante reproducción de bot ═══
-                    const blockedUntil = parseInt(localStorage.getItem('recognition_blocked_until') || '0', 10);
-                    if (Date.now() < blockedUntil) {
-                        console.warn('🚫 ANTI-ECHO: descartado (bot hablando)', finalTranscript);
-                        status.textContent = '🚫 Eco descartado, espera a que termine el bot';
-                        status.className = 'voice-status error';
-                        return;
-                    }
-                    status.textContent = '✅ Enviando: ' + finalTranscript.trim();
-                    status.className = 'voice-status success';
-                    sendVoiceToDiscord(finalTranscript.trim());
+            setVoiceStatus('⚠️ Speech Recognition no disponible (usa Chrome/Edge o escribe abajo)', 'error');
+        }
+
+        function createRecognitionInstance() {
+            if (!SpeechRecognitionCtor) return null;
+            const rec = new SpeechRecognitionCtor();
+            rec.lang = 'en-US';
+            rec.continuous = true;
+            rec.interimResults = true;
+            rec.maxAlternatives = 1;
+
+            rec.onstart = () => {
+                micState = 'listening';
+                setMicUI(true, activePointerId !== null || spaceHeld ? 'Suelta para enviar' : 'Toca para enviar');
+                setVoiceStatus('🎙️ Escuchando... habla en inglés', 'listening');
+                if (pendingStop) {
+                    pendingStop = false;
+                    setTimeout(() => stopListening(), 150);
                 }
             };
-            
-            recognition.onerror = (event) => {
-                const status = document.getElementById('voiceStatus');
-                const btn = document.getElementById('btnMic');
-                
+
+            rec.onresult = (event) => {
+                const finals = [];
+                const interims = [];
+                for (let i = 0; i < event.results.length; i++) {
+                    const res = event.results[i];
+                    const t = (res[0] && res[0].transcript) ? res[0].transcript.trim() : '';
+                    if (!t) continue;
+                    if (res.isFinal) finals.push(t);
+                    else interims.push(t);
+                }
+                finalTranscript = finals.join(' ').trim();
+                interimTranscript = interims.join(' ').trim();
+
+                const preview = [finalTranscript, interimTranscript].filter(Boolean).join(' ');
+                if (preview) {
+                    setVoiceStatus('🎙️ ' + preview, 'listening');
+                }
+            };
+
+            rec.onerror = (event) => {
+                lastMicError = event.error || 'unknown';
+                if (event.error === 'aborted' && (finalTranscript || interimTranscript || hasSentThisSession)) {
+                    return;
+                }
                 if (event.error === 'no-speech') {
-                    status.textContent = '🤫 No se detectó voz, intenta de nuevo';
-                    status.className = 'voice-status error';
+                    setVoiceStatus('🤫 No se detectó voz — intenta de nuevo', 'error');
                 } else if (event.error === 'audio-capture') {
-                    status.textContent = '🎤 Error: no se puede acceder al micrófono';
-                    status.className = 'voice-status error';
-                } else if (event.error === 'not-allowed') {
-                    status.textContent = '🚫 Permiso de micrófono denegado';
-                    status.className = 'voice-status error';
-                    btn.disabled = true;
+                    setVoiceStatus('🎤 No se puede acceder al micrófono (revisa permisos/sistema)', 'error');
+                } else if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+                    setVoiceStatus('🚫 Permiso de micrófono denegado en el navegador', 'error');
+                } else if (event.error === 'network') {
+                    setVoiceStatus('🌐 Error de red en reconocimiento de voz — usa el cuadro de texto abajo', 'error');
                 } else {
-                    status.textContent = '❌ Error: ' + event.error;
-                    status.className = 'voice-status error';
+                    setVoiceStatus('❌ Error de micro: ' + event.error, 'error');
                 }
                 console.error('Speech recognition error:', event.error);
             };
-            
-            recognition.onend = () => {
-                isRecognizing = false;
-                const btn = document.getElementById('btnMic');
-                const status = document.getElementById('voiceStatus');
-                btn.classList.remove('listening');
-                btn.querySelector('.mic-text').textContent = 'Mantén para hablar';
-                
-                if (!status.classList.contains('success') && !status.classList.contains('error')) {
-                    status.textContent = 'Listo para hablar';
-                    status.className = 'voice-status';
+
+            rec.onend = () => {
+                if (micSafetyTimer) {
+                    clearTimeout(micSafetyTimer);
+                    micSafetyTimer = null;
+                }
+                micState = 'idle';
+                pendingStop = false;
+                recognition = null;
+                setMicUI(false, 'Mantén o toca');
+
+                const combined = [finalTranscript, interimTranscript].filter(Boolean).join(' ').trim();
+                if (combined && !hasSentThisSession) {
+                    hasSentThisSession = true;
+                    setVoiceStatus('⏳ Enviando: ' + combined, 'success');
+                    sendVoiceToDiscord(combined);
+                } else if (!hasSentThisSession && !lastMicError) {
+                    setVoiceStatus('🤫 No se detectó voz — mantén o toca 🎤 mientras hablas');
                 }
             };
-            
-            return recognition;
-        }
-        
-        function startListening(event) {
-            if (event) event.preventDefault();
-            if (!recognition) {
-                if (!initSpeechRecognition()) return;
-            }
-            if (isRecognizing) return;
 
-            // ═══ ANTI-ECHO: rechazar arranque durante reproducción de audio de bot ═══
-            const blockedUntil = parseInt(localStorage.getItem('recognition_blocked_until') || '0', 10);
-            if (Date.now() < blockedUntil) {
-                const waitSec = Math.ceil((blockedUntil - Date.now()) / 1000);
-                const status = document.getElementById('voiceStatus');
-                status.textContent = `⏳ Espera ${waitSec}s (bot hablando, evita eco)`;
-                status.className = 'voice-status';
-                return;
-            }
+            return rec;
+        }
+
+        function startListening() {
+            if (!SpeechRecognitionCtor) return;
+            if (micState !== 'idle') return;
+
+            stopAllBotAudio();
+            finalTranscript = '';
+            interimTranscript = '';
+            hasSentThisSession = false;
+            lastMicError = '';
+            pendingStop = false;
+
+            recognition = createRecognitionInstance();
+            if (!recognition) return;
+
+            micState = 'starting';
+            setMicUI(true, 'Iniciando...');
+            setVoiceStatus('🎙️ Activando micrófono...', 'listening');
+
+            micSafetyTimer = setTimeout(() => {
+                if (micState === 'listening' || micState === 'starting') {
+                    stopListening();
+                }
+            }, 60000);
 
             try {
                 recognition.start();
             } catch (e) {
                 console.error('Error starting recognition:', e);
-                const status = document.getElementById('voiceStatus');
-                status.textContent = '❌ Error al iniciar: ' + e.message;
-                status.className = 'voice-status error';
+                micState = 'idle';
+                recognition = null;
+                if (micSafetyTimer) {
+                    clearTimeout(micSafetyTimer);
+                    micSafetyTimer = null;
+                }
+                setMicUI(false, 'Mantén o toca');
+                setVoiceStatus('❌ Error al iniciar micro: ' + e.message, 'error');
             }
         }
-        
-        function stopListening(event) {
-            if (event) event.preventDefault();
-            if (recognition && isRecognizing) {
-                recognition.stop();
+
+        function stopListening() {
+            if (micState === 'idle' || micState === 'stopping') return;
+            if (micState === 'starting') {
+                pendingStop = true;
+                return;
+            }
+            if (recognition && micState === 'listening') {
+                micState = 'stopping';
+                setMicUI(false, 'Procesando...');
+                try {
+                    recognition.stop();
+                } catch (e) {
+                    micState = 'idle';
+                    recognition = null;
+                    setMicUI(false, 'Mantén o toca');
+                }
             }
         }
-        
+
+        // Pointer events: reliable hold-to-talk (no onmouseleave cutoff) + quick tap toggle
+        const micBtnEl = document.getElementById('btnMic');
+        if (micBtnEl) {
+            micBtnEl.addEventListener('pointerdown', (e) => {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                e.preventDefault();
+                ensureAudioContext();
+
+                if (micState === 'listening') {
+                    stopListening();
+                    return;
+                }
+                if (micState === 'idle') {
+                    activePointerId = e.pointerId;
+                    pressStartedAt = Date.now();
+                    startListening();
+                }
+            });
+        }
+
+        function handlePointerRelease(e) {
+            if (activePointerId === null || e.pointerId !== activePointerId) return;
+            const heldMs = Date.now() - pressStartedAt;
+            activePointerId = null;
+
+            if (heldMs >= 300) {
+                stopListening();
+            } else if (micState === 'listening' || micState === 'starting') {
+                setMicUI(true, 'Toca para enviar');
+            }
+        }
+
+        window.addEventListener('pointerup', handlePointerRelease);
+        window.addEventListener('pointercancel', handlePointerRelease);
+
+        // Spacebar push-to-talk when not typing in an input
+        window.addEventListener('keydown', (e) => {
+            if (e.code !== 'Space' || e.repeat) return;
+            const tag = (document.activeElement && document.activeElement.tagName) || '';
+            if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(tag)) return;
+            if (document.getElementById('settingsModal')?.classList.contains('open')) return;
+            e.preventDefault();
+            ensureAudioContext();
+            if (micState === 'idle') {
+                spaceHeld = true;
+                startListening();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code !== 'Space' || !spaceHeld) return;
+            e.preventDefault();
+            spaceHeld = false;
+            stopListening();
+        });
+
+        async function sendTextInput() {
+            const input = document.getElementById('textFallbackInput');
+            if (!input) return;
+            const text = input.value.trim();
+            if (!text) return;
+            input.value = '';
+            stopAllBotAudio();
+            await ensureAudioContext();
+            await sendVoiceToDiscord(text);
+        }
+
         async function sendVoiceToDiscord(text) {
+            log(text, 'Vaclav');
             try {
                 // Use relative URL to avoid CORS issues with localhost vs 127.0.0.1
                 const response = await fetch('/api/voice', {
@@ -787,27 +1007,19 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ text: text })
                 });
-                
+
                 const data = await response.json();
-                const status = document.getElementById('voiceStatus');
-                
+
                 if (response.ok) {
-                    status.textContent = '✅ Enviado a Discord';
-                    status.className = 'voice-status success';
+                    setVoiceStatus('✅ Enviado — esperando respuesta...', 'success');
                 } else {
-                    status.textContent = '❌ Error: ' + (data.error || 'unknown');
-                    status.className = 'voice-status error';
+                    setVoiceStatus('❌ Error: ' + (data.error || 'unknown'), 'error');
                 }
             } catch (e) {
                 console.error('Error sending to Discord:', e);
-                const status = document.getElementById('voiceStatus');
-                status.textContent = '❌ Error de conexión: ' + e.message;
-                status.className = 'voice-status error';
+                setVoiceStatus('❌ Error de conexión: ' + e.message, 'error');
             }
         }
-        
-        // Initialize on load
-        initSpeechRecognition();
 
 
         // ════════════════════════════════════════════════════════════

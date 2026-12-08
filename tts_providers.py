@@ -9,6 +9,7 @@ Diseño:
   - Si ElevenLabs falla (no key, timeout, error API), fallback automático a Edge
   - Sin estado global; las funciones son async puras
 """
+import asyncio
 import os
 import re
 import logging
@@ -28,12 +29,32 @@ EDGE_VOICES = [
     "es-ES-AlvaroNeural", "es-ES-ElviraNeural",  # para otros usos futuros
 ]
 
-# Emojis que el TTS no sabe pronunciar — los eliminamos antes de sintetizar
-_EMOJI_PATTERN = re.compile(r'[🟦🟩🟧🟪🦜🔊🎤🎧🤖👻🎭🦊🐱🐺🦁🐯🦄🌟🔥💡🎯🚀🎪🎨🎼🎷🎸🎺📚🟦🟩🟧🟪]+')
+# Emojis y pictogramas Unicode que el TTS no sabe pronunciar bien
+_EMOJI_PATTERN = re.compile(
+    r'[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]+'
+)
+_THINK_BLOCK_RE = re.compile(r'<think>.*?</think>', re.DOTALL | re.IGNORECASE)
+_THINK_OPEN_RE = re.compile(r'<think>.*$', re.DOTALL | re.IGNORECASE)
+
 
 def _clean_text(text: str) -> str:
-    cleaned = _EMOJI_PATTERN.sub('', text).strip()
-    return cleaned
+    """Clean LLM output so TTS speaks natural prose without markdown, URLs, emojis, or think tags."""
+    s = str(text or "")
+    s = _THINK_BLOCK_RE.sub("", s)
+    s = _THINK_OPEN_RE.sub("", s)
+    # Markdown links [label](url) -> label; bare URLs -> remove
+    s = re.sub(r'\[([^\]]+)\]\((https?://[^)]+)\)', r'\1', s)
+    s = re.sub(r'https?://\S+', '', s)
+    # Strip markdown formatting characters and list/quote prefixes
+    s = re.sub(r'^\s*(?:#{1,6}|>|[-*•])\s+', '', s, flags=re.MULTILINE)
+    s = re.sub(r'[*_`~]+', '', s)
+    # Arrows read weirdly in TTS
+    s = s.replace('→', ' to ').replace('->', ' to ')
+    # Strip emojis/pictographs
+    s = _EMOJI_PATTERN.sub('', s)
+    # Normalize whitespace
+    s = re.sub(r'\s+', ' ', s).strip()
+    return s
 
 async def generate_tts(text: str, voice) -> Optional[bytes]:
     """Dispatch según el tipo de voice.
@@ -54,19 +75,26 @@ async def generate_tts(text: str, voice) -> Optional[bytes]:
     return await _generate_tts_edge(cleaned, voice)
 
 async def _generate_tts_edge(text: str, voice: str) -> Optional[bytes]:
-    """Edge TTS (código actual, sin cambios funcionales)."""
+    """Edge TTS with bounded timeout so a stalled stream never freezes the reply."""
     if voice not in EDGE_VOICES:
         logger.warning(f"⚠️ Edge voice '{voice}' no está en el catálogo, intento igualmente")
     try:
-        communicate = edge_tts.Communicate(text, voice)
-        audio_data = b""
-        async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
-                audio_data += chunk["data"]
+        async def _stream_audio() -> bytes:
+            communicate = edge_tts.Communicate(text, voice)
+            chunks = []
+            async for chunk in communicate.stream():
+                if chunk["type"] == "audio":
+                    chunks.append(chunk["data"])
+            return b"".join(chunks)
+
+        audio_data = await asyncio.wait_for(_stream_audio(), timeout=15.0)
         if not audio_data:
             logger.error(f"❌ Edge TTS sin audio para voz {voice}")
             return None
         return audio_data
+    except asyncio.TimeoutError:
+        logger.error(f"❌ Edge TTS timeout (voice={voice})")
+        return None
     except Exception as e:
         logger.error(f"❌ Edge TTS error (voice={voice}): {e}")
         return None

@@ -387,7 +387,7 @@ def _init_llm_clients():
             "name": "openrouter",
             "client": OpenAI(api_key=openrouter_key, base_url="https://openrouter.ai/api/v1", max_retries=0),
             "model": openrouter_model,
-            "timeout": 30,
+            "timeout": 15,
             "type": "openai_compatible",
         })
 
@@ -398,7 +398,7 @@ def _init_llm_clients():
             "name": "subq",
             "client": OpenAI(api_key=subq_key, base_url="https://api.subq.ai/v1", max_retries=0),
             "model": "subq-savant-1.4",
-            "timeout": 60,
+            "timeout": 20,
             "type": "openai_compatible",
         })
 
@@ -457,10 +457,23 @@ async def _warmup_ollama():
         logger.warning(f"⚠️ Ollama warmup failed (will retry on first real request): {e}")
 
 
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+_THINK_OPEN_RE = re.compile(r"<think>.*$", re.DOTALL | re.IGNORECASE)
+
+
+def _clean_llm_response(text: Optional[str]) -> str:
+    """Remove reasoning <think> blocks and trim whitespace."""
+    if not text:
+        return ""
+    cleaned = _THINK_BLOCK_RE.sub("", text)
+    cleaned = _THINK_OPEN_RE.sub("", cleaned)
+    return cleaned.strip()
+
+
 async def call_openrouter(messages: list, system: str = "", temperature: float = 0.8,
-                         provider_override: str = None, model_override: str = None, max_tokens: int = 300) -> str:
+                         provider_override: str = None, model_override: str = None, max_tokens: int = 500) -> str:
     """
-    Router con fallback automático: Cerebras → Groq → OpenRouter → Ollama local.
+    Router con fallback automático: Cerebras → Groq → OpenRouter → SubQ → Ollama local.
     Devuelve el texto generado o None si todo falla.
 
     If provider_override is set, try that provider first (with model_override if given).
@@ -492,7 +505,7 @@ async def call_openrouter(messages: list, system: str = "", temperature: float =
         try:
             if provider["type"] == "ollama_native":
                 # Use native Ollama endpoint
-                content = await _call_ollama_native(
+                raw = await _call_ollama_native(
                     messages=payload_messages,
                     model=provider["model"],
                     temperature=temperature,
@@ -501,33 +514,58 @@ async def call_openrouter(messages: list, system: str = "", temperature: float =
                     url=provider["url"],
                 )
             else:
-                # OpenAI-compatible providers (Cerebras, Groq, OpenRouter)
-                resp = provider["client"].chat.completions.create(
+                # OpenAI-compatible providers (Cerebras, Groq, OpenRouter, SubQ)
+                # Run sync SDK call in worker thread so Discord event loop never freezes
+                resp = await asyncio.to_thread(
+                    provider["client"].chat.completions.create,
                     model=provider["model"],
                     messages=payload_messages,
                     temperature=temperature,
                     max_tokens=max_tokens,
                     timeout=provider.get("timeout", 15),
                 )
-                content = resp.choices[0].message.content
-            
+                raw = resp.choices[0].message.content
+
+            content = _clean_llm_response(raw)
+            if not content:
+                logger.warning(f"⚠️ {provider['name']} returned empty content, trying next...")
+                continue
+
             logger.info(f"✅ LLM response from {provider['name']} ({provider['model']})")
             return content
-            
+
         except Exception as e:
             last_error = e
-            # Check if it's a rate limit (429) for OpenAI-compatible providers
+            # Check if it's a rate limit (429) or temperature restriction (400) for OpenAI-compatible providers
             if provider["type"] == "openai_compatible":
-                # Try to extract status code from various exception types
                 status_code = getattr(e, "status_code", None) or getattr(e, "response", None)
                 if status_code and hasattr(status_code, "status_code"):
                     status_code = status_code.status_code
+                msg = str(e)
                 if status_code == 429 or (hasattr(e, "status_code") and e.status_code == 429):
                     logger.warning(f"⚠️ {provider['name']} rate limited (429), trying next...")
                     continue
+                if status_code == 400 and "temperature" in msg and not provider.get("_retried_no_temp"):
+                    provider["_retried_no_temp"] = True
+                    try:
+                        resp = await asyncio.to_thread(
+                            provider["client"].chat.completions.create,
+                            model=provider["model"],
+                            messages=payload_messages,
+                            max_tokens=max_tokens,
+                            timeout=provider.get("timeout", 15),
+                        )
+                        content = _clean_llm_response(resp.choices[0].message.content)
+                        if content:
+                            logger.info(f"✅ {provider['name']} responded without temperature")
+                            return content
+                    except Exception as e2:
+                        last_error = e2
+                        logger.warning(f"⚠️ {provider['name']} also failed without temperature: {e2}")
+                        continue
             logger.warning(f"⚠️ {provider['name']} exception: {e}")
             continue
-    
+
     logger.error(f"❌ ALL LLM PROVIDERS FAILED. Last error: {last_error}")
     return None
 
@@ -553,9 +591,27 @@ async def generate_tts(text: str, voice) -> Optional[bytes]:
     voice: str (Edge name) o dict {"provider":"elevenlabs", "voice_id":"...", "model":"..."}
     """
     # Clean text (remove parenthetical corrections)
-    clean_text = re.sub(r'\(Quick note:.*?\)', '', text)
+    clean_text = re.sub(r'\(Quick note:.*?\)', '', text, flags=re.DOTALL | re.IGNORECASE)
     from tts_providers import generate_tts as _tts
     return await _tts(clean_text, voice)
+
+
+async def _post_audio_to_browser(agent_name: str, text: str, audio_data: Optional[bytes]) -> None:
+    """Send TTS audio and transcript text to audio_server for browser playback."""
+    import base64
+    b64 = base64.b64encode(audio_data).decode() if audio_data else ""
+    payload = {
+        "type": "audio" if b64 else "text",
+        "agent": agent_name,
+        "text": text,
+        "data": b64,
+        "mime": "audio/mpeg",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            await client.post(AUDIO_SERVER_URL, json=payload)
+    except Exception as e:
+        logger.warning(f"⚠️ Failed to send audio to browser: {e}")
 
 
 async def send_agent_message(channel: discord.TextChannel, agent_name: str, text: str, user_id: Optional[str] = None):
@@ -584,49 +640,32 @@ async def send_agent_message(channel: discord.TextChannel, agent_name: str, text
     audio_data = None
     if voice:
         audio_data = await generate_tts(text, voice)
-    
-    # Send audio to browser clients (auto-play) via HTTP POST to audio server
-    if audio_data:
-        import base64
-        b64 = base64.b64encode(audio_data).decode()
-        payload = {
-            "type": "audio",
-            "agent": agent_name,
-            "data": b64,
-            "mime": "audio/mpeg"
-        }
-        try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
-                await client.post(AUDIO_SERVER_URL, json=payload)
-        except Exception as e:
-            logger.warning(f"⚠️ Failed to send audio to browser: {e}")
-    
-    if webhook:
-        try:
-            # Send message to Discord (text only, no file attachment needed)
-            await webhook.send(
-                content=text,
-                username=agent_name,
-                avatar_url=get_avatar_url(agent_name),
-                wait=True
-            )
-        except Exception as e:
-            logger.error(f"❌ Webhook send failed for {agent_name}: {e}")
-            # Fallback: send as embed with bot if webhook fails
-            embed = discord.Embed(
-                description=text,
-                color=AGENTS[agent_name]["color"],
-            )
-            embed.set_author(name=f"{AGENTS[agent_name]['emoji']} {agent_name}")
-            await channel.send(embed=embed)
-    else:
-        # Fallback: send as embed with bot if no webhook was found
+
+    async def _send_discord():
+        if webhook:
+            try:
+                await webhook.send(
+                    content=text,
+                    username=agent_name,
+                    avatar_url=get_avatar_url(agent_name),
+                    wait=True
+                )
+                return
+            except Exception as e:
+                logger.error(f"❌ Webhook send failed for {agent_name}: {e}")
         embed = discord.Embed(
             description=text,
             color=AGENTS[agent_name]["color"],
         )
         embed.set_author(name=f"{AGENTS[agent_name]['emoji']} {agent_name}")
         await channel.send(embed=embed)
+
+    # Stream audio+text to browser and send Discord message concurrently
+    await asyncio.gather(
+        _post_audio_to_browser(agent_name, text, audio_data),
+        _send_discord(),
+        return_exceptions=True,
+    )
 
     # Record in history
     conversation_history.append({
@@ -792,7 +831,12 @@ Output ONLY your message text, nothing else."""
         }
         return fallbacks[agent_name]
 
-    return response.strip().strip('"')
+    cleaned = response.strip().strip('"')
+    # Strip accidental "AgentName: " prefix if model echoed its own name
+    prefix_match = re.match(rf'^{re.escape(agent_name)}\s*:\s*', cleaned, re.IGNORECASE)
+    if prefix_match:
+        cleaned = cleaned[prefix_match.end():].strip()
+    return cleaned
 
 
 async def generate_coordinator_decision(conversation_context: list, agent_name: str) -> str:
@@ -1133,11 +1177,12 @@ async def on_message(message: discord.Message):
         logger.debug("on_message: ignoring message during !speak")
         return
     
-    # ✅ FIX: Ignore ALL bot messages (including self)
+    # ✅ FIX: Ignore ALL bot messages (including self), except Vaclav's voice relay
+    is_voice_relay = False
     if message.author.bot:
         # Allow Vaclav's voice relay
         if message.content.startswith("🎤 **Vaclav (voice):**"):
-            pass  # let it through
+            is_voice_relay = True
         else:
             return  # ignore all other bot messages
     
@@ -1156,10 +1201,16 @@ async def on_message(message: discord.Message):
     
     # MULTI-USER: any human (non-bot) can trigger bots
     is_human = True
-    author_name = message.author.name  # real Discord name: Vaclav, Ronny, etc.
+    if is_voice_relay:
+        author_name = "Vaclav"
+        clean_content = message.content[len("🎤 **Vaclav (voice):**"):].strip()
+        user_id = str(VACLAV_USER_ID) if VACLAV_USER_ID else "legacy_vaclav"
+    else:
+        author_name = message.author.name  # real Discord name: Vaclav, Ronny, etc.
+        clean_content = message.content
+        user_id = str(message.author.id)
     
     # ─── Casete: trigger check (después de filtros, antes del sorteo) ───
-    user_id = str(message.author.id)
     casete_handled = await maybe_invoke_casete(message)
     if casete_handled:
         return  # Casete respondió, no continuar con sorteo normal
@@ -1167,17 +1218,22 @@ async def on_message(message: discord.Message):
     # Add to conversation history
     conversation_history.append({
         "author": author_name,
-        "content": message.content,
+        "content": clean_content,
         "timestamp": datetime.now().isoformat(),
         "is_human": is_human,
     })
-    user_state = load_state().get("users", {}).get(str(message.author.id), {})
-    session_id = user_state.get("active_session") or "default"
-    persist_session_history(author_name, message.content, is_human, session_id)
-    # ─── Conteo de vocabulario Casete (humanos y agentes) ───
-    user_id = str(message.author.id)
     state = load_state()
-    for w in extract_notable_words(message.content):
+    user_state = state.get("users", {}).get(user_id, {})
+    session_id = user_state.get("active_session")
+    if not session_id:
+        from chat_context import ensure_chat_session
+        sess = ensure_chat_session(state, user_id)
+        session_id = sess["id"]
+        save_state(state)
+    persist_session_history(author_name, clean_content, is_human, session_id)
+    # ─── Conteo de vocabulario Casete (humanos y agentes) ───
+    state = load_state()
+    for w in extract_notable_words(clean_content):
         crossed = register_word_heard(state, user_id, w)
         if crossed:
             logger.info(f"🦜 Nueva palabra en vocab de {user_id}: '{w}'")
@@ -1196,22 +1252,31 @@ async def on_message(message: discord.Message):
         save_state(state)
     
     # Trigger agent response for ANY human
-    logger.info(f"📩 {author_name} said: {message.content}")
+    logger.info(f"📩 {author_name} said: {clean_content}")
     
     # Decide which agent responds
     agent_name = await decide_next_agent()
     
-    # Generate and send response
+    # Generate and send response immediately (no artificial sleep before replying to the user)
     text = await generate_agent_reply(conversation_history, agent_name, vaclav_recent=True, user_id=user_id)
-    await asyncio.sleep(calculate_delay(text))
     await send_agent_message(message.channel, agent_name, text, user_id=user_id)
     
-    # Sam's follow-up (40% chance)
-    if random.random() < 0.4:
-        sam_delay = calculate_delay(text) + 1.0
+    # Sam's follow-up (40% chance, only if Sam didn't just speak and is enabled/active)
+    try:
+        from state_manager import enabled_agents
+        _st_sam = load_state()
+        _active_sam = _st_sam.get("active_agents", ["Alex", "Maya", "Jordan", "Sam"])
+        sam_available = "Sam" in _active_sam and "Sam" in enabled_agents()
+    except Exception:
+        sam_available = True
+
+    if agent_name != "Sam" and sam_available and random.random() < 0.4:
+        turn_ts = last_vaclav_activity
+        sam_delay = min(calculate_delay(text), 6.0)
         await asyncio.sleep(sam_delay)
-        sam_text = await generate_agent_reply(conversation_history, "Sam", vaclav_recent=True, user_id=user_id)
-        await send_agent_message(message.channel, "Sam", sam_text, user_id=user_id)
+        if last_vaclav_activity == turn_ts:
+            sam_text = await generate_agent_reply(conversation_history, "Sam", vaclav_recent=True, user_id=user_id)
+            await send_agent_message(message.channel, "Sam", sam_text, user_id=user_id)
 
 
 # ─── Commands ───────────────────────────────────────────────────────────────
@@ -1334,9 +1399,9 @@ async def cmd_topic(ctx, *, subcommand: str = ""):
         save_state(state)
         
         openings = await generate_conversation_starter(new_topic)
-        for opening in openings:
-            delay = calculate_delay(opening["text"])
-            await asyncio.sleep(delay)
+        for idx, opening in enumerate(openings):
+            if idx > 0:
+                await asyncio.sleep(calculate_delay(openings[idx - 1]["text"]))
             await send_agent_message(ctx.channel, opening["agent"], opening["text"])
             
         topic_locked = False
@@ -1364,9 +1429,9 @@ async def cmd_topic(ctx, *, subcommand: str = ""):
             save_state(state)
             
             openings = await generate_conversation_starter(new_topic)
-            for opening in openings:
-                delay = calculate_delay(opening["text"])
-                await asyncio.sleep(delay)
+            for idx, opening in enumerate(openings):
+                if idx > 0:
+                    await asyncio.sleep(calculate_delay(openings[idx - 1]["text"]))
                 await send_agent_message(ctx.channel, opening["agent"], opening["text"])
                 
             topic_locked = False
@@ -1392,9 +1457,9 @@ async def cmd_topic(ctx, *, subcommand: str = ""):
             save_state(state)
             
             openings = await generate_conversation_starter(new_topic)
-            for opening in openings:
-                delay = calculate_delay(opening["text"])
-                await asyncio.sleep(delay)
+            for idx, opening in enumerate(openings):
+                if idx > 0:
+                    await asyncio.sleep(calculate_delay(openings[idx - 1]["text"]))
                 await send_agent_message(ctx.channel, opening["agent"], opening["text"])
                 
             topic_locked = False
@@ -1515,9 +1580,10 @@ async def cmd_speak(ctx):
         
         # Send opening messages ONLY ONCE
         for i, opening in enumerate(openings[:2]):
-            delay = calculate_delay(opening["text"])
+            if i > 0:
+                delay = calculate_delay(openings[i - 1]["text"])
+                await asyncio.sleep(delay)
             logger.info(f"  Opening {i+1}: {opening['agent']} - {opening['text'][:50]}...")
-            await asyncio.sleep(delay)
             await send_agent_message(channel, opening["agent"], opening["text"])
             logger.info(f"  Sent opening {i+1}")
             
@@ -1641,7 +1707,8 @@ async def cmd_video(ctx, url: str = ""):
                 await asyncio.sleep(2.0)  # pause between speakers
             
             text = await generate_agent_reply(conversation_history, agent_name, vaclav_recent=True)
-            await asyncio.sleep(calculate_delay(text))
+            if idx > 0:
+                await asyncio.sleep(calculate_delay(text))
             await send_agent_message(ctx.channel, agent_name, text, user_id=str(ctx.author.id))
             # Add agent's message to history so the next agent can see it
             conversation_history.append({

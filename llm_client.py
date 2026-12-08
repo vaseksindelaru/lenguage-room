@@ -1,9 +1,22 @@
 """LLM client router for news briefing — zero discord dependency."""
+import asyncio
 import os
+import re
 import logging
 from openai import OpenAI, APIStatusError
 
 logger = logging.getLogger("krk-9")
+
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+_THINK_OPEN_RE = re.compile(r"<think>.*$", re.DOTALL | re.IGNORECASE)
+
+
+def _clean_llm_text(text: str | None) -> str:
+    if not text:
+        return ""
+    cleaned = _THINK_BLOCK_RE.sub("", text)
+    cleaned = _THINK_OPEN_RE.sub("", cleaned)
+    return cleaned.strip()
 
 LLM_CLIENTS = []
 
@@ -76,12 +89,11 @@ LLM_CLIENTS = _init_llm_clients()
 async def _call_ollama_native(messages, model, temperature, max_tokens, timeout, url):
     """Call Ollama native /api/chat endpoint."""
     import httpx
-    prompt = "\n\n".join(m.get("content", "") for m in messages if m.get("role") == "user")
-    if not prompt:
+    if not messages:
         return ""
     payload = {
         "model": model,
-        "prompt": prompt,
+        "messages": messages,
         "stream": False,
         "options": {"temperature": temperature, "num_predict": max_tokens},
     }
@@ -89,17 +101,16 @@ async def _call_ollama_native(messages, model, temperature, max_tokens, timeout,
         resp = await client.post(url, json=payload)
     resp.raise_for_status()
     data = resp.json()
-    return data.get("response", "")
+    return data.get("message", {}).get("content", "")
 
 
 async def call_openrouter(messages, system="", temperature=0.8,
-                          provider_override=None, model_override=None, max_tokens=300) -> str:
-    """Router con fallback automático: Cerebras → Groq → OpenRouter → Ollama local.
+                          provider_override=None, model_override=None, max_tokens=500) -> str:
+    """Router con fallback automático: Cerebras → Groq → OpenRouter → SubQ → Ollama local.
 
     Si provider_override se establece, intenta ese proveedor primero.
     Devuelve el texto generado o None si todo falla.
     """
-    import httpx
     payload_messages = []
     if system:
         payload_messages.append({"role": "system", "content": system})
@@ -121,7 +132,7 @@ async def call_openrouter(messages, system="", temperature=0.8,
     for provider in providers_to_try:
         try:
             if provider["type"] == "ollama_native":
-                content = await _call_ollama_native(
+                raw = await _call_ollama_native(
                     messages=payload_messages,
                     model=provider["model"],
                     temperature=temperature,
@@ -130,14 +141,20 @@ async def call_openrouter(messages, system="", temperature=0.8,
                     url=provider["url"],
                 )
             else:
-                resp = provider["client"].chat.completions.create(
+                resp = await asyncio.to_thread(
+                    provider["client"].chat.completions.create,
                     model=provider["model"],
                     messages=payload_messages,
                     temperature=temperature,
                     max_tokens=max_tokens,
                     timeout=provider.get("timeout", 15),
                 )
-                content = resp.choices[0].message.content
+                raw = resp.choices[0].message.content
+
+            content = _clean_llm_text(raw)
+            if not content:
+                logger.warning(f"⚠️ {provider['name']} returned empty content, trying next...")
+                continue
 
             logger.info(f"✅ LLM response from {provider['name']} ({provider['model']})")
             return content
@@ -155,14 +172,17 @@ async def call_openrouter(messages, system="", temperature=0.8,
                 if status_code == 400 and "temperature" in msg and not provider.get("_retried_no_temp"):
                     provider["_retried_no_temp"] = True
                     try:
-                        resp = provider["client"].chat.completions.create(
+                        resp = await asyncio.to_thread(
+                            provider["client"].chat.completions.create,
                             model=provider["model"],
                             messages=payload_messages,
                             max_tokens=max_tokens,
                             timeout=provider.get("timeout", 15),
                         )
-                        logger.info(f"✅ {provider['name']} respondió sin temperature")
-                        return resp.choices[0].message.content
+                        content = _clean_llm_text(resp.choices[0].message.content)
+                        if content:
+                            logger.info(f"✅ {provider['name']} respondió sin temperature")
+                            return content
                     except Exception as e2:
                         last_error = e2
                         logger.warning(f"⚠️ {provider['name']} también falló sin temperature: {e2}")
