@@ -78,9 +78,26 @@
   .portal-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 20px; }
   .portal-tools .btn-primary, .portal-tools .btn-secondary { font-size: .78rem; padding: 7px 14px; }
   .portal-notes { font-size: .75rem; color: #777; font-style: italic; margin-bottom: 16px; }
-  .extra-section { white-space: pre-wrap; font-size: .8rem; line-height: 1.55; color: #333;
-    border-top: 1px solid #ddd; margin: 26px 0 0; padding-top: 16px; }
-  .extra-section a { color: #1a4f8a; word-break: break-all; }
+
+  /* Secciones de descubrimiento: tarjetas por sección, entradas legibles. */
+  #ibbexExtra { display: flex; flex-direction: column; gap: 14px; margin-top: 30px; }
+  .extra-section { background: #f7f7f9; border: 1px solid #e3e3e8; border-left: 4px solid #5865f2;
+    border-radius: 10px; padding: 14px 18px 16px; font-size: .85rem; color: #2b2b33;
+    scroll-margin-top: 16px; }
+  .extra-section h3 { font-size: .82rem; text-transform: uppercase; letter-spacing: .06em;
+    margin: 0 0 10px; color: #3b3b46; }
+  .extra-section ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .extra-section li { padding: 8px 10px; background: #fff; border: 1px solid #ececf1; border-radius: 8px; line-height: 1.5; }
+  .extra-section li .lead { font-weight: 600; color: #1f1f27; }
+  .extra-section li .sub { display: block; font-size: .78rem; color: #6a6a76; margin-top: 2px; }
+  .extra-section li .note { font-style: italic; }
+  .extra-section .stars { color: #b8860b; font-size: .78rem; white-space: nowrap; }
+  .extra-section .tag { display: inline-block; font-size: .68rem; padding: 1px 7px; border-radius: 999px;
+    background: #eeeef6; color: #4a4a8a; margin-left: 6px; vertical-align: middle; }
+  .extra-section .tag.rel { background: #e6f4ea; color: #2e7d4f; }
+  .extra-section .empty { color: #8a8a95; font-style: italic; }
+  .extra-section a { color: #1a4f8a; text-decoration: none; border-bottom: 1px dotted #9ab2cc; }
+  .extra-section a:hover { border-bottom-style: solid; }
 
   article.story { border-bottom: 1px solid #2a2a4a; padding: 18px 0 22px; }
   article.story:last-child { border-bottom: none; }
@@ -158,6 +175,7 @@
             <button class="btn-primary" id="btnIbbexRefresh" onclick="ibbexRefresh()">🔄 Nueva edición</button>
             <button class="btn-secondary" onclick="ibbexLoadLatest()">📥 Última edición</button>
             <button class="btn-secondary" onclick="ibbexListen()">🔊 Escuchar</button>
+            <button class="btn-secondary" id="btnIbbexDiscover" onclick="ibbexJumpToDiscovery()">🎥💡🤖 Descubrimiento</button>
             <span style="font-size:.72rem;color:#777;align-self:center;" id="ibbexMeta"></span>
         </div>
         <div class="portal-notes" id="ibbexNotes"></div>
@@ -403,15 +421,61 @@ function ibbexRender(report) {
         </article>`;
     }).join('');
 
-    // Secciones extra (videos, repos, modelos): texto ya generado en IBBEX.
+    // Secciones extra (videos, repos, modelos): texto markdown de IBBEX → tarjetas.
     const extra = document.getElementById('ibbexExtra');
     const blocks = report.extra_sections || [];
-    extra.innerHTML = blocks.map(b => {
-        const esc = b.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-        const linked = esc.replace(/(https?:\/\/[^\s)]+)/g,
-            '<a href="$1" target="_blank" rel="noopener">$1</a>');
-        return `<section class="extra-section">${linked}</section>`;
-    }).join('');
+    extra.innerHTML = blocks.map(renderExtraBlock).join('');
+    const jump = document.getElementById('btnIbbexDiscover');
+    if (jump) jump.style.display = blocks.length ? '' : 'none';
+}
+
+// Escapa todo el texto y solo enlaza URLs reales (nunca inyecta HTML de la fuente).
+function extraMdInline(s) {
+    const esc = s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    return esc
+        .replace(/(https?:\/\/[^\s)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
+        .replace(/⭐\s*(\d+)/g, '<span class="stars">⭐ $1</span>')
+        .replace(/\(Posible relación con IBBEX: (sí|si)\)/gi, '<span class="tag rel">IBBEX: sí</span>')
+        .replace(/\(Posible relación con IBBEX: no\)/gi, '<span class="tag">IBBEX: no</span>');
+}
+
+function renderExtraBlock(block) {
+    const lines = (block || '').split('\n');
+    const head = (lines[0] || '').trim();
+    const emoji = (head.match(/^(\p{Emoji_Presentation}|\p{Extended_Pictographic})\s*/u) || [''])[0].trim();
+    const title = head.replace(/^\S+\s*/, '');
+    const items = [], notices = [];
+    for (const raw of lines.slice(1)) {
+        const line = raw.trimEnd();
+        if (!line.trim()) continue;
+        if (line.startsWith('- ')) {
+            items.push({ main: line.slice(2), sub: '' });
+        } else if (line.startsWith('  ') && items.length) {
+            items[items.length - 1].sub = line.trim();   // línea "Interés:" / "Relevancia:"
+        } else {
+            notices.push(line.replace(/^-\s*/, ''));    // aviso o sección vacía
+        }
+    }
+    const body = items.length
+        ? `<ul>${items.map(it => {
+              const main = extraMdInline(it.main);
+              const lead = main.split(' – ')[0];
+              const rest = main.slice(lead.length);
+              const sub = it.sub ? `<span class="sub">${extraMdInline(it.sub)}</span>` : '';
+              return `<li><span class="lead">${lead}</span>${rest}${sub}</li>`;
+          }).join('')}</ul>`
+        : notices.map(n => `<p class="empty">${extraMdInline(n)}</p>`).join('');
+    return `<section class="extra-section" id="extra_${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}">
+        <h3>${emoji ? emoji + ' ' : ''}${extraMdInline(title)}</h3>${body}</section>`;
+}
+
+function ibbexJumpToDiscovery() {
+    const target = document.getElementById('ibbexExtra');
+    if (!target || !target.children.length) { showToast('Genera primero una edición', true); return; }
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    target.querySelectorAll('.extra-section').forEach((s, i) =>
+        setTimeout(() => s.animate([{ transform: 'none' }, { transform: 'translateX(3px)' },
+            { transform: 'none' }], { duration: 260 }), 500 + i * 160));
 }
 
 async function ibbexLoadLatest() {
