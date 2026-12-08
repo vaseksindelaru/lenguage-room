@@ -179,7 +179,7 @@ async def source_packs_handler(request):
 async def news_config_post_handler(request):
     """POST /api/news/config — save user's news config."""
     from aiohttp import web
-    from state_manager import load_state, save_state, save_news_config
+    from state_manager import load_state, save_state, save_news_config, get_news_config
     from news_config import validate_news_config
     try:
         body = await request.json()
@@ -198,6 +198,14 @@ async def news_config_post_handler(request):
         return web.json_response({"error": str(e)}, status=400)
 
     state = load_state()
+    # briefing_interests se edita en su propia sección (guardado inmediato):
+    # si llega vacío/ausente en este POST, no debe pisar lo ya guardado.
+    existing = (get_news_config(state, uid).get("briefing_interests") or {})
+    incoming = config.get("briefing_interests") or {}
+    interest_keys = ("source_pack", "youtube_channels", "interesting_videos")
+    if any(incoming.get(k) for k in interest_keys):
+        existing.update({k: incoming[k] for k in interest_keys if k in incoming})
+    config["briefing_interests"] = existing
     save_news_config(state, uid, config)
     save_state(state)
 
