@@ -173,7 +173,7 @@
         </header>
         <div class="portal-tools">
             <button class="btn-primary" id="btnIbbexRefresh" onclick="ibbexRefresh()">🔄 Nueva edición</button>
-            <button class="btn-secondary" onclick="ibbexLoadLatest()">📥 Última edición</button>
+            <button class="btn-secondary" id="btnIbbexLatest" onclick="ibbexLoadLatest()" title="Recarga la última edición guardada sin volver a descargar las fuentes">📥 Última edición</button>
             <button class="btn-secondary" onclick="ibbexListen()">🔊 Escuchar</button>
             <button class="btn-secondary" id="btnIbbexDiscover" onclick="ibbexJumpToDiscovery()">🎥💡🤖 Descubrimiento</button>
             <span style="font-size:.72rem;color:#777;align-self:center;" id="ibbexMeta"></span>
@@ -479,13 +479,19 @@ function ibbexJumpToDiscovery() {
 }
 
 async function ibbexLoadLatest() {
+    const btn = document.getElementById('btnIbbexLatest');
+    const label = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '⏳...'; }
     try {
         const r = await fetch(`/api/news/ibbex/latest?user_id=${USER_ID}`);
-        if (r.status === 404) { ibbexRender(null); return; }
+        if (r.status === 404) { ibbexRender(null); showToast('📭 No hay ediciones guardadas todavía'); return; }
         const d = await r.json();
         if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
         ibbexRender(d.report);
+        const n = (d.report.items || []).length;
+        showToast(`📥 Última edición cargada: ${d.report.date} · ${n} noticias`);
     } catch (e) { showToast('❌ IBBEX: ' + e.message, true); }
+    finally { if (btn) { btn.disabled = false; btn.textContent = label; } }
 }
 
 async function ibbexRefresh() {
