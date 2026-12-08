@@ -75,8 +75,20 @@
   .portal-masthead h1 { font-family: Georgia, 'Times New Roman', serif; font-size: 2.1rem;
       letter-spacing: -.02em; color: #fff; margin-bottom: 4px; }
   .portal-masthead .tagline { color: #888; font-size: .8rem; }
-  .portal-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 20px; }
+  .portal-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0 20px; }
   .portal-tools .btn-primary, .portal-tools .btn-secondary { font-size: .78rem; padding: 7px 14px; }
+
+  /* Mando de lectura: atrás / pausa / adelante / stop + qué se está leyendo. */
+  .player { display: none; align-items: center; gap: 6px; background: #16162a; border: 1px solid #33334f;
+    border-radius: 999px; padding: 4px 10px 4px 6px; margin: 0 0 18px; width: fit-content; max-width: 100%; }
+  .player.on { display: flex; }
+  .player button { background: #2a2a4a; color: #ddd; border: none; border-radius: 999px;
+    width: 34px; height: 34px; font-size: .95rem; cursor: pointer; line-height: 1; }
+  .player button:hover { background: #3a3a5a; color: #fff; }
+  .player button:disabled { opacity: .35; cursor: default; }
+  .player button.stop { color: #ff8a8a; }
+  .player .now { font-size: .74rem; color: #bbb; padding: 0 4px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
   .portal-notes { font-size: .75rem; color: #777; font-style: italic; margin-bottom: 16px; }
 
   /* Secciones de descubrimiento: tarjetas por sección, entradas legibles. */
@@ -178,6 +190,14 @@
             <button class="btn-secondary" id="btnIbbexDiscover" onclick="ibbexJumpToDiscovery()">🎥💡🤖 Descubrimiento</button>
             <span style="font-size:.72rem;color:#777;align-self:center;" id="ibbexMeta"></span>
         </div>
+        <div class="player" id="ibbexPlayer">
+            <button id="playerPrev" onclick="readPrev()" title="Noticia anterior">⏮</button>
+            <button id="playerPlay" onclick="readPlay()" title="Reproducir">▶</button>
+            <button id="playerPause" onclick="readPause()" title="Pausa">⏸</button>
+            <button id="playerNext" onclick="readNextItem()" title="Noticia siguiente">⏭</button>
+            <button id="playerStop" class="stop" onclick="stopReading()" title="Detener">⏹</button>
+            <span class="now" id="playerNow"></span>
+        </div>
         <div class="portal-notes" id="ibbexNotes"></div>
         <div id="ibbexItems"></div>
         <div id="ibbexExtra"></div>
@@ -260,11 +280,35 @@ function splitIntoChunks(text, maxLen = 220) {
     return chunks;
 }
 
-const readState = { queue: [], active: false, spoken: 0, useServer: false, audio: null, urls: [] };
+// Cada noticia es una "pista" (varias frases para no cortar la voz a media
+// noticia). El mando ⏮ ⏸ ⏭ ⏹ navega entre pistas.
+const readState = { items: [], labels: [], idx: -1, sub: [], paused: false,
+                    active: false, useServer: false, audio: null, urls: [] };
+
+function playerEl(id) { return document.getElementById(id); }
+
+function playerShow(on) {
+    const p = playerEl('ibbexPlayer');
+    if (p) p.classList.toggle('on', !!on);
+}
+
+function playerUpdate() {
+    const now = playerEl('playerNow');
+    if (now) {
+        const label = readState.labels[readState.idx] || '';
+        now.textContent = readState.active
+            ? `${readState.idx + 1}/${readState.items.length} · ${label}` : '';
+        now.title = label;
+    }
+    if (playerEl('playerPrev')) playerEl('playerPrev').disabled = readState.idx <= 0;
+    if (playerEl('playerNext')) playerEl('playerNext').disabled = readState.idx >= readState.items.length - 1;
+    if (playerEl('playerPlay')) playerEl('playerPlay').disabled = readState.active && !readState.paused;
+    if (playerEl('playerPause')) playerEl('playerPause').disabled = !readState.active || readState.paused;
+}
 
 function stopReading() {
-    readState.queue = [];
-    readState.active = false;
+    readState.items = []; readState.sub = []; readState.idx = -1;
+    readState.paused = false; readState.active = false;
     if (readState.audio) {
         try { readState.audio.pause(); } catch (e) { /* ignore */ }
         readState.audio = null;
@@ -274,6 +318,47 @@ function stopReading() {
     try { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); } catch (e) { /* ignore */ }
     const btn = document.getElementById('btnRead');
     if (btn) btn.textContent = '🔊 Leer en voz alta';
+    playerShow(false); playerUpdate();
+}
+
+function readPrev() {
+    if (!readState.active || readState.idx <= 0) return;
+    readState.idx -= 2;   // nextItem salta a idx+1
+    readNextItem();
+}
+
+function readNextItem() {
+    if (!readState.active || readState.idx >= readState.items.length - 1) return;
+    readState.idx += 1;
+    readState.sub = splitIntoChunks(readState.items[readState.idx]);
+    readState.paused = false;
+    playerUpdate();
+    speakNextChunk();
+}
+
+function readPause() {
+    if (!readState.active || readState.paused) return;
+    readState.paused = true;
+    if (readState.audio) {
+        try { readState.audio.pause(); } catch (e) { /* ignore */ }
+    } else if (typeof speechSynthesis !== 'undefined') {
+        try { speechSynthesis.pause(); } catch (e) { /* ignore */ }
+    }
+    playerUpdate();
+}
+
+function readPlay() {
+    if (!readState.active) { ibbexListen(); return; }   // parado: arranca la lectura
+    if (!readState.paused) return;
+    readState.paused = false;
+    if (readState.audio) {
+        readState.audio.play().catch(() => speakNextChunk());
+    } else if (typeof speechSynthesis !== 'undefined' && speechSynthesis.paused) {
+        try { speechSynthesis.resume(); } catch (e) { /* ignore */ }
+    } else {
+        speakNextChunk();   // pausa entre frases: continúa con la siguiente
+    }
+    playerUpdate();
 }
 
 // ── Voz del navegador (la que funcionaba ayer) ──
@@ -281,12 +366,12 @@ function speakBrowser(text) {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'en-US';
     u.rate = 0.95;
-    u.onend = () => { readState.spoken++; readNext(); };
+    u.onend = () => { if (!readState.paused) speakNextChunk(); };
     u.onerror = (e) => {
         if (e.error === 'interrupted' || e.error === 'canceled') return;
         // Sin voces instaladas o audio bloqueado: seguir con la voz del servidor
         readState.useServer = true;
-        readNext();
+        speakNextChunk();
     };
     speechSynthesis.speak(u);
 }
@@ -309,15 +394,31 @@ async function playServer(text) {
     readState.urls.push(url);
     const audio = new Audio(url);
     readState.audio = audio;
-    audio.onended = () => { readState.spoken++; readNext(); };
-    audio.onerror = () => readNext();
-    await audio.play();
+    audio.onended = () => { readState.failures = 0; if (!readState.paused) speakNextChunk(); };
+    audio.onerror = () => playbackFailed('no se pudo reproducir el audio');
+    try { await audio.play(); } catch (e) { playbackFailed(e.message); }
 }
 
-function readNext() {
-    if (!readState.active) return;
-    if (!readState.queue.length) { stopReading(); return; }
-    const text = readState.queue.shift();
+// Un fallo de audio no debe saltar de noticia en noticia: se corta tras 2 seguidos.
+function playbackFailed(msg) {
+    readState.failures = (readState.failures || 0) + 1;
+    if (readState.failures >= 2) {
+        showToast('No se pudo reproducir la voz: ' + msg, true);
+        stopReading();
+    } else if (!readState.paused) {
+        speakNextChunk();
+    }
+}
+
+function speakNextChunk() {
+    if (!readState.active || readState.paused) return;
+    if (!readState.sub.length) {            // noticia terminada: seguir con la siguiente
+        if (readState.idx >= readState.items.length - 1) { stopReading(); return; }
+        readState.idx += 1;
+        readState.sub = splitIntoChunks(readState.items[readState.idx]);
+        playerUpdate();
+    }
+    const text = readState.sub.shift();
     if (readState.useServer || typeof speechSynthesis === 'undefined') {
         playServer(text).catch(err => {
             if (typeof showToast === 'function') showToast('No se pudo reproducir la voz: ' + err.message, true);
@@ -348,13 +449,17 @@ async function read() {
         if (typeof showToast === 'function') showToast('No hay texto del portal para leer.', true);
         return;
     }
-    readState.queue = splitIntoChunks(text);
-    readState.spoken = 0;
+    readState.items = [text];
+    readState.labels = ['Portal IBBEX'];
+    readState.idx = 0;
+    readState.sub = splitIntoChunks(text);
+    readState.paused = false;
     readState.useServer = (typeof speechSynthesis === 'undefined');
     readState.active = true;
+    playerShow(true); playerUpdate();
     const btn = document.getElementById('btnRead');
     if (btn) btn.textContent = '⏹ Detener lectura';
-    readNext();
+    speakNextChunk();
 }
 
 // ─── IBBEX News Room ────────────────────────────────────────────
@@ -546,20 +651,27 @@ async function ibbexListen() {
     try {
         const r = await fetch('/api/news/ibbex/speech', {
             method: 'POST', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ user_id: USER_ID, max_items: 6 })
+            body: JSON.stringify({ user_id: USER_ID, max_items: 12 })
         });
         const d = await r.json();
         if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
-        const chunks = splitSentences(d.text, 220);
-        if (!chunks.length) { showToast('No hay texto que leer'); return; }
-        readState.queue = chunks;
+        // speech_text separa la introducción y cada noticia con línea en blanco:
+        // una pista por noticia, para que ⏮/⏭ salten de noticia en noticia.
+        const blocks = (d.text || '').split(/\n\s*\n/).map(b => b.trim()).filter(Boolean);
+        if (!blocks.length) { showToast('No hay texto que leer'); return; }
+        readState.items = blocks;
+        readState.labels = blocks.map(b => {
+            const m = b.match(/^(.{0,70}?)[.:]\s/);
+            return (m ? m[1] : b.slice(0, 60)).replace(/\s+/g, ' ');
+        });
+        readState.idx = 0;
+        readState.sub = splitIntoChunks(readState.items[0]);
+        readState.paused = false;
         readState.active = true;
-        readState.spoken = 0;
         readState.useServer = typeof speechSynthesis === 'undefined';
-        const btn = document.getElementById('btnRead');
-        if (btn) btn.textContent = '⏹ Detener';
-        readNext();
-        showToast(`🔊 Leyendo ${chunks.length} fragmentos`);
+        playerShow(true); playerUpdate();
+        speakNextChunk();
+        showToast(`🔊 Leyendo ${blocks.length} bloques`);
     } catch (e) { showToast('❌ ' + e.message, true); }
 }
 

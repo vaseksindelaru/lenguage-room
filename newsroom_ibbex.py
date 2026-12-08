@@ -175,7 +175,11 @@ def briefing(max_items: int | None = None, rank: dict | None = None) -> dict:
 
 
 def speech_text(briefing_data: dict, max_items: int = 6) -> str:
-    """Texto plano para TTS: prosa del portal, sin markdown ni URLs."""
+    """Texto plano para TTS: prosa del portal, sin markdown ni URLs.
+
+    Cada noticia es un bloque (separado por línea en blanco) para que el
+    reproductor pueda saltar de noticia en noticia con ⏮/⏭.
+    """
     parts = [f"IBBEX News Room, edición del {briefing_data.get('date')}."]
     n = 0
     for items in (briefing_data.get("sections") or {}).values():
@@ -184,9 +188,9 @@ def speech_text(briefing_data: dict, max_items: int = 6) -> str:
                 break
             n += 1
             title = it.get("title", "").rstrip(".")
-            parts.append(f"{title}. Fuente: {it.get('source')}.")
-            for p in (it.get("body") or [])[:2]:
-                parts.append(p)
+            block = [f"{title}. Fuente: {it.get('source')}."]
+            block.extend((it.get("body") or [])[:2])
+            parts.append(" ".join(block))
     if n == 0:
         parts.append("Sin noticias nuevas en esta edición.")
     # Secciones extra: solo las que tienen contenido leíble (las viñetas con URL
