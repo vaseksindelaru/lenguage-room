@@ -177,6 +177,44 @@ def briefing(max_items: int | None = None, rank: dict | None = None) -> dict:
     }
 
 
+def markdown(rank: dict) -> str:
+    """Resumen de la edición en Markdown, listo para compartir (chat, doc, email).
+
+    Determinista y sin inventar: solo titulares, fuente, fecha, hechos citados,
+    por qué importa, enlace y las notas del ranking.
+    """
+    lines = [f"# IBBEX News Room · {rank.get('date')}", ""]
+    gen = rank.get("generated_at")
+    if gen:
+        lines.append(f"_Generado {gen} · {len(rank.get('items') or [])} noticias_")
+    for note in rank.get("ranking_notes") or []:
+        lines.append(f"> {note}")
+    lines.append("")
+    for n, it in enumerate(rank.get("items") or [], 1):
+        lines.append(f"## {n}. {it.get('title')}")
+        meta = [f"**{it.get('source')}**"]
+        for key in ("source_tier", "verification_status"):
+            if it.get(key):
+                meta.append(str(it[key]))
+        if it.get("published_at"):
+            meta.append(it["published_at"][:10])
+        lines.append(" · ".join(meta))
+        for label in it.get("labels") or []:
+            lines.append(f"`{label}`")
+        for fact in it.get("summary_facts") or []:
+            lines.append(f"- {fact}")
+        if it.get("why_relevant"):
+            lines.append(f"_Por qué importa:_ {it['why_relevant']}")
+        if it.get("url"):
+            lines.append(f"[{it['url']}]({it['url']})")
+        lines.append("")
+    extra = rank.get("extra_sections") or []
+    if extra:
+        lines.append("---")
+        lines.extend(extra)
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def speech_text(briefing_data: dict, max_items: int = 6) -> str:
     """Texto plano para TTS: prosa del portal, sin markdown ni URLs.
 

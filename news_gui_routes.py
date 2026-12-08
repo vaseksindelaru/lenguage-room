@@ -426,7 +426,11 @@ async def ibbex_refresh_handler(request):
 
 
 async def ibbex_latest_handler(request):
-    """GET /api/news/ibbex/latest?user_id=<uid> — último JSON IBBEX."""
+    """GET /api/news/ibbex/latest?user_id=<uid>[&format=markdown] — último JSON IBBEX.
+
+    format=markdown devuelve el resumen listo para compartir (text/markdown);
+    sin el parámetro, el JSON completo.
+    """
     from aiohttp import web
     import newsroom_ibbex
     if not newsroom_ibbex.available():
@@ -440,6 +444,9 @@ async def ibbex_latest_handler(request):
         return web.json_response(
             {"error": "no IBBEX report yet", "hint": "POST /api/news/ibbex/refresh"},
             status=404)
+    if (request.query.get("format") or "").lower() in ("markdown", "md"):
+        return web.Response(text=newsroom_ibbex.markdown(report),
+                            content_type="text/markdown", charset="utf-8")
     return web.json_response({"ok": True, "report": report})
 
 
