@@ -33,8 +33,9 @@
   /* ─── Host del overlay del diccionario ─── */
   #dict-overlay-host {
     position: fixed;
-    inset: 56px 0 0 0;
+    inset: var(--krk9-nav-height, 56px) 0 0 0;
     display: flex;
+    transition: top .2s ease;
   }
 
   /* Fallback de carga */
@@ -47,18 +48,12 @@
   #dict-boot .err { color: #f87171; font-weight: 600; }
 </style>
 </head>
-<body>
-  <nav class="top-nav">
-    <a href="/" class="brand">🎧 KRK-9</a>
-    <div class="nav-links">
-      <a href="/">🏠 Salas</a>
-      <a href="/chat">💬 Practice</a>
-      <a href="/news">📰 Briefing</a>
-      <a href="/assistant">🤖 Assistant</a>
-      <a href="/dictionary" class="active">📖 Diccionario</a>
-      <a href="/dictionary-gestor" title="Gestor del diccionario">🗂️</a>
-    </div>
-  </nav>
+<body data-no-body-pad="true">
+  <nav class="top-nav" id="top-nav" data-active="dictionary"></nav>
+  <template id="nav-extra-template">
+    <a href="/dictionary-gestor" title="Gestor del diccionario">🗂️</a>
+  </template>
+  <script src="/static/nav.js"></script>
 
   <div id="dict-overlay-host">
     <div id="dict-boot">⏳ Cargando diccionario…</div>

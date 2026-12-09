@@ -177,17 +177,11 @@
 </head>
 <body>
 <!-- ─── Top Nav ─────────────────────── -->
-<nav class="top-nav">
-    <a href="/" class="brand">🎧 KRK-9</a>
-    <div class="nav-links">
-        <a href="/">🏠 Salas</a>
-        <a href="/chat">💬 Practice</a>
-        <a href="/news">📰 Briefing</a>
-        <a href="/dictionary">📖 Diccionario</a>
-        <a href="/assistant">🤖 Assistant</a>
-        <a href="/news-config" class="active">⚙️ Config</a>
-    </div>
-</nav>
+<nav class="top-nav" id="top-nav" data-active="briefing"></nav>
+<template id="nav-extra-template">
+    <a href="/news-config" class="active">⚙️ Config</a>
+</template>
+<script src="/static/nav.js"></script>
 
 <div class="container">
     <h1>📰 News Room Configuration</h1>
