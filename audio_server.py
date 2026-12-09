@@ -1029,6 +1029,9 @@ async def start_audio_server():
     cors.add(rooms_post_route)
     cors.add(rooms_delete_route)
 
+    from ideas_routes import register_ideas_routes
+    register_ideas_routes(app, cors=cors)
+
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, '0.0.0.0', 8081)

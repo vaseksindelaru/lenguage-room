@@ -1,0 +1,1513 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>💡 KRK-9 — Ideas</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+      font-family: 'Inter', sans-serif;
+      background: #1a1a2e; color: #eee; min-height: 100vh;
+      padding: 0 16px 48px;
+  }
+  .ideas-shell {
+      max-width: 1120px; margin: 18px auto 0;
+      display: flex; flex-direction: column; gap: 16px;
+  }
+
+  /* ─── Page Header & Language Switcher ───── */
+  .page-header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap;
+  }
+  .page-header h1 { font-size: 1.5rem; color: #fff; font-weight: 700; }
+  .page-header p { font-size: .84rem; color: #8b95b5; margin-top: 2px; }
+  .header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .lang-switch {
+      display: inline-flex; background: #16213e; border: 1px solid #2a2a4a;
+      border-radius: 10px; padding: 3px; gap: 2px;
+  }
+  .lang-btn {
+      background: transparent; border: none; color: #9aa4bf; cursor: pointer;
+      padding: 6px 11px; border-radius: 7px; font-size: .78rem; font-weight: 700;
+      transition: all .15s;
+  }
+  .lang-btn:hover { color: #fff; }
+  .lang-btn.active { background: #5865f2; color: #fff; }
+
+  /* ─── Cards & Forms ─────────────────────── */
+  .card {
+      background: rgba(22, 33, 62, 0.72); backdrop-filter: blur(8px);
+      border: 1px solid #2a2a4a; border-radius: 14px; padding: 16px 18px;
+  }
+  .card-title {
+      font-size: .88rem; font-weight: 700; color: #e2e8f0;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 12px; flex-wrap: wrap;
+  }
+  .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 9px; border-radius: 999px; font-size: .72rem; font-weight: 600;
+      background: rgba(88, 101, 242, 0.16); color: #95a4ff; border: 1px solid rgba(88,101,242,0.3);
+  }
+  .badge-id { background: rgba(87, 242, 135, 0.12); color: #57f287; border-color: rgba(87,242,135,0.3); font-family: monospace; }
+  .badge-proj { background: rgba(250, 166, 26, 0.14); color: #fcc45c; border-color: rgba(250,166,26,0.3); }
+
+  input[type="text"], select, textarea {
+      background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 8px;
+      padding: 9px 12px; color: #eee; font-family: 'Inter', sans-serif; font-size: .85rem;
+      outline: none; transition: border-color .15s; width: 100%;
+  }
+  input[type="text"]:focus, select:focus, textarea:focus { border-color: #5865f2; }
+  textarea { resize: vertical; line-height: 1.5; }
+  label.field-lbl {
+      display: block; font-size: .72rem; font-weight: 600; color: #8b95b5;
+      margin-bottom: 4px; text-transform: uppercase; letter-spacing: .04em;
+  }
+
+  button {
+      border: none; border-radius: 8px; font-family: 'Inter', sans-serif;
+      font-weight: 600; cursor: pointer; transition: all .15s; font-size: .83rem;
+      padding: 8px 14px;
+  }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-primary { background: #5865f2; color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: #4752c4; }
+  .btn-secondary { background: #2a2a4a; color: #d5dbf0; }
+  .btn-secondary:hover:not(:disabled) { background: #3a3a64; color: #fff; }
+  .btn-danger { background: rgba(237, 66, 69, 0.16); color: #ff7b7e; border: 1px solid rgba(237,66,69,0.35); }
+  .btn-danger:hover:not(:disabled) { background: #ed4245; color: #fff; }
+  .btn-sm { padding: 5px 10px; font-size: .75rem; border-radius: 7px; }
+
+  /* ─── Stars ─────────────────────────────── */
+  .stars-picker { display: inline-flex; gap: 4px; align-items: center; }
+  .star-btn {
+      background: #0f0f1a; border: 1px solid #2a2a4a; color: #555;
+      width: 30px; height: 30px; padding: 0; border-radius: 7px;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 1rem; cursor: pointer;
+  }
+  .star-btn.lit { color: #ffc83d; border-color: rgba(255, 200, 61, 0.45); background: rgba(255,200,61,0.1); }
+  .star-btn:hover { transform: scale(1.06); }
+
+  /* ─── Chips ─────────────────────────────── */
+  .chips-wrap { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+  .chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: rgba(88, 101, 242, 0.14); border: 1px solid rgba(88,101,242,0.35);
+      color: #c8d0ff; padding: 3px 8px; border-radius: 999px; font-size: .74rem; font-weight: 600;
+  }
+  .chip.idea-chip { background: rgba(87, 242, 135, 0.12); border-color: rgba(87,242,135,0.3); color: #9cf5b8; cursor: pointer; }
+  .chip button {
+      background: none; border: none; color: inherit; padding: 0 2px;
+      font-size: .8rem; cursor: pointer; opacity: .75;
+  }
+  .chip button:hover { opacity: 1; }
+
+  /* ─── New Idea Box ──────────────────────── */
+  .new-idea-card { border-color: #3b4480; box-shadow: 0 8px 26px rgba(0, 0, 0, 0.25); }
+  .new-idea-top {
+      display: grid; grid-template-columns: 1.5fr 1fr auto; gap: 10px; align-items: end;
+      margin-bottom: 10px;
+  }
+  .new-idea-corrs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;
+  }
+  .new-idea-foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-top: 10px; flex-wrap: wrap;
+  }
+  .hint-text { font-size: .74rem; color: #7e88a8; }
+
+  /* ─── Projects Accordion ────────────────── */
+  details.projects-acc {
+      background: rgba(22, 33, 62, 0.6); border: 1px solid #2a2a4a; border-radius: 14px; overflow: hidden;
+  }
+  details.projects-acc > summary {
+      list-style: none; cursor: pointer; padding: 13px 18px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: .88rem; font-weight: 700; color: #e2e8f0; background: rgba(15,15,26,0.35);
+      user-select: none;
+  }
+  details.projects-acc > summary::-webkit-details-marker { display: none; }
+  details.projects-acc > summary:hover { background: rgba(88,101,242,0.08); }
+  .projects-body { padding: 14px 18px 18px; border-top: 1px solid #2a2a4a; }
+  .projects-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px;
+      margin-top: 12px;
+  }
+  .proj-card {
+      background: #0f1326; border: 1px solid #2a2a4a; border-radius: 10px;
+      padding: 12px; display: flex; flex-direction: column; gap: 6px;
+      transition: border-color .15s;
+  }
+  .proj-card:hover { border-color: #5865f2; }
+  .proj-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .proj-name { font-weight: 700; color: #fff; font-size: .92rem; }
+  .proj-repo { font-size: .72rem; color: #7e88a8; font-family: monospace; word-break: break-all; }
+  .proj-desc { font-size: .8rem; color: #cbd5e1; line-height: 1.4; }
+  .proj-form-grid {
+      display: grid; grid-template-columns: 1.2fr .7fr 1.5fr; gap: 8px; margin-bottom: 8px;
+  }
+
+  /* ─── Ideas Toolbar & List ──────────────── */
+  .toolbar {
+      display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+      background: rgba(22,33,62,0.55); border: 1px solid #2a2a4a; border-radius: 12px;
+      padding: 10px 14px;
+  }
+  .toolbar > * { min-width: 140px; }
+  .toolbar .search-box { flex: 1.4; min-width: 180px; }
+  .toolbar select { width: auto; min-width: 160px; }
+
+  .group-header {
+      font-size: .84rem; font-weight: 700; color: #95a4ff; text-transform: uppercase;
+      letter-spacing: .05em; margin: 14px 0 8px; padding-bottom: 4px;
+      border-bottom: 1px solid #2a2a4a; display: flex; align-items: center; gap: 8px;
+  }
+  .ideas-grid { display: flex; flex-direction: column; gap: 10px; }
+  .idea-card {
+      background: rgba(22, 33, 62, 0.72); border: 1px solid #2a2a4a; border-radius: 12px;
+      padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
+      transition: border-color .15s, transform .15s;
+  }
+  .idea-card:hover { border-color: #4b5599; }
+  .idea-card.dragging { opacity: 0.45; }
+  .idea-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .idea-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 220px; }
+  .idea-title { font-size: 1rem; font-weight: 700; color: #fff; }
+  .idea-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .idea-snippet { font-size: .84rem; color: #cbd5e1; line-height: 1.5; white-space: pre-wrap; max-height: 84px; overflow: hidden; }
+  .idea-meta-edit {
+      display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+      padding-top: 8px; border-top: 1px solid rgba(42,42,74,0.7);
+  }
+  .idea-meta-edit select { width: auto; padding: 5px 8px; font-size: .76rem; }
+  .empty-box {
+      text-align: center; padding: 40px 20px; color: #8b95b5;
+      background: rgba(22,33,62,0.4); border: 1px dashed #2a2a4a; border-radius: 12px;
+  }
+
+  /* ─── 2-Pane Idea Detail + LLM Chat Modal ─ */
+  .modal-overlay {
+      display: none; position: fixed; inset: 0; z-index: 5000;
+      background: rgba(0, 0, 0, 0.78); backdrop-filter: blur(6px);
+      align-items: center; justify-content: center; padding: 14px;
+  }
+  .modal-overlay.open { display: flex; }
+  .workspace-modal {
+      background: #16213e; border: 1px solid #353b6e; border-radius: 16px;
+      width: 100%; max-width: 1080px; height: 88vh; max-height: 820px;
+      display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+  }
+  .workspace-head {
+      padding: 14px 20px; border-bottom: 1px solid #2a2a4a;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: #111930;
+  }
+  .workspace-panes {
+      display: grid; grid-template-columns: 1.1fr 1fr; flex: 1; min-height: 0;
+  }
+  .pane-left {
+      padding: 16px 18px; border-right: 1px solid #2a2a4a;
+      display: flex; flex-direction: column; gap: 12px; overflow-y: auto;
+  }
+  .pane-right {
+      padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; min-height: 0;
+      background: #121a30;
+  }
+  .doc-textarea { flex: 1; min-height: 200px; font-size: .86rem; }
+  .chat-messages {
+      flex: 1; min-height: 0; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 10px;
+      padding: 10px; background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 10px;
+  }
+  .chat-msg {
+      padding: 10px 12px; border-radius: 10px; font-size: .84rem; line-height: 1.5;
+      max-width: 92%; white-space: pre-wrap;
+  }
+  .chat-msg.user { align-self: flex-end; background: rgba(88,101,242,0.2); border: 1px solid rgba(88,101,242,0.4); }
+  .chat-msg.assistant { align-self: flex-start; background: #19223d; border: 1px solid #2a2a4a; }
+  .chat-msg .role { font-size: .7rem; font-weight: 700; margin-bottom: 4px; color: #8fa0ff; }
+  .chat-msg.assistant .role { color: #57f287; }
+  .doc-suggestion-box {
+      margin-top: 8px; padding: 8px 10px; border-radius: 8px;
+      background: rgba(87, 242, 135, 0.08); border: 1px solid rgba(87,242,135,0.3);
+      font-size: .78rem; color: #d1fae5;
+  }
+  .quick-prompts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chat-input-row { display: flex; gap: 8px; }
+
+  /* ─── Toast ─────────────────────────────── */
+  .toast {
+      position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+      background: #1e3a5f; border: 1px solid #5865f2; color: #fff;
+      padding: 10px 20px; border-radius: 8px; font-size: .85rem; z-index: 8000;
+      opacity: 0; transition: opacity .25s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+  .toast.error { background: #3a1e1e; border-color: #ed4245; }
+
+  @media (max-width: 860px) {
+      .new-idea-top, .new-idea-corrs, .proj-form-grid { grid-template-columns: 1fr; }
+      .workspace-panes { grid-template-columns: 1fr; overflow-y: auto; }
+      .pane-left { border-right: none; border-bottom: 1px solid #2a2a4a; }
+      .pane-right { min-height: 360px; }
+      .workspace-modal { height: 94vh; }
+  }
+</style>
+</head>
+<body>
+<nav class="top-nav" id="top-nav" data-active="ideas"></nav>
+<script src="/static/nav.js"></script>
+
+<main class="ideas-shell">
+  <!-- Header + Language switcher -->
+  <header class="page-header">
+    <div>
+      <h1 id="hdrTitle">💡 Ideas &amp; Proyectos</h1>
+      <p id="hdrSubtitle">Captura rápida, correlaciones, jerarquía propia y documento colaborativo con LLM</p>
+    </div>
+    <div class="header-right">
+      <button type="button" class="btn-secondary btn-sm" id="btnPinIdeas" onclick="pinIdeasToHome()">📌 Añadir al inicio</button>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" class="lang-btn" data-lang="es" onclick="setLang('es')">🇪🇸 ES</button>
+        <button type="button" class="lang-btn" data-lang="en" onclick="setLang('en')">🇬🇧 EN</button>
+        <button type="button" class="lang-btn" data-lang="de" onclick="setLang('de')">🇩🇪 DE</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Special Section: New Idea -->
+  <section class="card new-idea-card" id="newIdeaSection">
+    <div class="card-title">
+      <span id="lblNewIdeaTitle">✨ Nueva Idea</span>
+      <span class="hint-text" id="lblEnterHint">Pulsa Enter para agregar al proyecto elegido</span>
+    </div>
+    <div class="new-idea-top">
+      <div>
+        <label class="field-lbl" for="newIdeaTitle" id="lblShortName">Nombre corto y descriptivo</label>
+        <input type="text" id="newIdeaTitle" placeholder="Ej: Extractor de insights RSS">
+      </div>
+      <div>
+        <label class="field-lbl" for="newIdeaProject" id="lblBelongsTo">Proyecto</label>
+        <select id="newIdeaProject"></select>
+      </div>
+      <div>
+        <label class="field-lbl" id="lblRating">Valoración</label>
+        <div class="stars-picker" id="newIdeaStars"></div>
+      </div>
+    </div>
+    <div>
+      <label class="field-lbl" for="newIdeaText" id="lblIdeaDesc">Descripción / Idea</label>
+      <textarea id="newIdeaText" rows="2" placeholder="Escribe la idea... (Enter agrega · Shift+Enter nueva línea)"></textarea>
+    </div>
+    <div class="new-idea-corrs">
+      <div>
+        <label class="field-lbl" for="newIdeaRelProjSelect" id="lblCorrProj">Correlación con otro proyecto</label>
+        <select id="newIdeaRelProjSelect" onchange="addNewCorrProject(this.value); this.value='';"></select>
+        <div class="chips-wrap" id="newIdeaRelProjChips"></div>
+      </div>
+      <div>
+        <label class="field-lbl" for="newIdeaRelIdeaSelect" id="lblCorrIdea">Correlación con otra idea</label>
+        <select id="newIdeaRelIdeaSelect" onchange="addNewCorrIdea(this.value); this.value='';"></select>
+        <div class="chips-wrap" id="newIdeaRelIdeaChips"></div>
+      </div>
+    </div>
+    <div class="new-idea-foot">
+      <span class="hint-text" id="lblPostEditHint">Todo (proyecto, estrellas y correlaciones) se puede corregir después.</span>
+      <button type="button" class="btn-primary" id="btnAddIdea" onclick="submitNewIdea()">➕ Agregar idea</button>
+    </div>
+  </section>
+
+  <!-- Projects Accordion -->
+  <details class="projects-acc" id="projectsAcc">
+    <summary>
+      <span id="lblProjectsSummary">📁 Proyectos</span>
+      <span class="badge" id="projectsCountBadge">0</span>
+    </summary>
+    <div class="projects-body">
+      <div class="card" style="background:#0f1326;margin-bottom:12px;">
+        <div class="card-title" style="margin-bottom:8px;">
+          <span id="lblAddProject">➕ Nuevo proyecto</span>
+        </div>
+        <div class="proj-form-grid">
+          <input type="text" id="projName" placeholder="Nombre del proyecto">
+          <input type="text" id="projBrand" placeholder="Marca / código (ej: krk)">
+          <input type="text" id="projRepo" placeholder="Repo / ubicación (ruta o Google Drive)">
+        </div>
+        <div class="proj-form-grid" style="margin-top:8px;">
+          <input type="text" id="projDriveUrl" placeholder="URL del archivo en Google Drive (opcional)">
+          <input type="text" id="projDriveName" placeholder="Nombre del archivo (opcional)">
+          <span style="display:flex;align-items:center;gap:8px;color:#7e88a8;font-size:.78rem;">
+            <button type="button" class="btn-secondary btn-sm" onclick="connectDriveToProject()">☁️ Conectar Drive</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="disconnectDriveFromProject()" style="display:none;" id="btnDisconnectDrive">🔗 Desconectar</button>
+          </span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input type="text" id="projDesc" placeholder="Descripción breve del proyecto" style="flex:1;min-width:220px;">
+          <button type="button" class="btn-primary" id="btnAddProject" onclick="submitNewProject()">➕ Crear proyecto</button>
+        </div>
+      </div>
+      <div class="projects-grid" id="projectsGrid"></div>
+    </div>
+  </details>
+
+  <!-- Organize / Filter Toolbar -->
+  <section class="toolbar" id="ideasToolbar">
+    <input type="text" class="search-box" id="searchInput" placeholder="Buscar por ID, nombre o texto..." oninput="renderIdeas()">
+    <select id="filterProject" onchange="renderIdeas()"></select>
+    <select id="filterStars" onchange="renderIdeas()"></select>
+    <select id="sortMode" onchange="renderIdeas()"></select>
+  </section>
+
+  <!-- Ideas List -->
+  <section id="ideasContainer"></section>
+</main>
+
+<!-- 2-Pane Idea Detail + LLM Chat Modal -->
+<div class="modal-overlay" id="ideaModal">
+  <div class="workspace-modal" role="dialog" aria-modal="true">
+    <div class="workspace-head">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span class="badge badge-id" id="modalIdeaId">ID-001</span>
+        <strong id="modalHeadTitle" style="color:#fff;font-size:1rem;"></strong>
+      </div>
+      <button type="button" class="btn-secondary btn-sm" onclick="closeIdeaModal()">✕</button>
+    </div>
+    <div class="workspace-panes">
+      <!-- Left: Metadata & Document -->
+      <div class="pane-left">
+        <div>
+          <label class="field-lbl" for="editTitle" id="lblEditTitle">Nombre corto y descriptivo</label>
+          <input type="text" id="editTitle">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end;">
+          <div>
+            <label class="field-lbl" for="editProject" id="lblEditProject">Proyecto</label>
+            <select id="editProject"></select>
+          </div>
+          <div>
+            <label class="field-lbl" id="lblEditStars">Estrellas</label>
+            <div class="stars-picker" id="editStars"></div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div>
+            <label class="field-lbl" for="editRelProjSelect" id="lblEditRelProj">Correlación con proyecto</label>
+            <select id="editRelProjSelect" onchange="addEditCorrProject(this.value); this.value='';"></select>
+            <div class="chips-wrap" id="editRelProjChips"></div>
+          </div>
+          <div>
+            <label class="field-lbl" for="editRelIdeaSelect" id="lblEditRelIdea">Correlación con idea</label>
+            <select id="editRelIdeaSelect" onchange="addEditCorrIdea(this.value); this.value='';"></select>
+            <div class="chips-wrap" id="editRelIdeaChips"></div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;flex:1;min-height:180px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <label class="field-lbl" for="editDoc" id="lblEditDoc" style="margin:0;">Documento descriptivo de la idea</label>
+            <button type="button" class="btn-primary btn-sm" id="btnSaveIdeaDoc" onclick="saveModalIdea()">💾 Guardar cambios</button>
+          </div>
+          <textarea class="doc-textarea" id="editDoc" placeholder="Documento completo que describe la idea..."></textarea>
+        </div>
+      </div>
+
+      <!-- Right: LLM Collaborator Chat -->
+      <div class="pane-right">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <strong style="font-size:.86rem;color:#95a4ff;" id="lblChatTitle">🤖 Colaborador LLM (edición de idea)</strong>
+          <span class="badge" id="chatLangBadge">ES</span>
+        </div>
+        <div class="quick-prompts" id="quickPrompts"></div>
+        <div class="chat-messages" id="chatMessages"></div>
+        <div class="chat-input-row">
+          <input type="text" id="ideaChatInput" placeholder="Pide ayuda al LLM para redactar, mejorar o conectar esta idea..."
+                 onkeydown="if(event.key==='Enter'){event.preventDefault();sendIdeaChat();}">
+          <button type="button" class="btn-primary" id="btnSendIdeaChat" onclick="sendIdeaChat()">➤</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const I18N = {
+  es: {
+    hdrTitle: '💡 Ideas y Proyectos',
+    hdrSubtitle: 'Captura rápida, correlaciones, jerarquía propia y documento colaborativo con LLM',
+    lblNewIdeaTitle: '✨ Nueva Idea',
+    lblEnterHint: 'Pulsa Enter para agregar al proyecto elegido',
+    lblShortName: 'Nombre corto y descriptivo',
+    phShortName: 'Ej: Extractor de insights RSS',
+    lblBelongsTo: 'Proyecto',
+    lblRating: 'Valoración',
+    lblIdeaDesc: 'Descripción / Idea',
+    phIdeaDesc: 'Escribe la idea... (Enter agrega · Shift+Enter nueva línea)',
+    lblCorrProj: 'Correlación con otro proyecto',
+    lblCorrIdea: 'Correlación con otra idea',
+    lblPostEditHint: 'Todo (proyecto, estrellas y correlaciones) se puede corregir después.',
+    btnAddIdea: '➕ Agregar idea',
+    optSelectProject: '+ Elegir proyecto...',
+    optSelectIdea: '+ Elegir idea...',
+    lblProjectsSummary: '📁 Proyectos',
+    lblAddProject: '➕ Nuevo proyecto',
+    phProjName: 'Nombre del proyecto',
+    phProjBrand: 'Marca / código (ej: krk)',
+    phProjRepo: 'Repo / ubicación (ruta o Google Drive)',
+    phProjDesc: 'Descripción breve del proyecto',
+    btnAddProject: '➕ Crear proyecto',
+    phSearch: 'Buscar por ID, nombre o texto...',
+    allProjects: 'Todos los proyectos',
+    allStars: 'Todas las estrellas',
+    sortHierarchy: 'Orden: Mi jerarquía',
+    sortProject: 'Orden: Por proyecto',
+    sortStars: 'Orden: Estrellas (3 → 1)',
+    sortDateDesc: 'Orden: Más recientes',
+    sortDateAsc: 'Orden: Más antiguas',
+    noIdeas: 'No hay ideas todavía. Escribe arriba en "Nueva Idea" y pulsa Enter.',
+    btnDocChat: '💬 Doc & LLM',
+    btnDelete: '🗑️',
+    lblEditTitle: 'Nombre corto y descriptivo',
+    lblEditProject: 'Proyecto',
+    lblEditStars: 'Estrellas',
+    lblEditRelProj: 'Correlación con proyecto',
+    lblEditRelIdea: 'Correlación con idea',
+    lblEditDoc: 'Documento descriptivo de la idea',
+    phEditDoc: 'Documento completo que describe la idea...',
+    btnSaveIdeaDoc: '💾 Guardar cambios',
+    lblChatTitle: '🤖 Colaborador LLM (edición de idea)',
+    phChatInput: 'Pide ayuda al LLM para redactar, mejorar o conectar esta idea...',
+    chatEmpty: 'Inicia una conversación para refinar esta idea y su documento.',
+    applyDoc: '✨ Aplicar al documento',
+    quickPrompts: [
+      { label: '✨ Redactar doc', prompt: 'Redacta un documento estructurado (objetivo, alcance, pasos) para esta idea.' },
+      { label: '🔍 Riesgos y mejoras', prompt: 'Analiza riesgos, dudas abiertas y cómo mejorar esta idea.' },
+      { label: '🔗 Correlaciones', prompt: 'Sugiere cómo conectar esta idea con los proyectos correlacionados.' },
+    ],
+    roleYou: 'Tú',
+    roleAI: 'LLM Colaborador',
+    draftReady: 'Propuesta de documento lista:',
+    ideasCount: (n) => `${n} idea${n === 1 ? '' : 's'}`,
+    filterByProj: 'Filtrar ideas',
+    confirmDeleteIdea: '¿Eliminar esta idea?',
+    savedToast: '✅ Guardado',
+    addedIdeaToast: '✅ Idea agregada al proyecto',
+    addedProjToast: '✅ Proyecto creado',
+    appliedDocToast: '✨ Documento actualizado desde el chat',
+    needIdeaText: 'Escribe el nombre corto o descripción de la idea',
+    needProjName: 'Escribe el nombre del proyecto',
+    btnPinIdeas: '📌 Añadir al inicio',
+    pinAlready: '📌 Ideas ya está en el inicio',
+    pinAdded: '📌 Sala Ideas añadida al inicio',
+    phProjDriveUrl: 'https://drive.google.com/file/d/FILE_ID/view',
+    phProjDriveName: 'Nombre del archivo en Drive',
+    btnConnectDrive: '☁️ Conectar Drive',
+    btnDisconnectDrive: '🔗 Desconectar Drive',
+    driveConnected: '☁️ Conectado a Drive:',
+    driveDisconnected: '✅ Drive desconectado',
+    driveConnectError: '❌ Error conectando Drive:',
+    driveDisconnectError: '❌ Error desconectando Drive:',
+  },
+  en: {
+    hdrTitle: '💡 Ideas & Projects',
+    hdrSubtitle: 'Quick capture, correlations, custom hierarchy, and collaborative LLM document editor',
+    lblNewIdeaTitle: '✨ New Idea',
+    lblEnterHint: 'Press Enter to add to the selected project',
+    lblShortName: 'Short descriptive name',
+    phShortName: 'e.g. RSS insight extractor',
+    lblBelongsTo: 'Project',
+    lblRating: 'Rating',
+    lblIdeaDesc: 'Description / Idea',
+    phIdeaDesc: 'Write your idea... (Enter adds · Shift+Enter newline)',
+    lblCorrProj: 'Correlated project',
+    lblCorrIdea: 'Correlated idea',
+    lblPostEditHint: 'Everything (project, stars, and correlations) can be corrected later.',
+    btnAddIdea: '➕ Add idea',
+    optSelectProject: '+ Pick project...',
+    optSelectIdea: '+ Pick idea...',
+    lblProjectsSummary: '📁 Projects',
+    lblAddProject: '➕ New project',
+    phProjName: 'Project name',
+    phProjBrand: 'Brand / code (e.g. krk)',
+    phProjRepo: 'Repo / location (path or Google Drive)',
+    phProjDesc: 'Short project description',
+    btnAddProject: '➕ Create project',
+    phSearch: 'Search by ID, name or text...',
+    allProjects: 'All projects',
+    allStars: 'All stars',
+    sortHierarchy: 'Sort: My hierarchy',
+    sortProject: 'Sort: By project',
+    sortStars: 'Sort: Stars (3 → 1)',
+    sortDateDesc: 'Sort: Newest first',
+    sortDateAsc: 'Sort: Oldest first',
+    noIdeas: 'No ideas yet. Type in "New Idea" above and press Enter.',
+    btnDocChat: '💬 Doc & LLM',
+    btnDelete: '🗑️',
+    lblEditTitle: 'Short descriptive name',
+    lblEditProject: 'Project',
+    lblEditStars: 'Stars',
+    lblEditRelProj: 'Correlated project',
+    lblEditRelIdea: 'Correlated idea',
+    lblEditDoc: 'Idea descriptive document',
+    phEditDoc: 'Full document describing the idea...',
+    btnSaveIdeaDoc: '💾 Save changes',
+    lblChatTitle: '🤖 LLM Collaborator (idea editor)',
+    phChatInput: 'Ask the LLM to draft, refine, or connect this idea...',
+    chatEmpty: 'Start chatting to refine this idea and its document.',
+    applyDoc: '✨ Apply to document',
+    quickPrompts: [
+      { label: '✨ Draft doc', prompt: 'Draft a clear structured document (goal, scope, steps) for this idea.' },
+      { label: '🔍 Risks & improvements', prompt: 'Analyze risks, open questions, and ways to improve this idea.' },
+      { label: '🔗 Connections', prompt: 'Suggest how to connect this idea with its correlated projects.' },
+    ],
+    roleYou: 'You',
+    roleAI: 'LLM Collaborator',
+    draftReady: 'Proposed document update:',
+    ideasCount: (n) => `${n} idea${n === 1 ? '' : 's'}`,
+    filterByProj: 'Filter ideas',
+    confirmDeleteIdea: 'Delete this idea?',
+    savedToast: '✅ Saved',
+    addedIdeaToast: '✅ Idea added to project',
+    addedProjToast: '✅ Project created',
+    appliedDocToast: '✨ Document updated from chat',
+    needIdeaText: 'Enter a short name or description for the idea',
+    needProjName: 'Project name is required',
+    btnPinIdeas: '📌 Pin to home',
+    pinAlready: '📌 Ideas is already on home',
+    pinAdded: '📌 Ideas room pinned to home',
+    phProjDriveUrl: 'https://drive.google.com/file/d/FILE_ID/view',
+    phProjDriveName: 'File name in Drive',
+    btnConnectDrive: '☁️ Connect Drive',
+    btnDisconnectDrive: '🔗 Disconnect Drive',
+    driveConnected: '☁️ Connected to Drive:',
+    driveDisconnected: '✅ Drive disconnected',
+    driveConnectError: '❌ Error connecting Drive:',
+    driveDisconnectError: '❌ Error disconnecting Drive:',
+  },
+  de: {
+    hdrTitle: '💡 Ideen & Projekte',
+    hdrSubtitle: 'Schnellerfassung, Korrelationen, eigene Hierarchie und kollaboratives LLM-Dokument',
+    lblNewIdeaTitle: '✨ Neue Idee',
+    lblEnterHint: 'Enter drücken, um zum gewählten Projekt hinzuzufügen',
+    lblShortName: 'Kurzer, beschreibender Name',
+    phShortName: 'z. B. RSS-Insight-Extraktor',
+    lblBelongsTo: 'Projekt',
+    lblRating: 'Bewertung',
+    lblIdeaDesc: 'Beschreibung / Idee',
+    phIdeaDesc: 'Idee schreiben... (Enter fügt hinzu · Shift+Enter neue Zeile)',
+    lblCorrProj: 'Korrelation mit Projekt',
+    lblCorrIdea: 'Korrelation mit Idee',
+    lblPostEditHint: 'Alles (Projekt, Sterne und Korrelationen) lässt sich später korrigieren.',
+    btnAddIdea: '➕ Idee hinzufügen',
+    optSelectProject: '+ Projekt wählen...',
+    optSelectIdea: '+ Idee wählen...',
+    lblProjectsSummary: '📁 Projekte',
+    lblAddProject: '➕ Neues Projekt',
+    phProjName: 'Projektname',
+    phProjBrand: 'Marke / Kürzel (z. B. krk)',
+    phProjRepo: 'Repo / Ort (Pfad oder Google Drive)',
+    phProjDesc: 'Kurze Projektbeschreibung',
+    btnAddProject: '➕ Projekt erstellen',
+    phSearch: 'Nach ID, Name oder Text suchen...',
+    allProjects: 'Alle Projekte',
+    allStars: 'Alle Sterne',
+    sortHierarchy: 'Sortierung: Eigene Hierarchie',
+    sortProject: 'Sortierung: Nach Projekt',
+    sortStars: 'Sortierung: Sterne (3 → 1)',
+    sortDateDesc: 'Sortierung: Neueste zuerst',
+    sortDateAsc: 'Sortierung: Älteste zuerst',
+    noIdeas: 'Noch keine Ideen. Oben unter "Neue Idee" schreiben und Enter drücken.',
+    btnDocChat: '💬 Dok & LLM',
+    btnDelete: '🗑️',
+    lblEditTitle: 'Kurzer, beschreibender Name',
+    lblEditProject: 'Projekt',
+    lblEditStars: 'Sterne',
+    lblEditRelProj: 'Korrelation mit Projekt',
+    lblEditRelIdea: 'Korrelation mit Idee',
+    lblEditDoc: 'Beschreibendes Ideendokument',
+    phEditDoc: 'Vollständiges Dokument zur Idee...',
+    btnSaveIdeaDoc: '💾 Änderungen speichern',
+    lblChatTitle: '🤖 LLM-Mitarbeiter (Ideeneditor)',
+    phChatInput: 'Bitte das LLM, das Dokument zu schreiben, zu verbessern oder zu verknüpfen...',
+    chatEmpty: 'Starte einen Chat, um diese Idee und ihr Dokument auszuarbeiten.',
+    applyDoc: '✨ Ins Dokument übernehmen',
+    quickPrompts: [
+      { label: '✨ Dok entwerfen', prompt: 'Erstelle ein klares, strukturiertes Dokument (Ziel, Umfang, Schritte) für diese Idee.' },
+      { label: '🔍 Risiken & Ideen', prompt: 'Analysiere Risiken, offene Fragen und Verbesserungen für diese Idee.' },
+      { label: '🔗 Verknüpfungen', prompt: 'Schlage vor, wie sich diese Idee mit den korrelierten Projekten verbinden lässt.' },
+    ],
+    roleYou: 'Du',
+    roleAI: 'LLM-Mitarbeiter',
+    draftReady: 'Vorgeschlagener Dokumententwurf:',
+    ideasCount: (n) => `${n} Idee${n === 1 ? '' : 'n'}`,
+    filterByProj: 'Ideen filtern',
+    confirmDeleteIdea: 'Diese Idee löschen?',
+    savedToast: '✅ Gespeichert',
+    addedIdeaToast: '✅ Idee zum Projekt hinzugefügt',
+    addedProjToast: '✅ Projekt erstellt',
+    appliedDocToast: '✨ Dokument aus dem Chat übernommen',
+    needIdeaText: 'Kurznamen oder Beschreibung eingeben',
+    needProjName: 'Projektname erforderlich',
+    btnPinIdeas: '📌 An Start anheften',
+    pinAlready: '📌 Ideen ist bereits auf der Startseite',
+    pinAdded: '📌 Ideen-Raum an Startseite geheftet',
+    phProjDriveUrl: 'https://drive.google.com/file/d/FILE_ID/view',
+    phProjDriveName: 'Dateiname in Drive',
+    btnConnectDrive: '☁️ Drive verbinden',
+    btnDisconnectDrive: '🔗 Drive trennen',
+    driveConnected: '☁️ Mit Drive verbunden:',
+    driveDisconnected: '✅ Drive getrennt',
+    driveConnectError: '❌ Fehler beim Verbinden:',
+    driveDisconnectError: '❌ Fehler beim Trennen:',
+  }
+};
+
+let currentLang = 'es';
+try {
+  const saved = localStorage.getItem('krk9_ideas_lang');
+  if (saved && I18N[saved]) currentLang = saved;
+} catch (e) {}
+
+let storeData = { projects: [], ideas: [] };
+let newIdeaStars = 2;
+let newIdeaRelProjects = [];
+let newIdeaRelIdeas = [];
+let activeModalIdeaId = null;
+let editStarsVal = 2;
+let editRelProjects = [];
+let editRelIdeas = [];
+let dragIdeaId = null;
+
+function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.es[key] || key; }
+function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
+
+function showToast(msg, isError = false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (isError ? ' error' : '');
+  setTimeout(() => { el.className = 'toast'; }, 2800);
+}
+
+function setLang(lang) {
+  if (!I18N[lang]) return;
+  currentLang = lang;
+  document.documentElement.lang = lang;
+  try { localStorage.setItem('krk9_ideas_lang', lang); } catch (e) {}
+  applyTranslations();
+  renderAll();
+  if (activeModalIdeaId) openIdeaModal(activeModalIdeaId);
+}
+
+function applyTranslations() {
+  document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === currentLang));
+  const textIds = [
+    'hdrTitle', 'hdrSubtitle', 'lblNewIdeaTitle', 'lblEnterHint', 'lblShortName',
+    'lblBelongsTo', 'lblRating', 'lblIdeaDesc', 'lblCorrProj', 'lblCorrIdea',
+    'lblPostEditHint', 'btnAddIdea', 'lblProjectsSummary', 'lblAddProject',
+    'btnAddProject', 'btnPinIdeas', 'lblEditTitle', 'lblEditProject', 'lblEditStars',
+    'lblEditRelProj', 'lblEditRelIdea', 'lblEditDoc', 'btnSaveIdeaDoc', 'lblChatTitle'
+  ];
+  textIds.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = t(id);
+  });
+  document.getElementById('newIdeaTitle').placeholder = t('phShortName');
+  document.getElementById('newIdeaText').placeholder = t('phIdeaDesc');
+  document.getElementById('projName').placeholder = t('phProjName');
+  document.getElementById('projBrand').placeholder = t('phProjBrand');
+  document.getElementById('projRepo').placeholder = t('phProjRepo');
+  document.getElementById('projDesc').placeholder = t('phProjDesc');
+  document.getElementById('searchInput').placeholder = t('phSearch');
+  document.getElementById('editDoc').placeholder = t('phEditDoc');
+  document.getElementById('ideaChatInput').placeholder = t('phChatInput');
+  document.getElementById('chatLangBadge').textContent = currentLang.toUpperCase();
+
+  // Toolbar selects
+  const filterStars = document.getElementById('filterStars');
+  const prevStars = filterStars.value;
+  filterStars.innerHTML = `
+    <option value="">${t('allStars')}</option>
+    <option value="3">★★★ (3)</option>
+    <option value="2">★★☆ (2)</option>
+    <option value="1">★☆☆ (1)</option>
+  `;
+  filterStars.value = prevStars;
+
+  const sortMode = document.getElementById('sortMode');
+  const prevSort = sortMode.value || 'hierarchy';
+  sortMode.innerHTML = `
+    <option value="hierarchy">${t('sortHierarchy')}</option>
+    <option value="project">${t('sortProject')}</option>
+    <option value="stars">${t('sortStars')}</option>
+    <option value="date_desc">${t('sortDateDesc')}</option>
+    <option value="date_asc">${t('sortDateAsc')}</option>
+  `;
+  sortMode.value = prevSort;
+}
+
+function renderStarsPicker(containerId, currentVal, onPick) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  el.innerHTML = [1, 2, 3].map(n =>
+    `<button type="button" class="star-btn ${n <= currentVal ? 'lit' : ''}" data-star="${n}" title="${n} ★">★</button>`
+  ).join('');
+  el.querySelectorAll('.star-btn').forEach(btn => {
+    btn.addEventListener('click', () => onPick(parseInt(btn.dataset.star, 10)));
+  });
+}
+
+function projLabel(pid) {
+  const p = storeData.projects.find(x => x.id === pid);
+  return p ? `${p.name} (${p.brand || p.id})` : pid;
+}
+
+function ideaLabel(iid) {
+  const it = storeData.ideas.find(x => x.id === iid);
+  return it ? `${it.id} · ${it.title}` : iid;
+}
+
+function renderDropdowns() {
+  const projs = storeData.projects || [];
+  const ideas = storeData.ideas || [];
+
+  // New Idea primary project
+  const newProjSel = document.getElementById('newIdeaProject');
+  const prevNewProj = newProjSel.value;
+  newProjSel.innerHTML = projs.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.brand || p.id)})</option>`).join('');
+  if (prevNewProj && projs.some(p => p.id === prevNewProj)) newProjSel.value = prevNewProj;
+
+  // Filter project
+  const filterProj = document.getElementById('filterProject');
+  const prevFilterProj = filterProj.value;
+  filterProj.innerHTML = `<option value="">${esc(t('allProjects'))}</option>` +
+    projs.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.brand || p.id)})</option>`).join('');
+  if (prevFilterProj && projs.some(p => p.id === prevFilterProj)) filterProj.value = prevFilterProj;
+
+  // Correlated project dropdown in New Idea
+  const relProjSel = document.getElementById('newIdeaRelProjSelect');
+  relProjSel.innerHTML = `<option value="">${esc(t('optSelectProject'))}</option>` +
+    projs.filter(p => p.id !== newProjSel.value && !newIdeaRelProjects.includes(p.id))
+         .map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.brand || p.id)})</option>`).join('');
+
+  // Correlated idea dropdown in New Idea
+  const relIdeaSel = document.getElementById('newIdeaRelIdeaSelect');
+  relIdeaSel.innerHTML = `<option value="">${esc(t('optSelectIdea'))}</option>` +
+    ideas.filter(i => !newIdeaRelIdeas.includes(i.id))
+         .map(i => `<option value="${esc(i.id)}">${esc(i.id)} — ${esc(i.title)}</option>`).join('');
+
+  renderNewIdeaChips();
+}
+
+function renderNewIdeaChips() {
+  document.getElementById('newIdeaRelProjChips').innerHTML = newIdeaRelProjects.map(pid =>
+    `<span class="chip">${esc(projLabel(pid))} <button type="button" onclick="removeNewCorrProject('${esc(pid)}')">×</button></span>`
+  ).join('');
+  document.getElementById('newIdeaRelIdeaChips').innerHTML = newIdeaRelIdeas.map(iid =>
+    `<span class="chip idea-chip">${esc(ideaLabel(iid))} <button type="button" onclick="removeNewCorrIdea('${esc(iid)}')">×</button></span>`
+  ).join('');
+}
+
+function addNewCorrProject(pid) {
+  if (!pid || newIdeaRelProjects.includes(pid)) return;
+  newIdeaRelProjects.push(pid);
+  renderDropdowns();
+}
+function removeNewCorrProject(pid) {
+  newIdeaRelProjects = newIdeaRelProjects.filter(x => x !== pid);
+  renderDropdowns();
+}
+function addNewCorrIdea(iid) {
+  if (!iid || newIdeaRelIdeas.includes(iid)) return;
+  newIdeaRelIdeas.push(iid);
+  renderDropdowns();
+}
+function removeNewCorrIdea(iid) {
+  newIdeaRelIdeas = newIdeaRelIdeas.filter(x => x !== iid);
+  renderDropdowns();
+}
+
+function renderProjects() {
+  const projs = storeData.projects || [];
+  document.getElementById('projectsCountBadge').textContent = String(projs.length);
+  const grid = document.getElementById('projectsGrid');
+  grid.innerHTML = projs.map(p => {
+    const count = storeData.ideas.filter(i => i.project_id === p.id).length;
+    const hasDrive = p.drive_file_id || p.drive_file_url;
+    const driveHtml = hasDrive ? `
+      <div class="proj-drive" style="margin-top:8px;padding-top:8px;border-top:1px solid #2a2a4a;">
+        <a href="${esc(p.drive_file_url)}" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:6px;color:#58a6ff;text-decoration:none;font-size:.8rem;">
+          ☁️ <span>${esc(p.drive_file_name || p.drive_file_id || 'Archivo Drive')}</span>
+        </a>
+      </div>` : '';
+    return `
+      <div class="proj-card">
+        <div class="proj-card-head">
+          <span class="proj-name">${esc(p.name)}</span>
+          <span class="badge badge-proj">${esc(p.brand || p.id)}</span>
+        </div>
+        <div class="proj-repo">${esc(p.repo || '—')}</div>
+        <div class="proj-desc">${esc(p.description || '')}</div>
+        ${driveHtml}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:6px;">
+          <span class="hint-text">${esc(t('ideasCount')(count))}</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn-secondary btn-sm" onclick="filterByProject('${esc(p.id)}')">${esc(t('filterByProj'))}</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="openProjectDriveEdit('${esc(p.id)}')">☁️ Drive</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function filterByProject(pid) {
+  document.getElementById('filterProject').value = pid;
+  renderIdeas();
+  document.getElementById('ideasToolbar').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function openProjectDriveEdit(pid) {
+  const p = storeData.projects.find(x => x.id === pid);
+  if (!p) return;
+  currentEditingProjectId = pid;
+  document.getElementById('projName').value = p.name;
+  document.getElementById('projBrand').value = p.brand || '';
+  document.getElementById('projRepo').value = p.repo || '';
+  document.getElementById('projDesc').value = p.description || '';
+  document.getElementById('projDriveUrl').value = p.drive_file_url || '';
+  document.getElementById('projDriveName').value = p.drive_file_name || '';
+  document.getElementById('btnAddProject').textContent = '💾 Actualizar proyecto';
+  document.getElementById('btnAddProject').onclick = () => updateProject(pid);
+  document.getElementById('btnDisconnectDrive').style.display = (p.drive_file_id || p.drive_file_url) ? 'inline-flex' : 'none';
+  document.getElementById('projDriveUrl').disabled = !!(p.drive_file_id || p.drive_file_url);
+  document.getElementById('projDriveName').disabled = !!(p.drive_file_id || p.drive_file_url);
+  document.getElementById('projectsSummary').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function updateProject(pid) {
+  const name = document.getElementById('projName').value.trim();
+  if (!name) { showToast(t('needProjName'), true); return; }
+  const driveUrl = (document.getElementById('projDriveUrl').value || '').trim();
+  const driveName = (document.getElementById('projDriveName').value || '').trim();
+  let fileId = '';
+  if (driveUrl) {
+    const m = driveUrl.match(/\/d\/([a-zA-Z0-9_-]+)/) || driveUrl.match(/id=([a-zA-Z0-9_-]+)/);
+    if (m) fileId = m[1];
+  }
+  const body = {
+    name,
+    brand: document.getElementById('projBrand').value.trim(),
+    repo: document.getElementById('projRepo').value.trim(),
+    description: document.getElementById('projDesc').value.trim(),
+  };
+  if (driveUrl || driveName || fileId) {
+    body.drive_file_id = fileId;
+    body.drive_file_url = driveUrl || (fileId ? `https://drive.google.com/file/d/${fileId}/view` : '');
+    body.drive_file_name = driveName || (fileId ? `archivo-${fileId.slice(0,8)}` : '');
+  }
+  const r = await fetch(`/api/ideas/projects/${encodeURIComponent(pid)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const d = await r.json();
+  if (!r.ok || !d.ok) { showToast('❌ ' + (d.error || 'Error'), true); return; }
+  showToast(t('savedToast'));
+  resetProjectForm();
+  renderAll();
+}
+
+function resetProjectForm() {
+  ['projName', 'projBrand', 'projRepo', 'projDesc', 'projDriveUrl', 'projDriveName'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.value = '';
+  });
+  document.getElementById('btnAddProject').textContent = '➕ Crear proyecto';
+  document.getElementById('btnAddProject').onclick = submitNewProject;
+  document.getElementById('btnDisconnectDrive').style.display = 'none';
+  document.getElementById('projDriveUrl').disabled = false;
+  document.getElementById('projDriveName').disabled = false;
+  currentEditingProjectId = null;
+}
+
+function renderIdeaCard(idea, showMoveBtns) {
+  const projOptions = storeData.projects.map(p =>
+    `<option value="${esc(p.id)}" ${p.id === idea.project_id ? 'selected' : ''}>${esc(p.name)} (${esc(p.brand || p.id)})</option>`
+  ).join('');
+
+  const addProjOptions = `<option value="">${esc(t('optSelectProject'))}</option>` +
+    storeData.projects.filter(p => p.id !== idea.project_id && !(idea.related_projects || []).includes(p.id))
+      .map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.brand || p.id)})</option>`).join('');
+
+  const addIdeaOptions = `<option value="">${esc(t('optSelectIdea'))}</option>` +
+    storeData.ideas.filter(i => i.id !== idea.id && !(idea.related_ideas || []).includes(i.id))
+      .map(i => `<option value="${esc(i.id)}">${esc(i.id)} — ${esc(i.title)}</option>`).join('');
+
+  const starsHtml = [1, 2, 3].map(n =>
+    `<button type="button" class="star-btn ${n <= (idea.stars || 1) ? 'lit' : ''}" onclick="patchIdea('${esc(idea.id)}', {stars:${n}})" title="${n} ★">★</button>`
+  ).join('');
+
+  const relProjChips = (idea.related_projects || []).map(pid =>
+    `<span class="chip">${esc(projLabel(pid))} <button type="button" onclick="removeCardCorrProject('${esc(idea.id)}','${esc(pid)}')">×</button></span>`
+  ).join('');
+
+  const relIdeaChips = (idea.related_ideas || []).map(iid =>
+    `<span class="chip idea-chip" onclick="openIdeaModal('${esc(iid)}')">${esc(ideaLabel(iid))} <button type="button" onclick="event.stopPropagation();removeCardCorrIdea('${esc(idea.id)}','${esc(iid)}')">×</button></span>`
+  ).join('');
+
+  const dateStr = (idea.created_at || '').slice(0, 10);
+  return `
+    <article class="idea-card" draggable="${showMoveBtns ? 'true' : 'false'}" data-idea-id="${esc(idea.id)}"
+             ondragstart="onDragStart(event,'${esc(idea.id)}')" ondragover="onDragOver(event)" ondrop="onDropIdea(event,'${esc(idea.id)}')">
+      <div class="idea-head">
+        <div class="idea-title-row">
+          <span class="badge badge-id">${esc(idea.id)}</span>
+          <span class="idea-title">${esc(idea.title)}</span>
+          <span class="badge badge-proj">${esc(projLabel(idea.project_id))}</span>
+        </div>
+        <div class="idea-actions">
+          <div class="stars-picker">${starsHtml}</div>
+          ${showMoveBtns ? `
+            <button type="button" class="btn-secondary btn-sm" onclick="moveIdea('${esc(idea.id)}', -1)" title="Up">↑</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="moveIdea('${esc(idea.id)}', 1)" title="Down">↓</button>
+          ` : ''}
+          <button type="button" class="btn-primary btn-sm" onclick="openIdeaModal('${esc(idea.id)}')">${esc(t('btnDocChat'))}</button>
+          <button type="button" class="btn-danger btn-sm" onclick="removeIdea('${esc(idea.id)}')">${esc(t('btnDelete'))}</button>
+        </div>
+      </div>
+      <div class="idea-snippet">${esc(idea.doc || idea.text || '')}</div>
+      <div class="idea-meta-edit">
+        <select onchange="patchIdea('${esc(idea.id)}', {project_id: this.value})" title="${esc(t('lblEditProject'))}">${projOptions}</select>
+        <select onchange="if(this.value){addCardCorrProject('${esc(idea.id)}', this.value); this.value='';}">${addProjOptions}</select>
+        <select onchange="if(this.value){addCardCorrIdea('${esc(idea.id)}', this.value); this.value='';}">${addIdeaOptions}</select>
+        <span class="hint-text" style="margin-left:auto;">${esc(dateStr)}</span>
+      </div>
+      ${(relProjChips || relIdeaChips) ? `<div class="chips-wrap">${relProjChips}${relIdeaChips}</div>` : ''}
+    </article>
+  `;
+}
+
+function renderIdeas() {
+  const container = document.getElementById('ideasContainer');
+  const query = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+  const fProj = document.getElementById('filterProject').value;
+  const fStars = parseInt(document.getElementById('filterStars').value || '0', 10);
+  const sort = document.getElementById('sortMode').value || 'hierarchy';
+
+  let list = [...(storeData.ideas || [])];
+  if (fProj) list = list.filter(i => i.project_id === fProj);
+  if (fStars) list = list.filter(i => (i.stars || 0) === fStars);
+  if (query) {
+    list = list.filter(i =>
+      (i.id || '').toLowerCase().includes(query) ||
+      (i.title || '').toLowerCase().includes(query) ||
+      (i.doc || '').toLowerCase().includes(query) ||
+      (i.text || '').toLowerCase().includes(query)
+    );
+  }
+
+  if (!list.length) {
+    container.innerHTML = `<div class="empty-box">${esc(t('noIdeas'))}</div>`;
+    return;
+  }
+
+  if (sort === 'project') {
+    const groups = new Map();
+    storeData.projects.forEach(p => groups.set(p.id, []));
+    list.forEach(i => {
+      if (!groups.has(i.project_id)) groups.set(i.project_id, []);
+      groups.get(i.project_id).push(i);
+    });
+    let html = '';
+    for (const [pid, items] of groups.entries()) {
+      if (!items.length) continue;
+      items.sort((a, b) => (b.stars || 0) - (a.stars || 0));
+      html += `<div class="group-header">📁 ${esc(projLabel(pid))} <span class="badge">${items.length}</span></div>`;
+      html += `<div class="ideas-grid">${items.map(i => renderIdeaCard(i, false)).join('')}</div>`;
+    }
+    container.innerHTML = html;
+    return;
+  }
+
+  if (sort === 'stars') {
+    list.sort((a, b) => (b.stars || 0) - (a.stars || 0) || (b.created_at || '').localeCompare(a.created_at || ''));
+  } else if (sort === 'date_desc') {
+    list.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+  } else if (sort === 'date_asc') {
+    list.sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
+  } else {
+    list.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+  }
+
+  const allowReorder = sort === 'hierarchy' && !fProj && !fStars && !query;
+  container.innerHTML = `<div class="ideas-grid">${list.map(i => renderIdeaCard(i, allowReorder)).join('')}</div>`;
+}
+
+function setNewIdeaStars(n) {
+  newIdeaStars = n;
+  renderStarsPicker('newIdeaStars', newIdeaStars, setNewIdeaStars);
+}
+
+function renderAll() {
+  renderStarsPicker('newIdeaStars', newIdeaStars, setNewIdeaStars);
+  renderDropdowns();
+  renderProjects();
+  renderIdeas();
+}
+
+async function pinIdeasToHome() {
+  try {
+    const r = await fetch('/api/rooms?user_id=legacy_vaclav');
+    const data = await r.json();
+    if ((data.rooms || []).some(x => x.type === 'ideas')) {
+      showToast(t('pinAlready'));
+      return;
+    }
+    const resp = await fetch('/api/rooms', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: 'legacy_vaclav', room_type: 'ideas', name: 'Ideas' }),
+    });
+    const res = await resp.json();
+    if (res.success) showToast(t('pinAdded'));
+    else showToast('❌ ' + (res.error || 'Error'), true);
+  } catch (e) {
+    showToast('❌ ' + e.message, true);
+  }
+}
+
+async function loadAllData() {
+  const r = await fetch('/api/ideas/data');
+  const d = await r.json();
+  if (d.ok) {
+    storeData = { projects: d.projects || [], ideas: d.ideas || [] };
+    renderAll();
+  }
+}
+
+async function submitNewIdea() {
+  const titleEl = document.getElementById('newIdeaTitle');
+  const textEl = document.getElementById('newIdeaText');
+  const projectEl = document.getElementById('newIdeaProject');
+  const title = titleEl.value.trim();
+  const text = textEl.value.trim();
+  if (!title && !text) { showToast(t('needIdeaText'), true); return; }
+
+  const r = await fetch('/api/ideas/items', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title,
+      text,
+      project_id: projectEl.value,
+      stars: newIdeaStars,
+      related_projects: newIdeaRelProjects,
+      related_ideas: newIdeaRelIdeas,
+    }),
+  });
+  const d = await r.json();
+  if (!r.ok || !d.ok) { showToast('❌ ' + (d.error || 'Error'), true); return; }
+
+  titleEl.value = '';
+  textEl.value = '';
+  newIdeaRelProjects = [];
+  newIdeaRelIdeas = [];
+  storeData.ideas.push(d.idea);
+  renderAll();
+  showToast(`${t('addedIdeaToast')} (${d.idea.id})`);
+}
+
+// ─── Google Drive Connection ───
+let currentEditingProjectId = null;
+
+async function connectDriveToProject() {
+  const url = (document.getElementById('projDriveUrl').value || '').trim();
+  const name = (document.getElementById('projDriveName').value || '').trim();
+  const pid = currentEditingProjectId;
+
+  if (!pid && (!url && !name)) {
+    showToast(t('needProjName'), true);
+    return;
+  }
+
+  // Extraer file_id de la URL si se proporciona
+  let fileId = '';
+  if (url) {
+    const m = url.match(/\/d\/([a-zA-Z0-9_-]+)/) || url.match(/id=([a-zA-Z0-9_-]+)/);
+    if (m) fileId = m[1];
+  }
+
+  try {
+    const resp = await fetch(`/api/ideas/projects/${encodeURIComponent(pid)}/drive`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        project_id: pid,
+        drive_file_id: fileId,
+        drive_file_url: url || (fileId ? `https://drive.google.com/file/d/${fileId}/view` : ''),
+        drive_file_name: name || `archivo-${(fileId || '').slice(0,8)}`,
+      }),
+    });
+    const data = await resp.json();
+    if (!data.ok) throw new Error(data.error || 'Error');
+    showToast(t('driveConnected') + ' ' + (data.project.drive_file_name || fileId));
+    document.getElementById('btnDisconnectDrive').style.display = 'inline-flex';
+    document.getElementById('projDriveUrl').disabled = true;
+    document.getElementById('projDriveName').disabled = true;
+    renderProjects();
+  } catch (e) {
+    showToast(t('driveConnectError') + ' ' + e.message, true);
+  }
+}
+
+async function disconnectDriveFromProject() {
+  const pid = currentEditingProjectId;
+  if (!pid) return;
+  try {
+    const resp = await fetch(`/api/ideas/projects/${encodeURIComponent(pid)}/drive`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const data = await resp.json();
+    if (!data.ok) throw new Error(data.error || 'Error');
+    showToast(t('driveDisconnected'));
+    document.getElementById('btnDisconnectDrive').style.display = 'none';
+    document.getElementById('projDriveUrl').disabled = false;
+    document.getElementById('projDriveName').disabled = false;
+    document.getElementById('projDriveUrl').value = '';
+    document.getElementById('projDriveName').value = '';
+    renderProjects();
+  } catch (e) {
+    showToast(t('driveDisconnectError') + ' ' + e.message, true);
+  }
+}
+
+async function submitNewProject() {
+  const name = document.getElementById('projName').value.trim();
+  if (!name) { showToast(t('needProjName'), true); return; }
+  const driveUrl = (document.getElementById('projDriveUrl').value || '').trim();
+  const driveName = (document.getElementById('projDriveName').value || '').trim();
+  let fileId = '';
+  if (driveUrl) {
+    const m = driveUrl.match(/\/d\/([a-zA-Z0-9_-]+)/) || driveUrl.match(/id=([a-zA-Z0-9_-]+)/);
+    if (m) fileId = m[1];
+  }
+  const r = await fetch('/api/ideas/projects', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name,
+      brand: document.getElementById('projBrand').value.trim(),
+      repo: document.getElementById('projRepo').value.trim(),
+      description: document.getElementById('projDesc').value.trim(),
+      drive_file_id: fileId,
+      drive_file_url: driveUrl || (fileId ? `https://drive.google.com/file/d/${fileId}/view` : ''),
+      drive_file_name: driveName || (fileId ? `archivo-${fileId.slice(0,8)}` : ''),
+    }),
+  });
+  const d = await r.json();
+  if (!r.ok || !d.ok) { showToast('❌ ' + (d.error || 'Error'), true); return; }
+  ['projName', 'projBrand', 'projRepo', 'projDesc'].forEach(id => { document.getElementById(id).value = ''; });
+  storeData.projects.push(d.project);
+  renderAll();
+  showToast(t('addedProjToast'));
+}
+
+async function patchIdea(ideaId, fields) {
+  const r = await fetch(`/api/ideas/items/${encodeURIComponent(ideaId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(fields),
+  });
+  const d = await r.json();
+  if (!r.ok || !d.ok) { showToast('❌ ' + (d.error || 'Error'), true); return null; }
+  const idx = storeData.ideas.findIndex(i => i.id === ideaId);
+  if (idx >= 0) storeData.ideas[idx] = d.idea;
+  renderAll();
+  showToast(t('savedToast'));
+  return d.idea;
+}
+
+async function addCardCorrProject(ideaId, pid) {
+  const idea = storeData.ideas.find(i => i.id === ideaId);
+  if (!idea) return;
+  const next = Array.from(new Set([...(idea.related_projects || []), pid]));
+  await patchIdea(ideaId, { related_projects: next });
+}
+async function removeCardCorrProject(ideaId, pid) {
+  const idea = storeData.ideas.find(i => i.id === ideaId);
+  if (!idea) return;
+  await patchIdea(ideaId, { related_projects: (idea.related_projects || []).filter(x => x !== pid) });
+}
+async function addCardCorrIdea(ideaId, targetId) {
+  const idea = storeData.ideas.find(i => i.id === ideaId);
+  if (!idea) return;
+  const next = Array.from(new Set([...(idea.related_ideas || []), targetId]));
+  await patchIdea(ideaId, { related_ideas: next });
+}
+async function removeCardCorrIdea(ideaId, targetId) {
+  const idea = storeData.ideas.find(i => i.id === ideaId);
+  if (!idea) return;
+  await patchIdea(ideaId, { related_ideas: (idea.related_ideas || []).filter(x => x !== targetId) });
+}
+
+async function removeIdea(ideaId) {
+  if (!confirm(t('confirmDeleteIdea'))) return;
+  const r = await fetch(`/api/ideas/items/${encodeURIComponent(ideaId)}`, { method: 'DELETE' });
+  const d = await r.json();
+  if (d.ok) {
+    storeData.ideas = storeData.ideas.filter(i => i.id !== ideaId);
+    renderAll();
+  }
+}
+
+async function moveIdea(ideaId, delta) {
+  const ordered = [...storeData.ideas].sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+  const idx = ordered.findIndex(i => i.id === ideaId);
+  const nextIdx = idx + delta;
+  if (idx < 0 || nextIdx < 0 || nextIdx >= ordered.length) return;
+  const [item] = ordered.splice(idx, 1);
+  ordered.splice(nextIdx, 0, item);
+  await persistOrder(ordered.map(i => i.id));
+}
+
+function onDragStart(e, ideaId) {
+  dragIdeaId = ideaId;
+  e.currentTarget.classList.add('dragging');
+}
+function onDragOver(e) { e.preventDefault(); }
+async function onDropIdea(e, targetId) {
+  e.preventDefault();
+  document.querySelectorAll('.idea-card.dragging').forEach(c => c.classList.remove('dragging'));
+  if (!dragIdeaId || dragIdeaId === targetId) return;
+  const ordered = [...storeData.ideas].sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+  const fromIdx = ordered.findIndex(i => i.id === dragIdeaId);
+  const toIdx = ordered.findIndex(i => i.id === targetId);
+  dragIdeaId = null;
+  if (fromIdx < 0 || toIdx < 0) return;
+  const [item] = ordered.splice(fromIdx, 1);
+  ordered.splice(toIdx, 0, item);
+  await persistOrder(ordered.map(i => i.id));
+}
+
+async function persistOrder(orderedIds) {
+  const r = await fetch('/api/ideas/reorder', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ordered_ids: orderedIds }),
+  });
+  const d = await r.json();
+  if (d.ok) {
+    storeData.ideas = d.ideas;
+    renderIdeas();
+  }
+}
+
+// ─── Modal Workspace & Collaborative LLM Chat ────────────
+function openIdeaModal(ideaId) {
+  const idea = storeData.ideas.find(i => i.id === ideaId);
+  if (!idea) return;
+  activeModalIdeaId = ideaId;
+  editStarsVal = idea.stars || 2;
+  editRelProjects = [...(idea.related_projects || [])];
+  editRelIdeas = [...(idea.related_ideas || [])];
+
+  document.getElementById('modalIdeaId').textContent = idea.id;
+  document.getElementById('modalHeadTitle').textContent = idea.title;
+  document.getElementById('editTitle').value = idea.title || '';
+  document.getElementById('editDoc').value = idea.doc || idea.text || '';
+
+  const editProj = document.getElementById('editProject');
+  editProj.innerHTML = storeData.projects.map(p =>
+    `<option value="${esc(p.id)}" ${p.id === idea.project_id ? 'selected' : ''}>${esc(p.name)} (${esc(p.brand || p.id)})</option>`
+  ).join('');
+
+  renderEditModalPickers();
+  renderIdeaChatHistory(idea.chat_history || []);
+  renderQuickPrompts();
+
+  document.getElementById('ideaModal').classList.add('open');
+}
+
+function closeIdeaModal() {
+  activeModalIdeaId = null;
+  document.getElementById('ideaModal').classList.remove('open');
+}
+
+function renderEditModalPickers() {
+  renderStarsPicker('editStars', editStarsVal, (n) => {
+    editStarsVal = n;
+    renderEditModalPickers();
+  });
+
+  const primaryPid = document.getElementById('editProject').value;
+  document.getElementById('editRelProjSelect').innerHTML = `<option value="">${esc(t('optSelectProject'))}</option>` +
+    storeData.projects.filter(p => p.id !== primaryPid && !editRelProjects.includes(p.id))
+      .map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.brand || p.id)})</option>`).join('');
+
+  document.getElementById('editRelIdeaSelect').innerHTML = `<option value="">${esc(t('optSelectIdea'))}</option>` +
+    storeData.ideas.filter(i => i.id !== activeModalIdeaId && !editRelIdeas.includes(i.id))
+      .map(i => `<option value="${esc(i.id)}">${esc(i.id)} — ${esc(i.title)}</option>`).join('');
+
+  document.getElementById('editRelProjChips').innerHTML = editRelProjects.map(pid =>
+    `<span class="chip">${esc(projLabel(pid))} <button type="button" onclick="removeEditCorrProject('${esc(pid)}')">×</button></span>`
+  ).join('');
+  document.getElementById('editRelIdeaChips').innerHTML = editRelIdeas.map(iid =>
+    `<span class="chip idea-chip">${esc(ideaLabel(iid))} <button type="button" onclick="removeEditCorrIdea('${esc(iid)}')">×</button></span>`
+  ).join('');
+}
+
+function addEditCorrProject(pid) {
+  if (!pid || editRelProjects.includes(pid)) return;
+  editRelProjects.push(pid);
+  renderEditModalPickers();
+}
+function removeEditCorrProject(pid) {
+  editRelProjects = editRelProjects.filter(x => x !== pid);
+  renderEditModalPickers();
+}
+function addEditCorrIdea(iid) {
+  if (!iid || editRelIdeas.includes(iid)) return;
+  editRelIdeas.push(iid);
+  renderEditModalPickers();
+}
+function removeEditCorrIdea(iid) {
+  editRelIdeas = editRelIdeas.filter(x => x !== iid);
+  renderEditModalPickers();
+}
+
+async function saveModalIdea() {
+  if (!activeModalIdeaId) return;
+  const updated = await patchIdea(activeModalIdeaId, {
+    title: document.getElementById('editTitle').value.trim(),
+    project_id: document.getElementById('editProject').value,
+    stars: editStarsVal,
+    related_projects: editRelProjects,
+    related_ideas: editRelIdeas,
+    doc: document.getElementById('editDoc').value,
+  });
+  if (updated) {
+    document.getElementById('modalHeadTitle').textContent = updated.title;
+  }
+}
+
+function renderQuickPrompts() {
+  const box = document.getElementById('quickPrompts');
+  box.innerHTML = t('quickPrompts').map((qp, idx) =>
+    `<button type="button" class="btn-secondary btn-sm" onclick="sendQuickPrompt(${idx})">${esc(qp.label)}</button>`
+  ).join('');
+}
+
+function sendQuickPrompt(idx) {
+  const qp = t('quickPrompts')[idx];
+  if (!qp) return;
+  document.getElementById('ideaChatInput').value = qp.prompt;
+  sendIdeaChat();
+}
+
+function renderIdeaChatHistory(history) {
+  const box = document.getElementById('chatMessages');
+  if (!history || !history.length) {
+    box.innerHTML = `<div class="hint-text" style="margin:auto;text-align:center;">${esc(t('chatEmpty'))}</div>`;
+    return;
+  }
+  box.innerHTML = history.map((m, idx) => {
+    const roleLabel = m.role === 'user' ? t('roleYou') : t('roleAI');
+    const sugHtml = m.suggested_doc ? `
+      <div class="doc-suggestion-box">
+        <div><strong>${esc(t('draftReady'))}</strong></div>
+        <div style="margin:4px 0 6px;max-height:110px;overflow:auto;white-space:pre-wrap;opacity:.9;">${esc(m.suggested_doc)}</div>
+        <button type="button" class="btn-primary btn-sm" onclick="applySuggestedDoc(${idx})">${esc(t('applyDoc'))}</button>
+      </div>
+    ` : '';
+    return `
+      <div class="chat-msg ${m.role === 'user' ? 'user' : 'assistant'}">
+        <div class="role">${esc(roleLabel)}</div>
+        <div>${esc(m.content)}</div>
+        ${sugHtml}
+      </div>
+    `;
+  }).join('');
+  box.scrollTop = box.scrollHeight;
+}
+
+async function applySuggestedDoc(msgIdx) {
+  const idea = storeData.ideas.find(i => i.id === activeModalIdeaId);
+  if (!idea) return;
+  const msg = (idea.chat_history || [])[msgIdx];
+  if (!msg || !msg.suggested_doc) return;
+  document.getElementById('editDoc').value = msg.suggested_doc;
+  await saveModalIdea();
+  showToast(t('appliedDocToast'));
+}
+
+async function sendIdeaChat() {
+  if (!activeModalIdeaId) return;
+  const input = document.getElementById('ideaChatInput');
+  const text = input.value.trim();
+  if (!text) return;
+
+  input.value = '';
+  const btn = document.getElementById('btnSendIdeaChat');
+  btn.disabled = true;
+
+  const idea = storeData.ideas.find(i => i.id === activeModalIdeaId);
+  if (idea) {
+    idea.chat_history = [...(idea.chat_history || []), { role: 'user', content: text }];
+    renderIdeaChatHistory(idea.chat_history);
+  }
+
+  try {
+    const r = await fetch(`/api/ideas/items/${encodeURIComponent(activeModalIdeaId)}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: text,
+        lang: currentLang,
+        current_doc: document.getElementById('editDoc').value,
+      }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) {
+      showToast('❌ ' + (d.error || 'Chat error'), true);
+      return;
+    }
+    const idx = storeData.ideas.findIndex(i => i.id === activeModalIdeaId);
+    if (idx >= 0) storeData.ideas[idx] = d.idea;
+    renderIdeaChatHistory(d.idea.chat_history || []);
+    renderIdeas();
+  } catch (e) {
+    showToast('❌ ' + e.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Enter triggers submit on New Idea inputs
+document.getElementById('newIdeaTitle').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); submitNewIdea(); }
+});
+document.getElementById('newIdeaText').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitNewIdea(); }
+});
+document.getElementById('newIdeaProject').addEventListener('change', renderDropdowns);
+document.getElementById('editProject').addEventListener('change', renderEditModalPickers);
+document.getElementById('ideaModal').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeIdeaModal();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.getElementById('ideaModal').classList.contains('open')) closeIdeaModal();
+});
+
+applyTranslations();
+loadAllData();
+</script>
+</body>
+</html>
