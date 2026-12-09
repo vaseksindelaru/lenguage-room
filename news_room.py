@@ -99,8 +99,7 @@ STYLE_BUILDERS = {
 
 def _get_google_ai_key() -> str:
     """Returns the Google AI Studio API key from credentials config, then env/.env."""
-    creds = _google_ai_creds_cache.get("credentials", {})
-    key = creds.get("google_ai_studio_key", "")
+    key = (_google_ai_creds_cache or {}).get("google_ai_studio_key", "")
     if key:
         return key
     return os.getenv("GOOGLE_AI_STUDIO_API_KEY", "")
@@ -137,22 +136,45 @@ async def _call_google_ai(prompt: str, system: str = "", temperature: float = 0.
 # ─── RSS Fetching ─────────────────────────────────────────────────────────────
 
 async def fetch_rss_items(sources: List[Dict], max_per_source: int = 5) -> List[Dict]:
-    """Descarga items de fuentes RSS habilitadas."""
+    """Descarga items de fuentes RSS/Atom habilitadas sin bloquear el event loop."""
+    import asyncio
     import feedparser
     items = []
     for src in sources:
-        if not src.get("enabled", True) or src.get("type") != "rss":
+        src_type = (src.get("type") or "rss").lower()
+        if not src.get("enabled", True) or src_type not in ("rss", "atom"):
+            continue
+        url = (src.get("url") or "").strip()
+        if not url:
             continue
         try:
-            feed = feedparser.parse(src["url"])
-            for entry in feed.entries[:max_per_source]:
+            limit = int(src.get("max_items_per_source") or max_per_source)
+        except (TypeError, ValueError):
+            limit = max_per_source
+        limit = max(1, min(limit, max_per_source)) if max_per_source else max(1, limit)
+        include_kw = [k.strip().lower() for k in (src.get("keywords_filter") or "").split(",") if k.strip()]
+        exclude_kw = [k.strip().lower() for k in (src.get("exclude_keywords") or "").split(",") if k.strip()]
+        try:
+            feed = await asyncio.to_thread(feedparser.parse, url)
+            added = 0
+            for entry in feed.entries:
+                if added >= limit:
+                    break
+                title = entry.get("title", "(sin título)")
+                summary = entry.get("summary", "")[:400]
+                haystack = f"{title} {summary}".lower()
+                if include_kw and not any(k in haystack for k in include_kw):
+                    continue
+                if exclude_kw and any(k in haystack for k in exclude_kw):
+                    continue
                 items.append({
-                    "title": entry.get("title", "(sin título)"),
+                    "title": title,
                     "link": entry.get("link", ""),
-                    "summary": entry.get("summary", "")[:400],
-                    "source": src.get("name", src["id"]),
+                    "summary": summary,
+                    "source": src.get("name") or src.get("id") or url,
                 })
-            logger.info(f"📰 {src['name']}: {min(len(feed.entries), max_per_source)} items")
+                added += 1
+            logger.info(f"📰 {src.get('name') or src.get('id')}: {added} items")
         except Exception as e:
             logger.warning(f"⚠️ RSS {src.get('name')} falló: {e}")
     return items
@@ -166,6 +188,7 @@ def build_briefing_prompt(
     agent_cfg: Dict = None,
     summarize_style: str = "markdown_sections",
     user_interests: List[str] = None,
+    output_cfg: Dict = None,
 ) -> Tuple[str, str]:
     """Build (system_prompt, user_prompt) for briefing generation.
 
@@ -174,6 +197,8 @@ def build_briefing_prompt(
     """
     if agent_cfg is None:
         agent_cfg = {}
+    if output_cfg is None:
+        output_cfg = {}
 
     target_lang = agent_cfg.get("target_language", "es")
     style_builder = STYLE_BUILDERS.get(summarize_style, _style_markdown_sections)
@@ -190,11 +215,19 @@ def build_briefing_prompt(
 
     system_prompt = f"{system_base}{interests_note}\n\n{format_instruction}"
 
+    include_snippets = output_cfg.get("include_article_snippets", True)
+    snippet_len = int(output_cfg.get("max_snippet_length", 200) or 200)
+    include_links = output_cfg.get("include_original_links", True)
+
     # Build the news items as user content
-    lines = [
-        f"{i+1}. [{it['source']}] {it['title']}\n   {it['summary'][:200]}\n   {it['link']}"
-        for i, it in enumerate(items[:max_items])
-    ]
+    lines = []
+    for i, it in enumerate(items[:max_items]):
+        parts = [f"{i+1}. [{it['source']}] {it['title']}"]
+        if include_snippets and it.get("summary"):
+            parts.append(f"   {it['summary'][:snippet_len]}")
+        if include_links and it.get("link"):
+            parts.append(f"   {it['link']}")
+        lines.append("\n".join(parts))
     user_prompt = "Today's news:\n" + "\n\n".join(lines)
 
     return system_prompt, user_prompt
@@ -220,11 +253,10 @@ async def _call_llm(
     # Cache Google AI Studio credentials
     global _google_ai_creds_cache
 
-    providers_to_try = []
     if llm_provider == "google_ai_studio":
         providers_to_try = ["google_ai_studio", "openrouter"]
     else:
-        providers_to_try = ["openrouter", "google_ai_studio"]
+        providers_to_try = [llm_provider or "openrouter", "google_ai_studio"]
 
     for provider in providers_to_try:
         try:
@@ -240,8 +272,8 @@ async def _call_llm(
                     system=system_prompt,
                     temperature=temperature,
                     max_tokens=max_tokens,
-                    provider_override="" if provider != "openrouter" else None,
-                    model_override=llm_model,
+                    provider_override=provider if provider != "openrouter" else "openrouter",
+                    model_override=llm_model if provider == llm_provider else None,
                 )
             if body is not None:
                 return body
@@ -290,6 +322,7 @@ async def generate_briefing(uid: str) -> str:
             items, max_items, agent_cfg,
             summarize_style=summarize_style,
             user_interests=user_interests,
+            output_cfg=cfg.get("output", {}),
         )
 
         body = await _call_llm(system_prompt, user_prompt, agent_cfg, llm_provider, llm_model)

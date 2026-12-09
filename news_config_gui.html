@@ -101,13 +101,52 @@
   .btn-danger:hover { background: #d43a3d; }
   .btn-group { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
 
-  /* ─── Sections ────────────────────── */
+  /* ─── Sections & Cards ────────────── */
   .section { margin-bottom: 24px; }
   .section-title {
       font-size: .9rem; font-weight: 700; color: #5865f2; margin-bottom: 12px;
       padding-bottom: 6px; border-bottom: 1px solid #2a2a4a; text-transform: uppercase;
       letter-spacing: .5px;
   }
+  .sources-card {
+      background: rgba(22,33,62,0.55); border: 1px solid #2a2a4a; border-radius: 12px;
+      padding: 16px 18px; margin-bottom: 14px;
+  }
+  .sources-card-title {
+      font-size: .85rem; font-weight: 700; color: #e2e8f0; margin-bottom: 6px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  }
+  .sources-hint { font-size: .78rem; color: #888; margin-bottom: 12px; line-height: 1.45; }
+
+  /* ─── Collapsible Accordion ───────── */
+  details.accordion {
+      background: rgba(22,33,62,0.55); border: 1px solid #2a2a4a; border-radius: 12px;
+      margin-bottom: 14px; overflow: hidden; transition: border-color .15s;
+  }
+  details.accordion[open] { border-color: #3b4275; }
+  details.accordion > summary {
+      list-style: none; cursor: pointer; padding: 14px 18px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: .88rem; font-weight: 700; color: #e2e8f0; user-select: none;
+      background: rgba(15,15,26,0.35);
+  }
+  details.accordion > summary::-webkit-details-marker { display: none; }
+  details.accordion > summary:hover { background: rgba(88,101,242,0.08); }
+  details.accordion > summary .acc-left { display: flex; align-items: center; gap: 8px; }
+  details.accordion > summary .acc-meta {
+      display: flex; align-items: center; gap: 8px; font-size: .75rem; font-weight: 600; color: #9aa4bf;
+  }
+  details.accordion > summary .acc-chevron { transition: transform .2s ease; color: #888; font-size: .8rem; }
+  details.accordion[open] > summary .acc-chevron { transform: rotate(180deg); color: #5865f2; }
+  .acc-body { padding: 14px 18px 18px; border-top: 1px solid #2a2a4a; }
+
+  .order-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px;
+  }
+  .vid-form-grid {
+      display: grid; grid-template-columns: 2fr 2fr 1fr auto; gap: 8px; margin-bottom: 10px;
+  }
+  .sub-divider { border: none; border-top: 1px solid #2a2a4a; margin: 16px 0; }
 
   /* ─── Toast ───────────────────────── */
   .toast {
@@ -132,6 +171,7 @@
       .top-nav a { font-size: .7rem; padding: 4px 6px; }
       .source-row { flex-direction: column; }
       .btn-group { flex-direction: column; }
+      .vid-form-grid { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -142,10 +182,10 @@
     <div class="nav-links">
         <a href="/">🏠 Salas</a>
         <a href="/chat">💬 Practice</a>
-        <a href="/news" class="active">📰 Briefing</a>
+        <a href="/news">📰 Briefing</a>
+        <a href="/dictionary">📖 Diccionario</a>
         <a href="/assistant">🤖 Assistant</a>
-        <a href="#" onclick="openHistoryModal();return false;">📜</a>
-        <a href="#" onclick="openSettings();return false;">⚙️</a>
+        <a href="/news-config" class="active">⚙️ Config</a>
     </div>
 </nav>
 
@@ -165,21 +205,129 @@
         <button class="tab active" data-tab="sources"><span class="tab-icon">📡</span> Sources</button>
         <button class="tab" data-tab="agent"><span class="tab-icon">🧠</span> Agent</button>
         <button class="tab" data-tab="output"><span class="tab-icon">📋</span> Output</button>
-        <button class="tab" data-tab="productivity"><span class="tab-icon">💼</span> Productivity</button>
         <button class="tab" data-tab="advanced"><span class="tab-icon">⚙️</span> Advanced</button>
-        <button class="tab" data-tab="briefing"><span class="tab-icon">📰</span> Briefing</button>
     </div>
 
-    <!-- ════════ Sources Panel ════════ -->
+    <!-- ════════ Sources Panel (unified) ════════ -->
     <div class="panel active" id="panel-sources">
-        <div class="section">
-            <div class="section-title">RSS / Atom Sources</div>
-            <p style="font-size:.8rem; color:#888; margin-bottom:12px;">
-                Add, remove, and configure news feeds. Only enabled sources are fetched.
+        <!-- 1. Paquete de fuentes -->
+        <div class="sources-card">
+            <div class="sources-card-title">
+                <span>🗂️ Paquete de fuentes</span>
+                <span id="sourcePackCount" style="font-size:.75rem;color:#888;font-weight:500;"></span>
+            </div>
+            <p class="sources-hint">
+                Conjunto de fuentes que alimenta el briefing (<code>config/newsources/&lt;pack&gt;.yaml</code> en IBBEX).
             </p>
-            <div class="source-list" id="sourceList"></div>
-            <button class="btn btn-secondary" onclick="addSource()">+ Add Source</button>
+            <select id="sourcePackSelect" class="select" style="width:100%;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;"
+                onchange="setSourcePack(this.value)"></select>
         </div>
+
+        <!-- 2. Prioridad de fuentes (desplegable) -->
+        <details class="accordion" id="priorityAccordion">
+            <summary>
+                <span class="acc-left">🎯 Prioridad de fuentes (orden del resumen)</span>
+                <span class="acc-meta">
+                    <span class="badge" id="prioritySummaryCount" style="background:rgba(88,101,242,0.15);color:#8fa0ff;">0 fijadas</span>
+                    <span class="acc-chevron">▼</span>
+                </span>
+            </summary>
+            <div class="acc-body">
+                <p class="sources-hint">
+                    Apagado, las fuentes aparecen en orden aleatorio. Encendido, la fuente sube a la posición elegida (top1, top2, top3…).
+                    Si una fuente fijada no trae noticias, el resumen avisa con «topX:0 news».
+                </p>
+                <div id="sourceOrderList" class="order-grid"></div>
+            </div>
+        </details>
+
+        <!-- 3. RSS / Atom Sources (ventana desplegable) -->
+        <details class="accordion" id="rssAccordion">
+            <summary>
+                <span class="acc-left">📡 RSS / Atom Sources</span>
+                <span class="acc-meta">
+                    <span class="badge" id="rssSummaryCount" style="background:rgba(87,242,135,0.12);color:#57f287;">0 fuentes</span>
+                    <span class="acc-chevron">▼</span>
+                </span>
+            </summary>
+            <div class="acc-body">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+                    <p style="font-size:.8rem;color:#888;margin:0;">
+                        Añade, edita o desactiva feeds RSS/Atom. Solo se descargan las fuentes habilitadas.
+                    </p>
+                    <button class="btn btn-secondary" style="padding:7px 14px;font-size:.8rem;" onclick="addSource()">+ Add Source</button>
+                </div>
+                <div class="source-list" id="sourceList"></div>
+                <button class="btn btn-secondary" onclick="addSource()">+ Add Source</button>
+            </div>
+        </details>
+
+        <!-- 4. Canales de YouTube y Videos de referencia -->
+        <div class="sources-card">
+            <div class="sources-card-title"><span>📺 Canales de YouTube que te interesan</span></div>
+            <p class="sources-hint">
+                Alimenta la sección 🎥 del briefing. Pega el <code>channel_id</code> (UC…), URL del canal, URL de un video, <code>@handle</code> o el nombre.
+            </p>
+            <div style="display:flex;gap:8px;margin-bottom:10px;">
+                <input type="text" id="ytChannelInput" placeholder="UC… / https://youtube.com/@canal / https://youtu.be/VIDEO"
+                    style="flex:1;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-family:'Inter',sans-serif;font-size:.85rem;outline:none;"
+                    onkeydown="if(event.key==='Enter')addYtChannel()">
+                <button class="btn btn-primary" onclick="addYtChannel()">➕ Añadir</button>
+            </div>
+            <div id="ytChannelList" style="display:flex;flex-direction:column;gap:6px;"></div>
+
+            <hr class="sub-divider">
+
+            <div class="sources-card-title"><span>📌 Videos de referencia</span></div>
+            <p class="sources-hint">
+                Guarda videos que te llamaron la atención para ajustar recomendaciones. Un video marcado aquí no se vuelve a recomendar.
+            </p>
+            <div class="vid-form-grid">
+                <input type="text" id="vidUrl" placeholder="Enlace del video"
+                    style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;">
+                <input type="text" id="vidTitle" placeholder="Título (opcional)"
+                    style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;">
+                <input type="text" id="vidNote" placeholder="Nota"
+                    style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;"
+                    onkeydown="if(event.key==='Enter')addInterestingVideo()">
+                <button class="btn btn-primary" onclick="addInterestingVideo()">➕ Guardar</button>
+            </div>
+            <div id="vidRefList" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+
+        <!-- 5. Briefing, intereses y chat (desplegable) -->
+        <details class="accordion" id="briefingAccordion">
+            <summary>
+                <span class="acc-left">📰 Último Briefing, Intereses y Chat</span>
+                <span class="acc-meta">
+                    <span style="color:#888;">Vista previa · likes · Q&amp;A</span>
+                    <span class="acc-chevron">▼</span>
+                </span>
+            </summary>
+            <div class="acc-body">
+                <div class="section" style="margin-bottom:16px;">
+                    <div class="section-title">Your Interests</div>
+                    <div id="interestsBadges" style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <span class="badge badge-yellow" style="opacity:.5">No interests yet — like articles to train</span>
+                    </div>
+                </div>
+                <div class="section" style="margin-bottom:16px;">
+                    <div class="section-title">Latest Briefing</div>
+                    <div id="briefingDisplay" style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:10px;padding:16px;min-height:120px;font-size:.85rem;line-height:1.6;color:#ccc;white-space:pre-wrap;overflow-y:auto;max-height:500px;">
+                        <span style="color:#666">No briefing yet. Click "📰 Generate Briefing" below.</span>
+                    </div>
+                    <div id="articleLikes" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"></div>
+                </div>
+                <div class="section" style="margin-bottom:0;">
+                    <div class="section-title">💬 Chat — Ask about the news</div>
+                    <div id="chatHistory" style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:10px;padding:12px;min-height:60px;max-height:300px;overflow-y:auto;margin-bottom:10px;font-size:.85rem;display:none;"></div>
+                    <div style="display:flex;gap:8px;">
+                        <input type="text" id="chatInput" placeholder="Ask about the news... e.g. 'give me details about the first article'" style="flex:1;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-family:'Inter',sans-serif;font-size:.85rem;outline:none;" onkeydown="if(event.key==='Enter')sendChat()">
+                        <button class="btn btn-primary" onclick="sendChat()" id="btnChat">Send</button>
+                    </div>
+                </div>
+            </div>
+        </details>
     </div>
 
     <!-- ════════ Agent Panel ════════ -->
@@ -188,15 +336,15 @@
             <div class="section-title">LLM Agent Configuration</div>
 
             <div class="field">
-                    <label>LLM Provider</label>
-                    <select id="agent_provider">
-                        <option value="openrouter">OpenRouter</option>
-                        <option value="google_ai_studio">Google AI Studio</option>
-                        <option value="ollama">Ollama (local)</option>
-                        <option value="cerebras">Cerebras</option>
-                        <option value="groq">Groq</option>
-                    </select>
-                </div>
+                <label>LLM Provider</label>
+                <select id="agent_provider">
+                    <option value="openrouter">OpenRouter</option>
+                    <option value="google_ai_studio">Google AI Studio</option>
+                    <option value="ollama">Ollama (local)</option>
+                    <option value="cerebras">Cerebras</option>
+                    <option value="groq">Groq</option>
+                    <option value="subq">SubQ Savant</option>
+                </select>
             </div>
 
             <div class="field">
@@ -457,81 +605,6 @@
         </div>
     </div>
 
-    <!-- ════════ Briefing Panel ════════ -->
-    <div class="panel" id="panel-briefing">
-        <div class="section">
-            <div class="section-title">Your Interests</div>
-            <div id="interestsBadges" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;">
-                <span class="badge badge-yellow" style="opacity:.5">No interests yet — like articles to train</span>
-            </div>
-        </div>
-        <div class="section">
-            <div class="section-title">Latest Briefing</div>
-            <div id="briefingDisplay" style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:10px;padding:16px;min-height:120px;font-size:.85rem;line-height:1.6;color:#ccc;white-space:pre-wrap;overflow-y:auto;max-height:500px;">
-                <span style="color:#666">No briefing yet. Click "📰 Generate Briefing" below.</span>
-            </div>
-            <div id="articleLikes" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"></div>
-        </div>
-        <div class="section">
-            <div class="section-title">💬 Chat — Ask about the news</div>
-            <div id="chatHistory" style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:10px;padding:12px;min-height:60px;max-height:300px;overflow-y:auto;margin-bottom:10px;font-size:.85rem;display:none;"></div>
-            <div style="display:flex;gap:8px;">
-                <input type="text" id="chatInput" placeholder="Ask about the news... e.g. 'give me details about the first article'" style="flex:1;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-family:'Inter',sans-serif;font-size:.85rem;outline:none;" onkeydown="if(event.key==='Enter')sendChat()">
-                <button class="btn btn-primary" onclick="sendChat()" id="btnChat">Send</button>
-            </div>
-        </div>
-        <div class="section">
-            <div class="section-title">🗂️ Paquete de fuentes</div>
-            <p style="font-size:.78rem;color:#888;margin:0 0 10px;">
-                Conjunto de fuentes que alimenta el briefing. Los paquetes viven en IBBEX (<code>config/newsources/&lt;pack&gt;.yaml</code>); por ahora solo existe el actual (default).
-            </p>
-            <div style="display:flex;gap:8px;align-items:center;">
-                <select id="sourcePackSelect" class="select" style="flex:1;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;"
-                    onchange="setSourcePack(this.value)"></select>
-                <span id="sourcePackCount" style="font-size:.75rem;color:#666;"></span>
-            </div>
-        </div>
-        <div class="section">
-            <div class="section-title">🎯 Prioridad de fuentes (orden del resumen)</div>
-            <p style="font-size:.78rem;color:#888;margin:0 0 10px;">
-                Apagado, las fuentes aparecen en lugar aleatorio. Encendido, la fuente va arriba en la
-                posición que elijas (top1, top2, top3…). Si una fuente fijada no trae noticias,
-                el resumen avisa con «topX:0 news».
-            </p>
-            <div id="sourceOrderList" style="display:flex;flex-direction:column;gap:6px;"></div>
-        </div>
-        <div class="section">
-            <div class="section-title">📺 Canales de YouTube que te interesan</div>
-            <p style="font-size:.78rem;color:#888;margin:0 0 10px;">
-                Alimenta la sección 🎥 del briefing. Pega el channel_id (UC…), la URL del canal, un video (se detecta su canal), @handle o el nombre.
-            </p>
-            <div style="display:flex;gap:8px;margin-bottom:10px;">
-                <input type="text" id="ytChannelInput" placeholder="UC… / https://youtube.com/@canal / https://youtu.be/VIDEO"
-                    style="flex:1;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-family:'Inter',sans-serif;font-size:.85rem;outline:none;"
-                    onkeydown="if(event.key==='Enter')addYtChannel()">
-                <button class="btn btn-primary" onclick="addYtChannel()">➕ Añadir</button>
-            </div>
-            <div id="ytChannelList" style="display:flex;flex-direction:column;gap:6px;"></div>
-        </div>
-        <div class="section">
-            <div class="section-title">📌 Videos que te llamaron la atención (referencias)</div>
-            <p style="font-size:.78rem;color:#888;margin:0 0 10px;">
-                Guarda videos como referencia para las siguientes recomendaciones. Un video marcado aquí no se vuelve a recomendar.
-            </p>
-            <div style="display:grid;grid-template-columns:2fr 2fr 1fr auto;gap:8px;margin-bottom:10px;">
-                <input type="text" id="vidUrl" placeholder="Enlace del video"
-                    style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;">
-                <input type="text" id="vidTitle" placeholder="Título (opcional)"
-                    style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;">
-                <input type="text" id="vidNote" placeholder="Nota"
-                    style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;"
-                    onkeydown="if(event.key==='Enter')addInterestingVideo()">
-                <button class="btn btn-primary" onclick="addInterestingVideo()">➕ Guardar</button>
-            </div>
-            <div id="vidRefList" style="display:flex;flex-direction:column;gap:6px;"></div>
-        </div>
-    </div>
-
     <!-- Actions -->
     <div class="btn-group">
         <button class="btn btn-success" id="btnSave" onclick="saveConfig()">💾 Save Configuration</button>
@@ -540,39 +613,6 @@
         <button class="btn btn-secondary" id="btnRefresh" onclick="refreshBriefing()">📰 Generate Briefing</button>
     </div>
 </div>
-    <!-- ════════ Productivity Panel ════════ -->
-    <div class="panel" id="panel-productivity">
-        <div class="section">
-            <div class="section-title">Productivity Hub</div>
-            <p style="font-size:.8rem; color:#888; margin-bottom:12px;">
-                Productivity tools for job search, CV building, and interview practice
-            </p>
-            <div style="background:#16213e;border:1px solid #2a2a4a;border-radius:10px;padding:20px;margin-top:12px;">
-                <h4 style="margin-top:0;color:#5865f2;">💼 Smart Job Aggregator</h4>
-                <p style="color:#666; margin-bottom:8px;">Search for real jobs in your target language</p>
-                <input type="text" id="jobSearch" placeholder="Ej: Diseñador Gráfico en Madrid" style="width:100%;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;" disabled>
-                <button class="btn btn-primary" style="width:100%;margin-top:8px;" onclick="searchJobs()" disabled>🔍 Buscar Trabajos</button>
-                <hr style="margin:12px 0;">
-                <h4 style="margin-top:0;color:#5865f2;">📄 Bilingual CV Builder</h4>
-                <p style="color:#666; margin-bottom:8px;">Build CV side-by-side in both languages</p>
-                <textarea id="cvNative" rows="3" placeholder="Tus datos en español..." style="width:100%;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;resize:vertical;"></textarea>
-                <textarea id="cvTarget" rows="3" placeholder="Your data in English..." style="width:100%;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;resize:vertical;"></textarea>
-                <hr style="margin:12px 0;">
-                <h4 style="margin-top:0;color:#5865f2;">🎤 Interview Simulator</h4>
-                <p style="color:#666; margin-bottom:8px;">Practice interview questions in the target language</p>
-                <textarea id="interviewQ" rows="3" placeholder="Escribe tus experiencias laborales verídicas aquí..." style="width:100%;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;resize:vertical;"></textarea>
-                <button class="btn btn-primary" style="width:100%;margin-top:8px;" onclick="startInterview()" disabled>🤖 Comenzar Simulacro</button>
-            </div>
-        </div>
-        <div class="section"><div class="section-title">📅 Calendar & Tasks</div>
-            <p style="font-size:.8rem; color:#888;">Gestión de tareas y citas programadas</p>
-            <input type="text" id="taskInput" placeholder="Nueva tarea o cita" style="width:100%;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;" disabled>
-            <button class="btn btn-primary" style="width:100%;margin-top:8px;" onclick="addTask()" disabled>✏️ Agregar Tarea</button></div>
-        <div class="section"><div class="section-title">💡 Ideas & Notes</div>
-            <p style="font-size:.8rem; color:#888;">Pensamiento directo y notas</p>
-            <textarea id="notesInput" rows="3" placeholder="Tus ideas en español... o en inglés" style="width:100%;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;resize:vertical;" disabled></textarea>
-            <button class="btn btn-primary" style="width:100%;margin-top:8px;" onclick="saveNote()" disabled>💾 Guardar Nota</button></div>
-    </div>
 
 <div class="toast" id="toast"></div>
 
@@ -781,36 +821,59 @@ function renderSourceList(sources) {
         list.appendChild(row);
     });
     document.getElementById('sourceCount').textContent = `Sources: ${sources.length}`;
+    const rssMeta = document.getElementById('rssSummaryCount');
+    if (rssMeta) {
+        const enabledCount = sources.filter(s => s.enabled !== false).length;
+        rssMeta.textContent = `${sources.length} fuentes · ${enabledCount} activas`;
+    }
 }
 
 function addSource() {
     if (!currentConfig) return;
+    currentConfig.sources = getSourcesFromForm();
     const id = 'custom-' + Date.now();
     currentConfig.sources.push({
         id, name: '', type: 'rss', url: '', enabled: true,
         max_items_per_source: 5, keywords_filter: '', exclude_keywords: '', language: 'en'
     });
     renderSourceList(currentConfig.sources);
+    renderSourceOrder();
+    const rssAcc = document.getElementById('rssAccordion');
+    if (rssAcc) rssAcc.open = true;
 }
 
 function removeSource(idx) {
     if (!currentConfig) return;
+    currentConfig.sources = getSourcesFromForm();
     currentConfig.sources.splice(idx, 1);
     renderSourceList(currentConfig.sources);
+    renderSourceOrder();
 }
 
 function getSourcesFromForm() {
     if (!currentConfig) return [];
     const rows = document.querySelectorAll('#sourceList .source-row');
-    return Array.from(rows).map(row => {
-        const src = {};
+    return Array.from(rows).map((row, rowIdx) => {
+        const base = (currentConfig.sources && currentConfig.sources[rowIdx]) ? { ...currentConfig.sources[rowIdx] } : {};
         row.querySelectorAll('.src-field').forEach(f => {
-            const idx = f.dataset.idx;
             const field = f.dataset.f;
-            src[field] = field === 'enabled' ? f.value === 'true' : f.value;
+            if (field === 'enabled') {
+                base[field] = f.value === 'true';
+            } else if (field === 'max_items_per_source') {
+                const parsed = parseInt(f.value, 10);
+                base[field] = Number.isNaN(parsed) ? 5 : Math.max(1, parsed);
+            } else {
+                base[field] = f.value;
+            }
         });
-        return src;
+        return base;
     });
+}
+
+function readNum(id, fallback, isFloat = false) {
+    const raw = document.getElementById(id)?.value;
+    const val = isFloat ? parseFloat(raw) : parseInt(raw, 10);
+    return Number.isNaN(val) ? fallback : val;
 }
 
 // ─── Save Config ─────────────────────
@@ -819,20 +882,20 @@ async function saveConfig() {
 
     // Read scheduling
     currentConfig.scheduling = {
-        update_hour: parseInt(document.getElementById('sched_hour').value) || 4,
+        update_hour: readNum('sched_hour', 4),
         frequency: document.getElementById('sched_freq').value,
         timezone: document.getElementById('sched_tz').value || 'local',
-        cooldown_minutes: parseInt(document.getElementById('sched_cooldown').value) || 60,
-        max_retries: parseInt(document.getElementById('sched_retries').value) || 3,
-        retry_delay_seconds: parseInt(document.getElementById('sched_retry_delay').value) || 10,
+        cooldown_minutes: readNum('sched_cooldown', 60),
+        max_retries: readNum('sched_retries', 3),
+        retry_delay_seconds: readNum('sched_retry_delay', 10),
     };
 
     // Read agent
     currentConfig.agent = {
         llm_provider: document.getElementById('agent_provider').value,
         llm_model: document.getElementById('agent_model').value,
-        temperature: parseFloat(document.getElementById('agent_temp').value) || 0.6,
-        max_tokens: parseInt(document.getElementById('agent_max_tokens').value) || 2000,
+        temperature: readNum('agent_temp', 0.6, true),
+        max_tokens: readNum('agent_max_tokens', 2000),
         target_language: document.getElementById('agent_target_lang').value || 'es',
         source_language: document.getElementById('agent_source_lang').value || 'en',
         summarize_style: document.getElementById('agent_style').value,
@@ -848,18 +911,18 @@ async function saveConfig() {
     if (document.getElementById('sec_links').checked) sections.push('sources_links');
 
     currentConfig.output = {
-        max_briefing_items: parseInt(document.getElementById('output_max_items').value) || 6,
+        max_briefing_items: readNum('output_max_items', 6),
         sections,
         include_article_snippets: document.getElementById('output_snippets').checked,
-        max_snippet_length: parseInt(document.getElementById('output_snippet_len').value) || 200,
+        max_snippet_length: readNum('output_snippet_len', 200),
         include_original_links: document.getElementById('output_links').checked,
     };
 
     // Read caching
     currentConfig.caching = {
-        cache_hours: parseInt(document.getElementById('cache_hours').value) || 24,
-        history_days: parseInt(document.getElementById('cache_days').value) || 30,
-        max_history_entries: parseInt(document.getElementById('cache_max').value) || 30,
+        cache_hours: readNum('cache_hours', 24),
+        history_days: readNum('cache_days', 30),
+        max_history_entries: readNum('cache_max', 30),
         persist_to_obsidian: document.getElementById('cache_obsidian').checked,
         obsidian_folder: document.getElementById('cache_folder').value || 'KRK9/Briefings',
     };
@@ -869,6 +932,7 @@ async function saveConfig() {
         notify_on_briefing_ready: document.getElementById('notify_ready').checked,
         notify_discord_channel: document.getElementById('notify_channel').value,
         notify_via_tts: document.getElementById('notify_tts').checked,
+        tts_voice: currentConfig.notifications?.tts_voice || 'en-US-AndrewNeural',
         error_notification: document.getElementById('notify_errors').checked,
     };
 
@@ -878,7 +942,7 @@ async function saveConfig() {
         agent_depth: document.getElementById('agentic_depth').value,
         auto_discovery: document.getElementById('agentic_discovery').checked,
         dedup_strategy: document.getElementById('agentic_dedup').value,
-        max_source_age_hours: parseInt(document.getElementById('agentic_age').value) || 48,
+        max_source_age_hours: readNum('agentic_age', 48),
     };
 
     // Read credentials
@@ -921,6 +985,7 @@ async function saveConfig() {
         });
         const d = await r.json();
         if (d.ok) {
+            renderSourceOrder();
             showToast('✅ Configuration saved', 'success');
         } else {
             showToast('❌ ' + (d.error || 'Save failed'), 'error');
@@ -934,13 +999,14 @@ async function saveConfig() {
 async function testFetch() {
     showToast('⏳ Testing source connectivity...', 'info');
     try {
+        const sources = getSourcesFromForm();
         const r = await fetch('/api/news/test-fetch', {
             method: 'POST', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ user_id: USER_ID })
+            body: JSON.stringify({ user_id: USER_ID, sources })
         });
         const d = await r.json();
         if (d.ok) {
-            showToast(`✅ Fetched ${d.items_count} items from ${d.sources_ok} sources`, 'success');
+            showToast(`✅ Fetched ${d.items_count} items from ${d.sources_ok}/${d.sources_total} sources`, 'success');
         } else {
             showToast('❌ ' + (d.error || 'Fetch failed'), 'error');
         }
@@ -979,11 +1045,16 @@ async function refreshBriefing() {
             showToast('✅ Briefing generated!', 'success');
             const el = document.getElementById('briefingDisplay');
             if (el) el.textContent = d.briefing;
-            // Switch to briefing tab
+            // Switch to sources tab and open briefing accordion
             document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
             document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
-            document.querySelector('[data-tab="briefing"]').classList.add('active');
-            document.getElementById('panel-briefing').classList.add('active');
+            document.querySelector('[data-tab="sources"]').classList.add('active');
+            document.getElementById('panel-sources').classList.add('active');
+            const brAcc = document.getElementById('briefingAccordion');
+            if (brAcc) {
+                brAcc.open = true;
+                brAcc.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
             // Clear chat
             const ch = document.getElementById('chatHistory');
             ch.style.display = 'none'; ch.innerHTML = '';
@@ -996,26 +1067,43 @@ async function refreshBriefing() {
     } catch (e) { showToast('❌ ' + e.message, 'error'); }
 }
 
-async function loadBriefingArticles() {
+async function loadLatestBriefing() {
     try {
         const r = await fetch(`/api/news/briefing?user_id=${USER_ID}`);
         const d = await r.json();
-        // Parse article titles from briefing text (rough extraction)
-        const md = d.briefing || '';
-        const el = document.getElementById('articleLikes');
-        if (!el) return;
-        // We'll use indices 0-5 as generic like buttons
-        const lines = md.split('\n').filter(l => l.match(/^\*\*|^\d+\.|^•|^-\s+\*\*/));
-        const count = Math.min(lines.length || 6, 6);
-        el.innerHTML = '';
-        for (let i = 0; i < count; i++) {
-            const btn = document.createElement('button');
-            btn.className = 'btn btn-secondary';
-            btn.style.cssText = 'font-size:.75rem;padding:5px 10px;';
-            btn.textContent = `❤️ Article ${i+1}`;
-            btn.onclick = () => likeArticle(i);
-            el.appendChild(btn);
+        if (d.briefing) {
+            const el = document.getElementById('briefingDisplay');
+            if (el) el.textContent = d.briefing;
+            renderArticleLikes(d.briefing);
         }
+    } catch (e) {}
+}
+
+function renderArticleLikes(md) {
+    const el = document.getElementById('articleLikes');
+    if (!el) return;
+    const lines = (md || '').split('\n').filter(l => l.match(/^\*\*|^\d+\.|^•|^-\s+\*\*/));
+    const count = Math.min(lines.length || 6, 6);
+    el.innerHTML = '';
+    for (let i = 0; i < count; i++) {
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-secondary';
+        btn.style.cssText = 'font-size:.75rem;padding:5px 10px;';
+        btn.textContent = `❤️ Article ${i+1}`;
+        btn.onclick = () => likeArticle(i);
+        el.appendChild(btn);
+    }
+}
+
+async function loadBriefingArticles(cachedMd = null) {
+    if (cachedMd !== null) {
+        renderArticleLikes(cachedMd);
+        return;
+    }
+    try {
+        const r = await fetch(`/api/news/briefing?user_id=${USER_ID}`);
+        const d = await r.json();
+        renderArticleLikes(d.briefing || '');
     } catch(e) {}
 }
 
@@ -1094,6 +1182,7 @@ function esc(s) { const d = document.createElement('div'); d.textContent = s || 
 loadConfig();
 loadInterests();
 loadBriefingInterests();
+loadLatestBriefing();
 // ─── Briefing interests: canales de YouTube y videos de referencia ─────────
 let ytChannels = [];
 let interestingVideos = [];
@@ -1102,7 +1191,7 @@ function renderYtChannels() {
     const box = document.getElementById('ytChannelList');
     box.innerHTML = ytChannels.length ? ytChannels.map((c, i) =>
         `<div style="display:flex;align-items:center;gap:8px;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;font-size:.82rem;color:#ccc;">
-            <span>📺 ${c.name ? c.name + ' · ' : ''}<code style="color:#999;">${c.channel_id}</code></span>
+            <span>📺 ${c.name ? esc(c.name) + ' · ' : ''}<code style="color:#999;">${esc(c.channel_id)}</code></span>
             <button class="btn btn-secondary" style="margin-left:auto;padding:3px 10px;font-size:.72rem;" onclick="removeYtChannel(${i})">✕</button>
         </div>`).join('')
         : '<span style="font-size:.8rem;color:#666;">Sin canales todavía.</span>';
@@ -1136,7 +1225,7 @@ function renderInterestingVideos() {
     const box = document.getElementById('vidRefList');
     box.innerHTML = interestingVideos.length ? interestingVideos.map((v, i) =>
         `<div style="display:flex;align-items:center;gap:8px;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;font-size:.82rem;color:#ccc;">
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📌 ${v.title || v.url}${v.note ? ` <em style="color:#888;">(${v.note})</em>` : ''}</span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📌 ${esc(v.title || v.url)}${v.note ? ` <em style="color:#888;">(${esc(v.note)})</em>` : ''}</span>
             <button class="btn btn-secondary" style="margin-left:auto;padding:3px 10px;font-size:.72rem;" onclick="removeInterestingVideo(${i})">✕</button>
         </div>`).join('')
         : '<span style="font-size:.8rem;color:#666;">Sin videos de referencia todavía.</span>';
@@ -1198,40 +1287,49 @@ async function loadBriefingInterests() {
 
 // ─── Prioridad de fuentes: botón por fuente + posición top ─────────
 let sourceOrder = {};   // {nombre de fuente: posición}
+let sourceOrderNames = [];
 
 function renderSourceOrder() {
     const list = document.getElementById('sourceOrderList');
     if (!list) return;
-    const names = (currentConfig?.sources || []).map(s => s.name || s.id).filter(Boolean);
-    if (!names.length) {
-        list.innerHTML = '<span style="font-size:.78rem;color:#666;">Añade fuentes en la pestaña Sources.</span>';
+    sourceOrderNames = (currentConfig?.sources || []).map(s => s.name || s.id).filter(Boolean);
+    const prioMeta = document.getElementById('prioritySummaryCount');
+    if (prioMeta) {
+        const pinnedCount = sourceOrderNames.filter(n => (sourceOrder[n] || 0) >= 1).length;
+        prioMeta.textContent = `${pinnedCount} fijada${pinnedCount === 1 ? '' : 's'}`;
+    }
+    if (!sourceOrderNames.length) {
+        list.innerHTML = '<span style="font-size:.78rem;color:#666;">Añade fuentes en RSS / Atom Sources.</span>';
         return;
     }
-    list.innerHTML = names.map(name => {
+    list.innerHTML = sourceOrderNames.map((name, idx) => {
         const pos = sourceOrder[name] || 0;
-        return `<div style="display:flex;gap:10px;align-items:center;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;">
-            <label style="display:flex;align-items:center;gap:8px;flex:1;font-size:.82rem;color:#ccc;cursor:pointer;">
-                <input type="checkbox" ${pos ? 'checked' : ''} onchange="toggleSourcePriority('${esc(name)}', this.checked)">
-                ${esc(name)}
+        return `<div style="display:flex;gap:8px;align-items:center;background:#0f0f1a;border:1px solid ${pos ? '#4b5599' : '#2a2a4a'};border-radius:8px;padding:8px 10px;">
+            <label style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;font-size:.8rem;color:#ddd;cursor:pointer;">
+                <input type="checkbox" ${pos ? 'checked' : ''} onchange="toggleSourcePriorityByIdx(${idx}, this.checked)">
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(name)}">${esc(name)}</span>
             </label>
-            <span style="font-size:.75rem;color:#888;">top</span>
+            <span style="font-size:.72rem;color:#888;">top</span>
             <input type="number" min="1" max="20" value="${pos || 1}" ${pos ? '' : 'disabled'}
-                onchange="setSourcePriority('${esc(name)}', this.value)"
-                style="width:64px;background:#16162a;border:1px solid #2a2a4a;border-radius:6px;padding:4px 8px;color:#ddd;font-size:.8rem;">
-            <span style="font-size:.7rem;color:#666;min-width:90px;">${pos ? 'fijada arriba' : 'lugar aleatorio'}</span>
+                onchange="setSourcePriorityByIdx(${idx}, this.value)"
+                style="width:54px;background:#16162a;border:1px solid #2a2a4a;border-radius:6px;padding:4px 6px;color:#ddd;font-size:.78rem;">
         </div>`;
     }).join('');
 }
 
-function toggleSourcePriority(name, on) {
+function toggleSourcePriorityByIdx(idx, on) {
+    const name = sourceOrderNames[idx];
+    if (!name) return;
     if (on) { sourceOrder[name] = sourceOrder[name] || nextFreeTop(); }
     else { delete sourceOrder[name]; }
     renderSourceOrder();
     saveBriefingInterests();
 }
 
-function setSourcePriority(name, value) {
-    const pos = parseInt(value) || 0;
+function setSourcePriorityByIdx(idx, value) {
+    const name = sourceOrderNames[idx];
+    if (!name) return;
+    const pos = parseInt(value, 10) || 0;
     if (pos >= 1) sourceOrder[name] = pos; else delete sourceOrder[name];
     renderSourceOrder();
     saveBriefingInterests();

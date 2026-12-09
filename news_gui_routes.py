@@ -270,14 +270,26 @@ async def news_test_fetch_handler(request):
     uid = body.get("user_id", "legacy_vaclav")
     state = load_state()
     cfg = get_news_config(state, uid)
-    sources = [s for s in cfg.get("sources", []) if s.get("enabled")]
+    raw_sources = body.get("sources")
+    if isinstance(raw_sources, list):
+        all_sources = raw_sources
+    else:
+        all_sources = cfg.get("sources", [])
+        if not all_sources:
+            try:
+                import newsroom_ibbex
+                if newsroom_ibbex.available():
+                    all_sources = newsroom_ibbex.mirror_sources()
+            except Exception:
+                pass
+    sources = [s for s in all_sources if s.get("enabled")]
 
     items = await fetch_rss_items(sources, max_per_source=3)
     return web.json_response({
         "ok": True,
         "items_count": len(items),
         "sources_ok": len(sources),
-        "sources_total": len(cfg.get("sources", [])),
+        "sources_total": len(all_sources),
     })
 
 async def news_models_handler(request):
@@ -579,3 +591,7 @@ def register_news_routes(app):
     app.router.add_get('/api/news/ibbex/briefing', ibbex_briefing_handler)
     app.router.add_post('/api/news/ibbex/speech', ibbex_speech_handler)
     app.router.add_get('/api/news/ibbex/sources', ibbex_sources_handler)
+    app.router.add_get('/api/news/briefing-interests', briefing_interests_handler)
+    app.router.add_post('/api/news/briefing-interests', briefing_interests_handler)
+    app.router.add_get('/api/news/youtube/resolve', youtube_resolve_handler)
+    app.router.add_get('/api/news/source-packs', source_packs_handler)
