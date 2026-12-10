@@ -79,8 +79,21 @@ def resolve_youtube_channel(value: str, fetch_fn=None) -> dict:
     candidates: list[str] = []
     if _YT_URL_RE.search(v):
         url = v if v.startswith("http") else "https://" + v
-        # Video → su canal: se lee la página del video.
-        candidates.append(url)
+        # URL de redirección (youtube.com/redirect?...&q=<destino>): se usa el destino.
+        if "/redirect" in url:
+            from urllib.parse import urlparse, parse_qs
+            target = (parse_qs(urlparse(url).query).get("q") or [""])[0].strip()
+            if target:
+                url = target if target.startswith("http") else "https://" + target
+        if _YT_URL_RE.search(url):
+            # Video → su canal: se lee la página del video.
+            candidates.append(url)
+        else:
+            # El destino es el sitio web del canal (p. ej. faztweb.com): se
+            # intenta como handle y como búsqueda, que es donde está el canal.
+            host = url.split("//")[-1].split("/")[0].replace("www.", "")
+            candidates.append(f"https://www.youtube.com/@{host}")
+            candidates.append(f"https://www.youtube.com/results?search_query={host}")
     elif v.startswith("@"):
         candidates.append(f"https://www.youtube.com/{v}")
     else:
@@ -154,6 +167,15 @@ async def briefing_interests_handler(request):
             if str(name).strip() and pos >= 1:
                 order[str(name).strip()] = pos
         interests["source_order"] = order
+    if "order_mode" in body:
+        mode = str(body.get("order_mode") or "random").strip().lower()
+        interests["order_mode"] = mode if mode in ("random", "llm", "user") else "random"
+    if "llm_prefs" in body:
+        interests["llm_prefs"] = str(body.get("llm_prefs") or "").strip()[:1000]
+    if "reco_prompt" in body:
+        interests["reco_prompt"] = str(body.get("reco_prompt") or "").strip()[:4000]
+    if "reco_prompt_enabled" in body:
+        interests["reco_prompt_enabled"] = bool(body.get("reco_prompt_enabled"))
     cfg["briefing_interests"] = interests
     from state_manager import save_news_config
     save_news_config(state, uid, cfg)
@@ -426,11 +448,11 @@ async def ibbex_refresh_handler(request):
         pass
     try:
         report = await asyncio.wait_for(
-            asyncio.to_thread(newsroom_ibbex.rank_news), timeout=300)
+            asyncio.to_thread(newsroom_ibbex.rank_news), timeout=600)
         # Cada nuevo briefing actualiza el contexto que ven los agentes del chat.
         ctx = newsroom_ibbex.sync_news_context(report, uid)
     except asyncio.TimeoutError:
-        return web.json_response({"error": "IBBEX refresh timed out (300s)"}, status=504)
+        return web.json_response({"error": "IBBEX refresh timed out (600s)"}, status=504)
     except Exception as e:
         logger.error(f"IBBEX refresh failed: {e}")
         return web.json_response({"error": str(e)}, status=500)
@@ -505,10 +527,10 @@ async def ibbex_briefing_handler(request):
     try:
         rank = await asyncio.wait_for(
             asyncio.to_thread(lambda: newsroom_ibbex.rank_news(max_items=max_items)),
-            timeout=300)
+            timeout=600)
         data = newsroom_ibbex.briefing(max_items=max_items, rank=rank)
     except asyncio.TimeoutError:
-        return web.json_response({"error": "IBBEX briefing timed out (300s)"}, status=504)
+        return web.json_response({"error": "IBBEX briefing timed out (600s)"}, status=504)
     except Exception as e:
         logger.error(f"IBBEX briefing failed: {e}")
         return web.json_response({"error": str(e)}, status=500)

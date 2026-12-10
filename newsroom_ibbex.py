@@ -45,24 +45,83 @@ def last_error() -> str | None:
     return _import_error
 
 
+DEFAULT_RECO_PROMPT = (
+    "Eres un tutor técnico del News Room IBBEX (infraestructura de IA, "
+    "economía física del cómputo, sandboxes y runtimes de agentes). "
+    "El usuario ya guardó las referencias que te paso: NO las repitas ni "
+    "las resumas de vuelta. Da consejos NUEVOS y accionables de qué ver, "
+    "leer o aprender a partir de ellas: un siguiente paso concreto por "
+    "cada una, un tema que enlaza varias y un ejercicio corto. "
+    "Responde en español, en 3-6 bullets cortos, cada uno empezando por "
+    "'- '. Sin enlaces inventados."
+)
+
+
+def _recommend_llm(refs_text: str, topics: str, prefs_text: str = "",
+                   custom_prompt: str = "") -> str:
+    """Tips de un LLM para la sección de recomendaciones (no repite lo guardado)."""
+    from llm_client import call_openrouter
+    system = (custom_prompt or "").strip() or DEFAULT_RECO_PROMPT
+    user = f"Referencias guardadas:\n{refs_text}\n\nTemas del seguimiento: {topics or 'generales'}"
+    if prefs_text:
+        user += f"\nPreferencias del usuario: {prefs_text}"
+    try:
+        import asyncio
+        out = asyncio.run(call_openrouter([{"role": "user", "content": user}],
+                                          system=system, temperature=0.7, max_tokens=1500))
+    except Exception:
+        return ""
+    return out or ""
+
+
+def _order_llm(prompt: str) -> str:
+    """Orden del resumen decidido por el LLM: solo devuelve la lista de números."""
+    from llm_client import call_openrouter
+    system = (
+        "Ordenas un resumen de noticias para un lector concreto. Recibes la "
+        "lista numerada y sus preferencias. Devuelve SOLO los números en el "
+        "orden pedido, separados por comas. Sin texto adicional."
+    )
+    try:
+        import asyncio
+        out = asyncio.run(call_openrouter([{"role": "user", "content": prompt}],
+                                          system=system, temperature=0.2, max_tokens=600))
+    except Exception:
+        return ""
+    return out or ""
+
+
 def rank_news(**kwargs):
     if not _load():
         raise RuntimeError(_import_error)
     from newsroom.rank import rank_news as _rank
     kwargs.setdefault("prefs_dir", PREFS_DIR)
-    # Canales de YouTube a seguir: la lista vive en la config de krk9 y se
-    # inyecta aquí para que IBBEX no dependa de reconectar el servidor.
+    reco_cfg = {"prompt": "", "enabled": True}
     try:
         import state_manager
         st = state_manager.load_state()
         uid = kwargs.pop("user_id", None) or "legacy_vaclav"
+        bi = (state_manager.get_news_config(st, uid).get("briefing_interests") or {})
+        reco_cfg = {"prompt": bi.get("reco_prompt") or "",
+                    "enabled": bi.get("reco_prompt_enabled") is not False}
+        # El prompt personalizado solo se usa si está activado; si no, el de por defecto.
+        reco_prompt = reco_cfg["prompt"] if (reco_cfg["enabled"] and reco_cfg["prompt"]) else ""
+        kwargs.setdefault("recommend_llm_fn",
+                          (lambda r, t, p="": _recommend_llm(r, t, p, custom_prompt=reco_prompt)))
+        # Canales de YouTube a seguir: la lista vive en la config de krk9 y se
+        # inyecta aquí para que IBBEX no dependa de reconectar el servidor.
         channels = state_manager.get_youtube_channels(st, uid)
         kwargs.setdefault("youtube_channels", channels)
         kwargs.setdefault("reference_videos", state_manager.get_interesting_videos(st, uid))
         kwargs.setdefault("source_pack", state_manager.get_source_pack(st, uid))
         order = state_manager.get_source_order(st, uid)
-        if order:
-            kwargs.setdefault("order_opts", {"source_order": order})
+        # Sin modo guardado: aleatorio (los pins solo aplican en modo «Creado por mí»).
+        order_mode = bi.get("order_mode") or "random"
+        order_opts = {"source_order": order,
+                      "order_mode": order_mode,
+                      "llm_prefs": bi.get("llm_prefs") or "",
+                      "order_llm_fn": _order_llm}
+        kwargs.setdefault("order_opts", order_opts)
     except Exception:
         pass
     return _rank(IBBEX_REPO, **kwargs)
@@ -130,7 +189,7 @@ def mirror_sources() -> list[dict]:
         {
             "id": s.id,
             "name": s.name,
-            "type": s.kind if s.kind in ("rss", "atom") else "rss",
+            "type": s.kind if s.kind in ("rss", "atom", "references") else "rss",
             "url": s.url,
             "enabled": True,
             "max_items_per_source": s.max_items_per_source,

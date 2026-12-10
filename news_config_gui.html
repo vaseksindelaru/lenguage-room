@@ -143,6 +143,7 @@
   .order-grid {
       display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px;
   }
+  .order-mode-opt:has(input:checked) { border-color: #5865f2 !important; background: rgba(88,101,242,.12) !important; }
   .vid-form-grid {
       display: grid; grid-template-columns: 2fr 2fr 1fr auto; gap: 8px; margin-bottom: 10px;
   }
@@ -228,10 +229,32 @@
             </summary>
             <div class="acc-body">
                 <p class="sources-hint">
-                    Apagado, las fuentes aparecen en orden aleatorio. Encendido, la fuente sube a la posición elegida (top1, top2, top3…).
-                    Si una fuente fijada no trae noticias, el resumen avisa con «topX:0 news».
+                    Elige cómo se ordenan las noticias de la edición:
                 </p>
-                <div id="sourceOrderList" class="order-grid"></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+                    <label class="order-mode-opt" style="display:flex;align-items:center;gap:6px;font-size:.8rem;color:#ddd;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;cursor:pointer;">
+                        <input type="radio" name="orderMode" value="random" onchange="setOrderMode('random')"> 🎲 Aleatorio
+                    </label>
+                    <label class="order-mode-opt" style="display:flex;align-items:center;gap:6px;font-size:.8rem;color:#ddd;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;cursor:pointer;">
+                        <input type="radio" name="orderMode" value="llm" onchange="setOrderMode('llm')"> 🤖 Recomendado por LLM
+                    </label>
+                    <label class="order-mode-opt" style="display:flex;align-items:center;gap:6px;font-size:.8rem;color:#ddd;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;cursor:pointer;">
+                        <input type="radio" name="orderMode" value="user" onchange="setOrderMode('user')"> 🎯 Creado por mí
+                    </label>
+                </div>
+                <div id="llmPrefsWrap" style="display:none;margin-bottom:12px;">
+                    <p class="sources-hint" style="margin-bottom:6px;">Preferencias para el top del LLM (se suman a los likes):</p>
+                    <textarea id="llmPrefsInput" rows="2" placeholder="p. ej. quiero ver primero temas de GPU/datacenter, luego sandboxes…"
+                        style="width:100%;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.82rem;outline:none;resize:vertical;"
+                        onchange="saveLlmPrefs()"></textarea>
+                </div>
+                <div id="userOrderWrap">
+                    <p class="sources-hint" id="userOrderHint">
+                        Sin fijar, las fuentes aparecen en orden aleatorio. Marca una fuente y elige su posición (top1, top2, top3…).
+                        Si una fuente fijada no trae noticias, el resumen avisa con «topX:0 news».
+                    </p>
+                    <div id="sourceOrderList" class="order-grid"></div>
+                </div>
             </div>
         </details>
 
@@ -257,7 +280,15 @@
         </details>
 
         <!-- 4. Canales de YouTube y Videos de referencia -->
-        <div class="sources-card">
+        <details class="accordion" id="ytAccordion">
+            <summary>
+                <span class="acc-left">📺 Canales de YouTube y referencias</span>
+                <span class="acc-meta">
+                    <span class="badge" id="ytCountBadge" style="background:rgba(255,0,0,0.12);color:#ff8080;">0 canales</span>
+                    <span class="acc-chevron">▼</span>
+                </span>
+            </summary>
+            <div class="acc-body">
             <div class="sources-card-title"><span>📺 Canales de YouTube que te interesan</span></div>
             <p class="sources-hint">
                 Alimenta la sección 🎥 del briefing. Pega el <code>channel_id</code> (UC…), URL del canal, URL de un video, <code>@handle</code> o el nombre.
@@ -272,22 +303,52 @@
 
             <hr class="sub-divider">
 
-            <div class="sources-card-title"><span>📌 Videos de referencia</span></div>
+            <div class="sources-card-title"><span>📌 Referencias y sugerencias</span></div>
             <p class="sources-hint">
-                Guarda videos que te llamaron la atención para ajustar recomendaciones. Un video marcado aquí no se vuelve a recomendar.
+                Guarda videos, artículos, papers o páginas web que te interesen. Se usan para ajustar
+                las recomendaciones del briefing (sección 💡): un video marcado aquí no se vuelve a
+                recomendar como video nuevo, y cada referencia alimenta la sección de recomendaciones.
             </p>
             <div class="vid-form-grid">
-                <input type="text" id="vidUrl" placeholder="Enlace del video"
+                <input type="text" id="vidUrl" placeholder="Enlace (video, artículo, paper, web…)"
                     style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;">
                 <input type="text" id="vidTitle" placeholder="Título (opcional)"
                     style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;">
+                <select id="vidKind" style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 8px;color:#ddd;font-size:.82rem;outline:none;">
+                    <option value="auto">Tipo: auto</option>
+                    <option value="video">Video</option>
+                    <option value="article">Artículo</option>
+                    <option value="paper">Paper</option>
+                    <option value="web">Página web</option>
+                </select>
                 <input type="text" id="vidNote" placeholder="Nota"
                     style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;"
                     onkeydown="if(event.key==='Enter')addInterestingVideo()">
                 <button class="btn btn-primary" onclick="addInterestingVideo()">➕ Guardar</button>
             </div>
             <div id="vidRefList" style="display:flex;flex-direction:column;gap:6px;"></div>
-        </div>
+
+            <hr class="sub-divider">
+
+            <div class="sources-card-title"><span>💡 Ayuda de recomendaciones (prompt)</span></div>
+            <p class="sources-hint">
+                Lo que le pides al LLM cuando genera los consejos de la sección 💡 a partir de tus referencias.
+                Desactivado = se usa el prompt por defecto (mostrado abajo en gris).
+            </p>
+            <label style="display:flex;align-items:center;gap:8px;font-size:.82rem;color:#ddd;cursor:pointer;margin-bottom:8px;">
+                <input type="checkbox" id="recoPromptToggle" checked onchange="toggleRecoPrompt(this.checked)">
+                Usar mi prompt personalizado (corrígelo abajo)
+            </label>
+            <pre id="recoPromptDefault" style="white-space:pre-wrap;font-family:inherit;font-size:.78rem;color:#777;background:#0d0d17;border:1px dashed #2a2a4a;border-radius:8px;padding:10px 12px;margin:0 0 8px;"></pre>
+            <textarea id="recoPromptInput" rows="5" placeholder="Escribe aquí tu prompt de recomendaciones…"
+                style="width:100%;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.82rem;outline:none;resize:vertical;"
+                onchange="saveRecoPrompt()"></textarea>
+            <div style="display:flex;gap:8px;margin-top:8px;">
+                <button class="btn btn-secondary" style="padding:5px 12px;font-size:.75rem;" onclick="saveRecoPrompt()">💾 Guardar prompt</button>
+                <button class="btn btn-secondary" style="padding:5px 12px;font-size:.75rem;" onclick="resetRecoPrompt()">↺ Volver al por defecto</button>
+            </div>
+            </div>
+        </details>
 
         <!-- 5. Briefing, intereses y chat (desplegable) -->
         <details class="accordion" id="briefingAccordion">
@@ -1183,6 +1244,8 @@ let interestingVideos = [];
 
 function renderYtChannels() {
     const box = document.getElementById('ytChannelList');
+    const badge = document.getElementById('ytCountBadge');
+    if (badge) badge.textContent = `${ytChannels.length} canal${ytChannels.length === 1 ? '' : 'es'}`;
     box.innerHTML = ytChannels.length ? ytChannels.map((c, i) =>
         `<div style="display:flex;align-items:center;gap:8px;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;font-size:.82rem;color:#ccc;">
             <span>📺 ${c.name ? esc(c.name) + ' · ' : ''}<code style="color:#999;">${esc(c.channel_id)}</code></span>
@@ -1215,33 +1278,83 @@ function removeYtChannel(i) {
     saveBriefingInterests();
 }
 
+function vidKindOf(v) {
+    if (v.kind && v.kind !== 'auto') return v.kind;
+    const u = (v.url || '').toLowerCase();
+    if (u.includes('youtube.com') || u.includes('youtu.be')) return 'video';
+    if (u.includes('arxiv.org')) return 'paper';
+    if (/\.(md|txt|pdf)(\?|$)/.test(u)) return 'documento';
+    return 'web';
+}
+const VID_KIND_ICON = { video: '🎬', article: '📄', paper: '📑', web: '🌐', documento: '📃' };
+
 function renderInterestingVideos() {
     const box = document.getElementById('vidRefList');
-    box.innerHTML = interestingVideos.length ? interestingVideos.map((v, i) =>
-        `<div style="display:flex;align-items:center;gap:8px;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;font-size:.82rem;color:#ccc;">
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📌 ${esc(v.title || v.url)}${v.note ? ` <em style="color:#888;">(${esc(v.note)})</em>` : ''}</span>
-            <button class="btn btn-secondary" style="margin-left:auto;padding:3px 10px;font-size:.72rem;" onclick="removeInterestingVideo(${i})">✕</button>
-        </div>`).join('')
-        : '<span style="font-size:.8rem;color:#666;">Sin videos de referencia todavía.</span>';
+    box.innerHTML = interestingVideos.length ? interestingVideos.map((v, i) => {
+        const kind = vidKindOf(v);
+        const editing = vidEditIdx === i;
+        if (editing) {
+            return `<div style="display:flex;flex-direction:column;gap:6px;background:#0f0f1a;border:1px solid #5865f2;border-radius:8px;padding:10px 12px;font-size:.82rem;">
+                <input id="editVidUrl" value="${esc(v.url)}" placeholder="Enlace" style="background:#16162a;border:1px solid #2a2a4a;border-radius:6px;padding:6px 10px;color:#ddd;">
+                <input id="editVidTitle" value="${esc(v.title || '')}" placeholder="Título" style="background:#16162a;border:1px solid #2a2a4a;border-radius:6px;padding:6px 10px;color:#ddd;">
+                <input id="editVidNote" value="${esc(v.note || '')}" placeholder="Nota" style="background:#16162a;border:1px solid #2a2a4a;border-radius:6px;padding:6px 10px;color:#ddd;">
+                <div style="display:flex;gap:6px;justify-content:flex-end;">
+                    <button class="btn btn-secondary" style="padding:3px 10px;font-size:.72rem;" onclick="cancelEditVideo()">Cancelar</button>
+                    <button class="btn btn-primary" style="padding:3px 10px;font-size:.72rem;" onclick="saveEditVideo(${i})">Guardar</button>
+                </div>
+            </div>`;
+        }
+        return `<div style="display:flex;align-items:center;gap:8px;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;font-size:.82rem;color:#ccc;">
+            <span style="flex-shrink:0;">${VID_KIND_ICON[kind] || '🔗'}</span>
+            <a href="${esc(v.url)}" target="_blank" rel="noopener" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8fa0ff;text-decoration:none;" title="${esc(v.url)}">${esc(v.title || v.url)}</a>
+            ${v.note ? `<em style="color:#888;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">(${esc(v.note)})</em>` : ''}
+            <span style="margin-left:auto;display:flex;gap:4px;flex-shrink:0;">
+                <button class="btn btn-secondary" style="padding:3px 8px;font-size:.72rem;" title="Editar" onclick="startEditVideo(${i})">✏️</button>
+                <button class="btn btn-secondary" style="padding:3px 8px;font-size:.72rem;" title="Borrar" onclick="removeInterestingVideo(${i})">✕</button>
+            </span>
+        </div>`;
+    }).join('')
+        : '<span style="font-size:.8rem;color:#666;">Sin referencias todavía.</span>';
+}
+
+let vidEditIdx = -1;
+function startEditVideo(i) { vidEditIdx = i; renderInterestingVideos(); }
+function cancelEditVideo() { vidEditIdx = -1; renderInterestingVideos(); }
+function saveEditVideo(i) {
+    const v = interestingVideos[i];
+    if (!v) return;
+    const url = (document.getElementById('editVidUrl').value || '').trim();
+    if (!url) { showToast('El enlace no puede quedar vacío', 'error'); return; }
+    v.url = url;
+    v.title = (document.getElementById('editVidTitle').value || '').trim();
+    v.note = (document.getElementById('editVidNote').value || '').trim();
+    vidEditIdx = -1;
+    renderInterestingVideos();
+    saveBriefingInterests();
 }
 
 function addInterestingVideo() {
     const url = (document.getElementById('vidUrl').value || '').trim();
-    if (!url) { showToast('Pega el enlace del video', 'error'); return; }
-    if (interestingVideos.some(v => v.url === url)) { showToast('Ese video ya está guardado', 'error'); return; }
+    if (!url) { showToast('Pega el enlace', 'error'); return; }
+    if (interestingVideos.some(v => v.url === url)) { showToast('Ese enlace ya está guardado', 'error'); return; }
+    const kindSel = (document.getElementById('vidKind')?.value || 'auto');
     interestingVideos.push({
         url,
         title: (document.getElementById('vidTitle').value || '').trim(),
         note: (document.getElementById('vidNote').value || '').trim(),
+        kind: kindSel === 'auto' ? '' : kindSel,
         added: new Date().toISOString(),
     });
     ['vidUrl', 'vidTitle', 'vidNote'].forEach(id => document.getElementById(id).value = '');
+    if (document.getElementById('vidKind')) document.getElementById('vidKind').value = 'auto';
     renderInterestingVideos();
     saveBriefingInterests();
 }
 
 function removeInterestingVideo(i) {
+    if (!confirm('¿Borrar esta referencia?')) return;
     interestingVideos.splice(i, 1);
+    vidEditIdx = -1;
     renderInterestingVideos();
     saveBriefingInterests();
 }
@@ -1251,7 +1364,9 @@ async function saveBriefingInterests() {
         const r = await fetch('/api/news/briefing-interests', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ user_id: USER_ID, youtube_channels: ytChannels, interesting_videos: interestingVideos, source_order: sourceOrder }),
+            body: JSON.stringify({ user_id: USER_ID, youtube_channels: ytChannels, interesting_videos: interestingVideos,
+                                   source_order: sourceOrder, order_mode: orderMode, llm_prefs: llmPrefs,
+                                   reco_prompt: recoPrompt, reco_prompt_enabled: recoPromptEnabled }),
         });
         const d = await r.json();
         if (d.ok) showToast('✅ Intereses del briefing guardados', 'success');
@@ -1270,18 +1385,56 @@ async function loadBriefingInterests() {
         interestingVideos = bi.interesting_videos || [];
         currentSourcePack = bi.source_pack || 'default';
         sourceOrder = bi.source_order || {};
+        orderMode = bi.order_mode || 'random';
+        llmPrefs = bi.llm_prefs || '';
+        recoPrompt = bi.reco_prompt || '';
+        recoPromptEnabled = bi.reco_prompt_enabled !== false;
     } catch (e) {
         ytChannels = []; interestingVideos = []; currentSourcePack = 'default'; sourceOrder = {};
+        orderMode = 'random'; llmPrefs = ''; recoPrompt = ''; recoPromptEnabled = true;
     }
     renderYtChannels();
     renderInterestingVideos();
     renderSourceOrder();
+    // Ayuda de recomendaciones: prompt por defecto visible + el personalizado
+    const defEl = document.getElementById('recoPromptDefault');
+    if (defEl) defEl.textContent = DEFAULT_RECO_PROMPT;
+    const togEl = document.getElementById('recoPromptToggle');
+    if (togEl) togEl.checked = recoPromptEnabled;
+    const inpEl = document.getElementById('recoPromptInput');
+    if (inpEl) {
+        inpEl.value = recoPrompt;
+        inpEl.disabled = !recoPromptEnabled;
+        inpEl.style.opacity = recoPromptEnabled ? '1' : '.55';
+    }
+    // Restaurar el modo de orden en la UI
+    document.querySelectorAll('input[name="orderMode"]').forEach(r => { r.checked = r.value === orderMode; });
+    document.getElementById('llmPrefsWrap').style.display = orderMode === 'llm' ? '' : 'none';
+    document.getElementById('userOrderWrap').style.display = orderMode === 'user' ? '' : 'none';
+    document.getElementById('llmPrefsInput').value = llmPrefs;
     await renderSourcePacks();
 }
 
-// ─── Prioridad de fuentes: botón por fuente + posición top ─────────
+// ─── Prioridad de fuentes: modo de orden + botón por fuente + posición top ───
 let sourceOrder = {};   // {nombre de fuente: posición}
 let sourceOrderNames = [];
+let orderMode = 'random';   // random | llm | user
+let llmPrefs = '';
+let recoPrompt = '';            // prompt de recomendaciones corregido por el usuario
+let recoPromptEnabled = true;   // false = usa el prompt por defecto
+
+function setOrderMode(mode) {
+    orderMode = mode;
+    document.querySelectorAll('input[name="orderMode"]').forEach(r => { r.checked = r.value === mode; });
+    document.getElementById('llmPrefsWrap').style.display = mode === 'llm' ? '' : 'none';
+    document.getElementById('userOrderWrap').style.display = mode === 'user' ? '' : 'none';
+    saveBriefingInterests();
+}
+
+function saveLlmPrefs() {
+    llmPrefs = (document.getElementById('llmPrefsInput').value || '').trim();
+    saveBriefingInterests();
+}
 
 function renderSourceOrder() {
     const list = document.getElementById('sourceOrderList');
@@ -1304,7 +1457,7 @@ function renderSourceOrder() {
                 <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(name)}">${esc(name)}</span>
             </label>
             <span style="font-size:.72rem;color:#888;">top</span>
-            <input type="number" min="1" max="20" value="${pos || 1}" ${pos ? '' : 'disabled'}
+            <input type="number" min="1" max="20" value="${pos || ''}" placeholder="–" ${pos ? '' : 'disabled'}
                 onchange="setSourcePriorityByIdx(${idx}, this.value)"
                 style="width:54px;background:#16162a;border:1px solid #2a2a4a;border-radius:6px;padding:4px 6px;color:#ddd;font-size:.78rem;">
         </div>`;
@@ -1334,6 +1487,34 @@ function nextFreeTop() {
     let p = 1;
     while (used.has(p)) p++;
     return p;
+}
+
+// ─── Ayuda de recomendaciones: prompt por defecto (solo lectura) y personalizado ──
+const DEFAULT_RECO_PROMPT = `Eres un tutor técnico del News Room IBBEX (infraestructura de IA, economía física del cómputo, sandboxes y runtimes de agentes).
+El usuario ya guardó las referencias que te paso: NO las repitas ni las resumas de vuelta.
+Da consejos NUEVOS y accionables de qué ver, leer o aprender a partir de ellas:
+- un siguiente paso concreto por cada referencia,
+- un tema que enlace varias,
+- un ejercicio corto.
+Responde en español, en 3-6 bullets cortos, cada uno empezando por "- ". Sin enlaces inventados.`;
+
+function toggleRecoPrompt(on) {
+    recoPromptEnabled = !!on;
+    document.getElementById('recoPromptInput').disabled = !on;
+    document.getElementById('recoPromptInput').style.opacity = on ? '1' : '.55';
+    saveBriefingInterests();
+}
+
+function saveRecoPrompt() {
+    recoPrompt = (document.getElementById('recoPromptInput').value || '').trim();
+    if (recoPrompt) recoPromptEnabled = true;
+    saveBriefingInterests();
+}
+
+function resetRecoPrompt() {
+    recoPrompt = '';
+    document.getElementById('recoPromptInput').value = '';
+    saveBriefingInterests();
 }
 
 let currentSourcePack = 'default';

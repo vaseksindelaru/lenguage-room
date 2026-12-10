@@ -68,6 +68,8 @@ def _init_llm_clients():
             "model": "subq-savant-1.4",
             "timeout": 60,
             "type": "openai_compatible",
+            # SubQ solo acepta temperature=1 (400 si no): se fija en la llamada.
+            "temperature_override": 1.0,
         })
 
     # 5. Ollama local (native endpoint)
@@ -145,7 +147,7 @@ async def call_openrouter(messages, system="", temperature=0.8,
                     provider["client"].chat.completions.create,
                     model=provider["model"],
                     messages=payload_messages,
-                    temperature=temperature,
+                    temperature=provider.get("temperature_override", temperature),
                     max_tokens=max_tokens,
                     timeout=provider.get("timeout", 15),
                 )
