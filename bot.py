@@ -1125,6 +1125,82 @@ async def setup_webhooks():
 
 
 # ─── Bot Events ─────────────────────────────────────────────────────────────
+async def _idea_discussion_reply(agent_name: str, project: dict, question: str, transcript: list[dict]) -> str:
+    """One focused expert turn, independent from the English-practice topic."""
+    try:
+        from state_manager import load_personas
+        persona = load_personas().get("agents", {}).get(agent_name, {}).get("persona") or AGENT_PERSONAS[agent_name]
+    except Exception:
+        persona = AGENT_PERSONAS[agent_name]
+    try:
+        from ideas_store import project_context
+        sources = project_context(project, max_chars=8_000)
+    except Exception:
+        sources = "No attached project sources."
+    recent = "\n".join(f"{entry['author']}: {entry['content']}" for entry in transcript[-6:])
+    prompt = (
+        f"We are analysing project '{project.get('name', '')}'.\n"
+        f"Project description: {project.get('description', '')}\n"
+        f"The moderator asks: {question}\n\n"
+        f"Attached project sources (use as factual context):\n{sources}\n\n"
+        f"Discussion so far:\n{recent or '(opening turn)'}\n\n"
+        "Give one concrete expert contribution in the same language as the question. "
+        "Focus on evidence, risks, decisions or next steps. Keep it to 2-4 sentences and output only the message."
+    )
+    reply = await call_openrouter([{"role": "user", "content": prompt}], system=persona, temperature=0.65)
+    return (reply or "I would first make the assumptions explicit and test the smallest useful next step.").strip().strip('"')
+
+
+@tasks.loop(seconds=5)
+async def idea_discussion_worker():
+    """Bridge discussions queued by Doc & LLM to the configured Discord channel."""
+    channel = bot.get_channel(CHANNEL_ID)
+    if not channel:
+        return
+    try:
+        import ideas_store
+        discussions = ideas_store.claim_pending_discussions()
+    except Exception as exc:
+        logger.error("Could not claim idea discussions: %s", exc)
+        return
+    for discussion in discussions:
+        transcript = []
+        try:
+            data = ideas_store.load_store()
+            project = next((p for p in data.get("projects", []) if p.get("id") == discussion["project_id"]), {})
+            if not project:
+                raise ValueError("Project no longer exists")
+            question = discussion["question"]
+            opening = (
+                f"🧠 **LLM Idea Editor — discusión de {project.get('name')}**\n"
+                f"He invitado a {', '.join(discussion['invited_agents'])}. Pregunta: {question}"
+            )
+            await channel.send(opening)
+            transcript.append({"author": "LLM Idea Editor", "content": opening})
+            for agent_name in discussion["invited_agents"]:
+                if agent_name not in AGENTS:
+                    continue
+                reply = await _idea_discussion_reply(agent_name, project, question, transcript)
+                await send_agent_message(channel, agent_name, reply)
+                transcript.append({"author": agent_name, "content": reply})
+            conclusion = await call_openrouter(
+                [{"role": "user", "content": (
+                    f"As LLM Idea Editor, summarize this short expert discussion for project {project.get('name')}. "
+                    "State the decision or next action in 2-4 concise sentences, in the discussion language.\n\n" +
+                    "\n".join(f"{m['author']}: {m['content']}" for m in transcript)
+                )}],
+                system="You are a concise project-discussion facilitator.", temperature=0.4,
+            )
+            conclusion = (conclusion or "Siguiente paso: convertir los riesgos y supuestos en una prueba pequeña y medible.").strip()
+            closing = f"🧭 **LLM Idea Editor — síntesis**\n{conclusion}"
+            await channel.send(closing)
+            transcript.append({"author": "LLM Idea Editor", "content": closing})
+            ideas_store.finish_project_discussion(discussion["id"], transcript)
+        except Exception as exc:
+            logger.exception("Idea discussion %s failed", discussion.get("id"))
+            ideas_store.finish_project_discussion(discussion["id"], transcript, error=str(exc))
+
+
 @bot.event
 async def on_ready():
     global conversation_history, current_topic_index, topic_locked, bots_paused, last_vaclav_activity
@@ -1147,6 +1223,9 @@ async def on_ready():
     # Initialize audio server for browser auto-play
     await init_audio_server()
     logger.info("🔊 Audio server initialized (http://localhost:8081)")
+
+    if not idea_discussion_worker.is_running():
+        idea_discussion_worker.start()
 
     # Warm up Ollama local model (non-blocking, runs in background)
     asyncio.create_task(_warmup_ollama())

@@ -141,9 +141,9 @@
   .proj-card {
       background: #0f1326; border: 1px solid #2a2a4a; border-radius: 10px;
       padding: 12px; display: flex; flex-direction: column; gap: 6px;
-      transition: border-color .15s;
+      transition: border-color .15s, transform .15s; cursor: pointer;
   }
-  .proj-card:hover { border-color: #5865f2; }
+  .proj-card:hover, .proj-card:focus { border-color: #5865f2; transform: translateY(-2px); outline: none; }
   .proj-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .proj-name { font-weight: 700; color: #fff; font-size: .92rem; }
   .proj-repo { font-size: .72rem; color: #7e88a8; font-family: monospace; word-break: break-all; }
@@ -242,6 +242,19 @@
   }
   .quick-prompts { display: flex; gap: 6px; flex-wrap: wrap; }
   .chat-input-row { display: flex; gap: 8px; }
+  .project-modal { max-width: 1220px; }
+  .project-workspace { display:grid; grid-template-columns: .82fr 1.18fr 1fr; flex:1; min-height:0; }
+  .project-pane { padding:16px; min-height:0; overflow-y:auto; border-right:1px solid #2a2a4a; }
+  .project-pane:last-child { border-right:0; background:#121a30; }
+  .source-list, .project-ideas, .agent-list { display:flex; flex-direction:column; gap:8px; }
+  .source-item, .project-idea-row, .agent-row { background:#0f1326; border:1px solid #2a2a4a; border-radius:9px; padding:9px; }
+  .source-item { display:flex; align-items:center; gap:8px; }
+  .source-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.8rem; flex:1; }
+  .agent-row { display:grid; grid-template-columns:auto 1fr auto; gap:8px; align-items:center; }
+  .agent-editor { grid-column:1 / -1; display:none; gap:7px; }
+  .agent-row.expanded .agent-editor { display:grid; }
+  .project-chat { min-height:220px; }
+  .discussion-status { font-size:.76rem; color:#9cf5b8; padding:8px; border:1px solid rgba(87,242,135,.28); border-radius:8px; background:rgba(87,242,135,.07); }
 
   /* ─── Toast ─────────────────────────────── */
   .toast {
@@ -259,6 +272,8 @@
       .pane-left { border-right: none; border-bottom: 1px solid #2a2a4a; }
       .pane-right { min-height: 360px; }
       .workspace-modal { height: 94vh; }
+      .project-workspace { grid-template-columns: 1fr; overflow-y:auto; }
+      .project-pane { border-right:0; border-bottom:1px solid #2a2a4a; overflow:visible; }
   }
 </style>
 </head>
@@ -341,14 +356,6 @@
           <input type="text" id="projBrand" placeholder="Marca / código (ej: krk)">
           <input type="text" id="projRepo" placeholder="Repo / ubicación (ruta o Google Drive)">
         </div>
-        <div class="proj-form-grid" style="margin-top:8px;">
-          <input type="text" id="projDriveUrl" placeholder="URL del archivo en Google Drive (opcional)">
-          <input type="text" id="projDriveName" placeholder="Nombre del archivo (opcional)">
-          <span style="display:flex;align-items:center;gap:8px;color:#7e88a8;font-size:.78rem;">
-            <button type="button" class="btn-secondary btn-sm" onclick="connectDriveToProject()">☁️ Conectar Drive</button>
-            <button type="button" class="btn-secondary btn-sm" onclick="disconnectDriveFromProject()" style="display:none;" id="btnDisconnectDrive">🔗 Desconectar</button>
-          </span>
-        </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <input type="text" id="projDesc" placeholder="Descripción breve del proyecto" style="flex:1;min-width:220px;">
           <button type="button" class="btn-primary" id="btnAddProject" onclick="submitNewProject()">➕ Crear proyecto</button>
@@ -358,11 +365,9 @@
     </div>
   </details>
 
-  <!-- Organize / Filter Toolbar -->
+  <!-- Organize Toolbar -->
   <section class="toolbar" id="ideasToolbar">
     <input type="text" class="search-box" id="searchInput" placeholder="Buscar por ID, nombre o texto..." oninput="renderIdeas()">
-    <select id="filterProject" onchange="renderIdeas()"></select>
-    <select id="filterStars" onchange="renderIdeas()"></select>
     <select id="sortMode" onchange="renderIdeas()"></select>
   </section>
 
@@ -432,6 +437,55 @@
           <button type="button" class="btn-primary" id="btnSendIdeaChat" onclick="sendIdeaChat()">➤</button>
         </div>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- Project Doc & LLM Workspace -->
+<div class="modal-overlay" id="projectWorkspaceModal">
+  <div class="workspace-modal project-modal" role="dialog" aria-modal="true" aria-labelledby="projectWorkspaceTitle">
+    <div class="workspace-head">
+      <div>
+        <strong id="projectWorkspaceTitle" style="color:#fff;font-size:1rem;">📚 Doc &amp; LLM</strong>
+        <div id="projectWorkspaceMeta" class="hint-text" style="margin-top:3px;"></div>
+      </div>
+      <button type="button" class="btn-secondary btn-sm" onclick="closeProjectWorkspace()">✕</button>
+    </div>
+    <div class="project-workspace">
+      <section class="project-pane">
+        <div class="card-title"><span>📚 Fuentes de contexto</span><span class="badge" id="sourceCount">0</span></div>
+        <p class="hint-text" style="margin-bottom:10px;">Los documentos cargados se entregan al LLM de este proyecto y a cada idea.</p>
+        <label class="btn-secondary btn-sm" style="display:inline-flex;align-items:center;justify-content:center;margin-bottom:8px;">
+          ⤴ Cargar archivo local <input id="localSourceInput" type="file" accept=".txt,.md,.csv,.json,.html,.htm,.docx,.pdf" hidden onchange="uploadLocalSource(this.files[0])">
+        </label>
+        <div style="display:flex;gap:6px;margin-bottom:10px;">
+          <input type="text" id="driveSourceUrl" placeholder="Enlace público de Google Drive o Docs">
+          <button type="button" class="btn-secondary btn-sm" onclick="importDriveSource()">☁️ Drive</button>
+        </div>
+        <div class="source-list" id="projectSources"></div>
+        <div class="card-title" style="margin-top:18px;"><span>💡 Ideas del proyecto</span><button class="btn-secondary btn-sm" onclick="showProjectIdeas(activeProjectId)">Ver todas</button></div>
+        <div class="project-ideas" id="projectIdeas"></div>
+      </section>
+      <section class="project-pane">
+        <div class="card-title"><span>🤖 LLM Idea Editor</span><span class="badge" id="projectChatLang">ES</span></div>
+        <p class="hint-text" style="margin-bottom:8px;">Consulta el proyecto con las fuentes adjuntas como contexto.</p>
+        <div class="chat-messages project-chat" id="projectChatMessages"></div>
+        <div class="chat-input-row" style="margin-top:8px;">
+          <input type="text" id="projectChatInput" placeholder="Pregunta sobre el proyecto o sus documentos..." onkeydown="if(event.key==='Enter'){event.preventDefault();sendProjectChat();}">
+          <button type="button" class="btn-primary" onclick="sendProjectChat()">➤</button>
+        </div>
+        <div class="card-title" style="margin-top:18px;"><span>💬 Discusión en Discord</span></div>
+        <p class="hint-text" style="margin-bottom:8px;">El editor abre y modera una discusión con los expertos seleccionados en el canal de Discord.</p>
+        <input type="text" id="discussionQuestion" placeholder="Pregunta concreta para los expertos">
+        <div id="discussionAgents" class="chips-wrap" style="margin:8px 0;"></div>
+        <button type="button" class="btn-primary btn-sm" onclick="startDiscordDiscussion()">Invitar expertos a Discord</button>
+        <div id="discussionStatus" style="margin-top:8px;"></div>
+      </section>
+      <section class="project-pane">
+        <div class="card-title"><span>👥 Expertos</span><span class="hint-text">propiedades</span></div>
+        <p class="hint-text" style="margin-bottom:10px;">Activa, configura y selecciona los agentes que participarán en la discusión.</p>
+        <div class="agent-list" id="projectAgents"></div>
+      </section>
     </div>
   </div>
 </div>
@@ -685,6 +739,9 @@ let editStarsVal = 2;
 let editRelProjects = [];
 let editRelIdeas = [];
 let dragIdeaId = null;
+let activeProjectId = null;
+let personasData = { agents: {}, llm_providers: [] };
+let selectedDiscussionAgents = new Set();
 
 function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.es[key] || key; }
 function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
@@ -730,17 +787,6 @@ function applyTranslations() {
   document.getElementById('ideaChatInput').placeholder = t('phChatInput');
   document.getElementById('chatLangBadge').textContent = currentLang.toUpperCase();
 
-  // Toolbar selects
-  const filterStars = document.getElementById('filterStars');
-  const prevStars = filterStars.value;
-  filterStars.innerHTML = `
-    <option value="">${t('allStars')}</option>
-    <option value="3">★★★ (3)</option>
-    <option value="2">★★☆ (2)</option>
-    <option value="1">★☆☆ (1)</option>
-  `;
-  filterStars.value = prevStars;
-
   const sortMode = document.getElementById('sortMode');
   const prevSort = sortMode.value || 'hierarchy';
   sortMode.innerHTML = `
@@ -783,13 +829,6 @@ function renderDropdowns() {
   const prevNewProj = newProjSel.value;
   newProjSel.innerHTML = projs.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.brand || p.id)})</option>`).join('');
   if (prevNewProj && projs.some(p => p.id === prevNewProj)) newProjSel.value = prevNewProj;
-
-  // Filter project
-  const filterProj = document.getElementById('filterProject');
-  const prevFilterProj = filterProj.value;
-  filterProj.innerHTML = `<option value="">${esc(t('allProjects'))}</option>` +
-    projs.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.brand || p.id)})</option>`).join('');
-  if (prevFilterProj && projs.some(p => p.id === prevFilterProj)) filterProj.value = prevFilterProj;
 
   // Correlated project dropdown in New Idea
   const relProjSel = document.getElementById('newIdeaRelProjSelect');
@@ -840,101 +879,27 @@ function renderProjects() {
   const grid = document.getElementById('projectsGrid');
   grid.innerHTML = projs.map(p => {
     const count = storeData.ideas.filter(i => i.project_id === p.id).length;
-    const hasDrive = p.drive_file_id || p.drive_file_url;
-    const driveHtml = hasDrive ? `
-      <div class="proj-drive" style="margin-top:8px;padding-top:8px;border-top:1px solid #2a2a4a;">
-        <a href="${esc(p.drive_file_url)}" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:6px;color:#58a6ff;text-decoration:none;font-size:.8rem;">
-          ☁️ <span>${esc(p.drive_file_name || p.drive_file_id || 'Archivo Drive')}</span>
-        </a>
-      </div>` : '';
     return `
-      <div class="proj-card">
+      <div class="proj-card" role="button" tabindex="0" onclick="openProjectWorkspace('${esc(p.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openProjectWorkspace('${esc(p.id)}')}">
         <div class="proj-card-head">
           <span class="proj-name">${esc(p.name)}</span>
           <span class="badge badge-proj">${esc(p.brand || p.id)}</span>
         </div>
         <div class="proj-repo">${esc(p.repo || '—')}</div>
         <div class="proj-desc">${esc(p.description || '')}</div>
-        ${driveHtml}
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:6px;">
-          <span class="hint-text">${esc(t('ideasCount')(count))}</span>
-          <div style="display:flex;gap:6px;">
-            <button type="button" class="btn-secondary btn-sm" onclick="filterByProject('${esc(p.id)}')">${esc(t('filterByProj'))}</button>
-            <button type="button" class="btn-secondary btn-sm" onclick="openProjectDriveEdit('${esc(p.id)}')">☁️ Drive</button>
-          </div>
+          <button type="button" class="hint-text" style="background:none;padding:3px;color:#95a4ff;text-decoration:underline;" onclick="event.stopPropagation();showProjectIdeas('${esc(p.id)}')">${esc(t('ideasCount')(count))}</button>
+          <span class="hint-text">📚 Doc &amp; LLM →</span>
         </div>
       </div>
     `;
   }).join('');
 }
 
-function filterByProject(pid) {
-  document.getElementById('filterProject').value = pid;
-  renderIdeas();
-  document.getElementById('ideasToolbar').scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-function openProjectDriveEdit(pid) {
-  const p = storeData.projects.find(x => x.id === pid);
-  if (!p) return;
-  currentEditingProjectId = pid;
-  document.getElementById('projName').value = p.name;
-  document.getElementById('projBrand').value = p.brand || '';
-  document.getElementById('projRepo').value = p.repo || '';
-  document.getElementById('projDesc').value = p.description || '';
-  document.getElementById('projDriveUrl').value = p.drive_file_url || '';
-  document.getElementById('projDriveName').value = p.drive_file_name || '';
-  document.getElementById('btnAddProject').textContent = '💾 Actualizar proyecto';
-  document.getElementById('btnAddProject').onclick = () => updateProject(pid);
-  document.getElementById('btnDisconnectDrive').style.display = (p.drive_file_id || p.drive_file_url) ? 'inline-flex' : 'none';
-  document.getElementById('projDriveUrl').disabled = !!(p.drive_file_id || p.drive_file_url);
-  document.getElementById('projDriveName').disabled = !!(p.drive_file_id || p.drive_file_url);
-  document.getElementById('projectsSummary').scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-async function updateProject(pid) {
-  const name = document.getElementById('projName').value.trim();
-  if (!name) { showToast(t('needProjName'), true); return; }
-  const driveUrl = (document.getElementById('projDriveUrl').value || '').trim();
-  const driveName = (document.getElementById('projDriveName').value || '').trim();
-  let fileId = '';
-  if (driveUrl) {
-    const m = driveUrl.match(/\/d\/([a-zA-Z0-9_-]+)/) || driveUrl.match(/id=([a-zA-Z0-9_-]+)/);
-    if (m) fileId = m[1];
-  }
-  const body = {
-    name,
-    brand: document.getElementById('projBrand').value.trim(),
-    repo: document.getElementById('projRepo').value.trim(),
-    description: document.getElementById('projDesc').value.trim(),
-  };
-  if (driveUrl || driveName || fileId) {
-    body.drive_file_id = fileId;
-    body.drive_file_url = driveUrl || (fileId ? `https://drive.google.com/file/d/${fileId}/view` : '');
-    body.drive_file_name = driveName || (fileId ? `archivo-${fileId.slice(0,8)}` : '');
-  }
-  const r = await fetch(`/api/ideas/projects/${encodeURIComponent(pid)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const d = await r.json();
-  if (!r.ok || !d.ok) { showToast('❌ ' + (d.error || 'Error'), true); return; }
-  showToast(t('savedToast'));
-  resetProjectForm();
-  renderAll();
-}
-
 function resetProjectForm() {
-  ['projName', 'projBrand', 'projRepo', 'projDesc', 'projDriveUrl', 'projDriveName'].forEach(id => {
+  ['projName', 'projBrand', 'projRepo', 'projDesc'].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = '';
   });
-  document.getElementById('btnAddProject').textContent = '➕ Crear proyecto';
-  document.getElementById('btnAddProject').onclick = submitNewProject;
-  document.getElementById('btnDisconnectDrive').style.display = 'none';
-  document.getElementById('projDriveUrl').disabled = false;
-  document.getElementById('projDriveName').disabled = false;
-  currentEditingProjectId = null;
 }
 
 function renderIdeaCard(idea, showMoveBtns) {
@@ -997,8 +962,8 @@ function renderIdeaCard(idea, showMoveBtns) {
 function renderIdeas() {
   const container = document.getElementById('ideasContainer');
   const query = (document.getElementById('searchInput').value || '').trim().toLowerCase();
-  const fProj = document.getElementById('filterProject').value;
-  const fStars = parseInt(document.getElementById('filterStars').value || '0', 10);
+  const fProj = '';
+  const fStars = 0;
   const sort = document.getElementById('sortMode').value || 'hierarchy';
 
   let list = [...(storeData.ideas || [])];
@@ -1087,7 +1052,7 @@ async function loadAllData() {
   const r = await fetch('/api/ideas/data');
   const d = await r.json();
   if (d.ok) {
-    storeData = { projects: d.projects || [], ideas: d.ideas || [] };
+    storeData = { projects: d.projects || [], ideas: d.ideas || [], discussions: d.discussions || [] };
     renderAll();
   }
 }
@@ -1124,81 +1089,9 @@ async function submitNewIdea() {
   showToast(`${t('addedIdeaToast')} (${d.idea.id})`);
 }
 
-// ─── Google Drive Connection ───
-let currentEditingProjectId = null;
-
-async function connectDriveToProject() {
-  const url = (document.getElementById('projDriveUrl').value || '').trim();
-  const name = (document.getElementById('projDriveName').value || '').trim();
-  const pid = currentEditingProjectId;
-
-  if (!pid && (!url && !name)) {
-    showToast(t('needProjName'), true);
-    return;
-  }
-
-  // Extraer file_id de la URL si se proporciona
-  let fileId = '';
-  if (url) {
-    const m = url.match(/\/d\/([a-zA-Z0-9_-]+)/) || url.match(/id=([a-zA-Z0-9_-]+)/);
-    if (m) fileId = m[1];
-  }
-
-  try {
-    const resp = await fetch(`/api/ideas/projects/${encodeURIComponent(pid)}/drive`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        project_id: pid,
-        drive_file_id: fileId,
-        drive_file_url: url || (fileId ? `https://drive.google.com/file/d/${fileId}/view` : ''),
-        drive_file_name: name || `archivo-${(fileId || '').slice(0,8)}`,
-      }),
-    });
-    const data = await resp.json();
-    if (!data.ok) throw new Error(data.error || 'Error');
-    showToast(t('driveConnected') + ' ' + (data.project.drive_file_name || fileId));
-    document.getElementById('btnDisconnectDrive').style.display = 'inline-flex';
-    document.getElementById('projDriveUrl').disabled = true;
-    document.getElementById('projDriveName').disabled = true;
-    renderProjects();
-  } catch (e) {
-    showToast(t('driveConnectError') + ' ' + e.message, true);
-  }
-}
-
-async function disconnectDriveFromProject() {
-  const pid = currentEditingProjectId;
-  if (!pid) return;
-  try {
-    const resp = await fetch(`/api/ideas/projects/${encodeURIComponent(pid)}/drive`, {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    const data = await resp.json();
-    if (!data.ok) throw new Error(data.error || 'Error');
-    showToast(t('driveDisconnected'));
-    document.getElementById('btnDisconnectDrive').style.display = 'none';
-    document.getElementById('projDriveUrl').disabled = false;
-    document.getElementById('projDriveName').disabled = false;
-    document.getElementById('projDriveUrl').value = '';
-    document.getElementById('projDriveName').value = '';
-    renderProjects();
-  } catch (e) {
-    showToast(t('driveDisconnectError') + ' ' + e.message, true);
-  }
-}
-
 async function submitNewProject() {
   const name = document.getElementById('projName').value.trim();
   if (!name) { showToast(t('needProjName'), true); return; }
-  const driveUrl = (document.getElementById('projDriveUrl').value || '').trim();
-  const driveName = (document.getElementById('projDriveName').value || '').trim();
-  let fileId = '';
-  if (driveUrl) {
-    const m = driveUrl.match(/\/d\/([a-zA-Z0-9_-]+)/) || driveUrl.match(/id=([a-zA-Z0-9_-]+)/);
-    if (m) fileId = m[1];
-  }
   const r = await fetch('/api/ideas/projects', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1207,9 +1100,6 @@ async function submitNewProject() {
       brand: document.getElementById('projBrand').value.trim(),
       repo: document.getElementById('projRepo').value.trim(),
       description: document.getElementById('projDesc').value.trim(),
-      drive_file_id: fileId,
-      drive_file_url: driveUrl || (fileId ? `https://drive.google.com/file/d/${fileId}/view` : ''),
-      drive_file_name: driveName || (fileId ? `archivo-${fileId.slice(0,8)}` : ''),
     }),
   });
   const d = await r.json();
@@ -1308,6 +1198,186 @@ async function persistOrder(orderedIds) {
     storeData.ideas = d.ideas;
     renderIdeas();
   }
+}
+
+// ─── Project Doc & LLM Workspace ─────────────────────────
+function activeProject() { return storeData.projects.find(p => p.id === activeProjectId); }
+
+async function loadPersonas() {
+  try {
+    const r = await fetch('/api/personas');
+    if (r.ok) personasData = await r.json();
+  } catch (e) { console.warn('Could not load agent settings', e); }
+}
+
+async function openProjectWorkspace(pid) {
+  activeProjectId = pid;
+  await loadPersonas();
+  const project = activeProject();
+  if (!project) return;
+  try { history.replaceState(null, '', `/ideas?project=${encodeURIComponent(pid)}`); } catch (e) {}
+  document.getElementById('projectWorkspaceTitle').textContent = `📚 ${project.name} — Doc & LLM`;
+  document.getElementById('projectWorkspaceMeta').textContent = `${project.brand || project.id} · ${project.description || 'Sin descripción'}`;
+  document.getElementById('projectChatLang').textContent = currentLang.toUpperCase();
+  if (!selectedDiscussionAgents.size) {
+    Object.entries(personasData.agents || {}).filter(([, cfg]) => cfg.enabled !== false)
+      .forEach(([name]) => selectedDiscussionAgents.add(name));
+  }
+  renderProjectWorkspace();
+  document.getElementById('projectWorkspaceModal').classList.add('open');
+}
+
+function closeProjectWorkspace() {
+  document.getElementById('projectWorkspaceModal').classList.remove('open');
+  activeProjectId = null;
+  try { history.replaceState(null, '', '/ideas'); } catch (e) {}
+}
+
+function renderProjectWorkspace() {
+  const project = activeProject();
+  if (!project) return;
+  const sources = project.sources || [];
+  document.getElementById('sourceCount').textContent = String(sources.length);
+  document.getElementById('projectSources').innerHTML = sources.length ? sources.map(source => `
+    <div class="source-item" title="${esc(source.name)}">
+      <span>${source.type === 'drive' ? '☁️' : '📄'}</span>
+      <span class="source-name">${esc(source.name)}</span>
+      <span class="hint-text">${Math.ceil((source.content || '').length / 1000)}k</span>
+      <button type="button" class="btn-danger btn-sm" onclick="removeProjectSource('${esc(source.id)}')">×</button>
+    </div>`).join('') : '<div class="empty-box" style="padding:16px 8px;">Aún no hay fuentes.</div>';
+  const ideas = storeData.ideas.filter(i => i.project_id === project.id);
+  document.getElementById('projectIdeas').innerHTML = ideas.length ? ideas.map(idea => `
+    <div class="project-idea-row">
+      <div style="font-size:.8rem;font-weight:700;">${esc(idea.id)} · ${esc(idea.title)}</div>
+      <button type="button" class="btn-secondary btn-sm" style="margin-top:7px;" onclick="openIdeaFromProject('${esc(idea.id)}')">💬 Doc &amp; LLM</button>
+    </div>`).join('') : '<div class="empty-box" style="padding:16px 8px;">Este proyecto aún no tiene ideas.</div>';
+  renderProjectChat(project.chat_history || []);
+  renderDiscussionAgents();
+  renderAgentEditors();
+  renderDiscussionStatus();
+}
+
+function renderProjectChat(history) {
+  const box = document.getElementById('projectChatMessages');
+  box.innerHTML = history.length ? history.map(m => `
+    <div class="chat-msg ${m.role === 'user' ? 'user' : 'assistant'}">
+      <div class="role">${m.role === 'user' ? 'Tú' : 'LLM Idea Editor'}</div><div>${esc(m.content)}</div>
+    </div>`).join('') : '<div class="hint-text">Pregunta al editor sobre el proyecto, sus fuentes o la siguiente decisión.</div>';
+  box.scrollTop = box.scrollHeight;
+}
+
+async function uploadLocalSource(file) {
+  if (!activeProjectId || !file) return;
+  const form = new FormData(); form.append('file', file);
+  try {
+    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/sources/local`, { method: 'POST', body: form });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || 'No se pudo cargar el archivo');
+    await refreshProjectWorkspace(); showToast('✅ Fuente local añadida al contexto');
+  } catch (e) { showToast('❌ ' + e.message, true); }
+  document.getElementById('localSourceInput').value = '';
+}
+
+async function importDriveSource() {
+  const input = document.getElementById('driveSourceUrl');
+  const url = input.value.trim(); if (!url || !activeProjectId) return;
+  try {
+    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/sources/drive`, {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ url, name: 'Google Drive document' })
+    });
+    const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || 'No se pudo importar Drive');
+    input.value = ''; await refreshProjectWorkspace(); showToast('✅ Fuente de Drive añadida al contexto');
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+async function removeProjectSource(sourceId) {
+  if (!activeProjectId || !confirm('¿Eliminar esta fuente del contexto?')) return;
+  const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/sources/${encodeURIComponent(sourceId)}`, {method:'DELETE'});
+  const d = await r.json();
+  if (!r.ok || !d.ok) { showToast('❌ ' + (d.error || 'Error'), true); return; }
+  await refreshProjectWorkspace(); showToast('✅ Fuente eliminada');
+}
+
+async function refreshProjectWorkspace() {
+  const pid = activeProjectId;
+  await loadAllData(); activeProjectId = pid; renderProjectWorkspace();
+}
+
+function openIdeaFromProject(ideaId) { closeProjectWorkspace(); openIdeaModal(ideaId); }
+
+function showProjectIdeas(pid) {
+  const project = storeData.projects.find(p => p.id === pid); if (!project) return;
+  closeProjectWorkspace();
+  const ideas = storeData.ideas.filter(i => i.project_id === pid);
+  const container = document.getElementById('ideasContainer');
+  container.innerHTML = `<div class="group-header">📁 ${esc(project.name)} <span class="badge">${ideas.length}</span></div>` +
+    (ideas.length ? `<div class="ideas-grid">${ideas.map(i => renderIdeaCard(i, false)).join('')}</div>` : '<div class="empty-box">Este proyecto todavía no tiene ideas.</div>');
+  container.scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+async function sendProjectChat() {
+  const input = document.getElementById('projectChatInput'); const message = input.value.trim();
+  if (!message || !activeProjectId) return;
+  input.value = '';
+  const project = activeProject();
+  project.chat_history = [...(project.chat_history || []), {role:'user', content:message}]; renderProjectChat(project.chat_history);
+  try {
+    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/chat`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message, lang:currentLang})});
+    const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || 'Error del LLM');
+    const idx = storeData.projects.findIndex(p => p.id === activeProjectId); if (idx >= 0) storeData.projects[idx] = d.project;
+    renderProjectChat(d.project.chat_history || []);
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+function renderDiscussionAgents() {
+  const box = document.getElementById('discussionAgents');
+  box.innerHTML = Object.entries(personasData.agents || {}).map(([name, cfg]) => `
+    <label class="chip" style="cursor:pointer;opacity:${cfg.enabled === false ? '.45' : '1'}"><input type="checkbox" ${selectedDiscussionAgents.has(name) ? 'checked' : ''} ${cfg.enabled === false ? 'disabled' : ''} onchange="toggleDiscussionAgent('${esc(name)}', this.checked)"> ${esc(cfg.emoji || '🤖')} ${esc(name)}</label>`).join('');
+}
+function toggleDiscussionAgent(name, selected) { if (selected) selectedDiscussionAgents.add(name); else selectedDiscussionAgents.delete(name); }
+
+function renderDiscussionStatus() {
+  const box = document.getElementById('discussionStatus');
+  const latest = (storeData.discussions || []).filter(d => d.project_id === activeProjectId).slice(-1)[0];
+  box.innerHTML = latest ? `<div class="discussion-status">Discord: ${esc(latest.status)} · ${esc(latest.question)}</div>` : '';
+}
+
+async function startDiscordDiscussion() {
+  if (!activeProjectId) return;
+  const question = document.getElementById('discussionQuestion').value.trim();
+  if (!selectedDiscussionAgents.size) { showToast('Selecciona al menos un experto', true); return; }
+  try {
+    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/discussions`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question, invited_agents:[...selectedDiscussionAgents], initiator:'LLM Idea Editor'})});
+    const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || 'No se pudo iniciar la discusión');
+    storeData.discussions.push(d.discussion); renderDiscussionStatus();
+    showToast('✅ Discusión enviada al canal de Discord');
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+function renderAgentEditors() {
+  const providers = personasData.llm_providers || [];
+  document.getElementById('projectAgents').innerHTML = Object.entries(personasData.agents || {}).map(([name, cfg]) => {
+    const providerOptions = `<option value="">Automático</option>` + providers.map(p => `<option value="${esc(p.id)}" ${cfg.llm_provider === p.id ? 'selected' : ''}>${esc(p.label)}</option>`).join('');
+    return `<div class="agent-row" id="agentRow-${esc(name)}">
+      <span>${esc(cfg.emoji || '🤖')}</span><strong style="font-size:.84rem;">${esc(name)}</strong>
+      <button class="btn-secondary btn-sm" onclick="toggleAgentEditor('${esc(name)}')">Editar</button>
+      <div class="agent-editor">
+        <label class="hint-text">Activo <input id="agentEnabled-${esc(name)}" type="checkbox" ${cfg.enabled !== false ? 'checked' : ''}></label>
+        <input id="agentEmoji-${esc(name)}" type="text" value="${esc(cfg.emoji || '')}" placeholder="Emoji">
+        <select id="agentProvider-${esc(name)}">${providerOptions}</select>
+        <input id="agentModel-${esc(name)}" type="text" value="${esc(cfg.llm_model || '')}" placeholder="Modelo (opcional)">
+        <textarea id="agentPersona-${esc(name)}" rows="5" placeholder="Instrucciones del experto">${esc(cfg.persona || '')}</textarea>
+        <button class="btn-primary btn-sm" onclick="saveAgent('${esc(name)}')">Guardar ${esc(name)}</button>
+      </div>
+    </div>`;
+  }).join('') || '<div class="empty-box">No se pudieron cargar los expertos.</div>';
+}
+function toggleAgentEditor(name) { document.getElementById(`agentRow-${name}`).classList.toggle('expanded'); }
+async function saveAgent(name) {
+  const body = {agent:name, enabled:document.getElementById(`agentEnabled-${name}`).checked, emoji:document.getElementById(`agentEmoji-${name}`).value.trim(), llm_provider:document.getElementById(`agentProvider-${name}`).value || null, llm_model:document.getElementById(`agentModel-${name}`).value.trim() || null, persona:document.getElementById(`agentPersona-${name}`).value};
+  const r = await fetch('/api/personas', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}); const d = await r.json();
+  if (!r.ok || d.error) { showToast('❌ ' + (d.error || 'No se pudo guardar'), true); return; }
+  await loadPersonas(); renderProjectWorkspace(); showToast(`✅ ${name} actualizado`);
 }
 
 // ─── Modal Workspace & Collaborative LLM Chat ────────────
@@ -1502,12 +1572,19 @@ document.getElementById('editProject').addEventListener('change', renderEditModa
 document.getElementById('ideaModal').addEventListener('click', (e) => {
   if (e.target === e.currentTarget) closeIdeaModal();
 });
+document.getElementById('projectWorkspaceModal').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeProjectWorkspace();
+});
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && document.getElementById('ideaModal').classList.contains('open')) closeIdeaModal();
+  if (e.key === 'Escape' && document.getElementById('projectWorkspaceModal').classList.contains('open')) closeProjectWorkspace();
 });
 
 applyTranslations();
-loadAllData();
+loadAllData().then(() => {
+  const projectId = new URLSearchParams(location.search).get('project');
+  if (projectId && storeData.projects.some(p => p.id === projectId)) openProjectWorkspace(projectId);
+});
 </script>
 </body>
 </html>

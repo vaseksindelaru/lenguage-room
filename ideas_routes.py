@@ -6,6 +6,10 @@ from pathlib import Path
 from aiohttp import web
 import json
 import re
+from urllib.parse import urlparse
+from xml.etree import ElementTree
+from zipfile import ZipFile
+from io import BytesIO
 
 logger = logging.getLogger("ideas_routes")
 
@@ -155,6 +159,149 @@ async def ideas_chat_handler(request):
         return web.json_response({"error": str(e)}, status=500)
 
 
+async def ideas_project_chat_handler(request):
+    import ideas_store
+    pid = request.match_info.get("project_id", "")
+    try:
+        body = await request.json()
+        result = await ideas_store.chat_with_project_llm(
+            pid, body.get("message", ""), (body.get("lang") or "es").strip().lower()
+        )
+        return web.json_response(result)
+    except KeyError as exc:
+        return web.json_response({"error": str(exc)}, status=404)
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    except Exception as exc:
+        logger.error("Project chat error: %s", exc)
+        return web.json_response({"error": str(exc)}, status=500)
+
+
+def _extract_document_text(filename: str, raw: bytes) -> str:
+    """Extract text without persisting arbitrary uploads on the server."""
+    suffix = Path(filename or "").suffix.lower()
+    if suffix in {".txt", ".md", ".csv", ".json", ".py", ".rst", ".html", ".htm"}:
+        return raw.decode("utf-8", errors="replace")
+    if suffix == ".docx":
+        try:
+            with ZipFile(BytesIO(raw)) as archive:
+                xml = archive.read("word/document.xml")
+            root = ElementTree.fromstring(xml)
+            return "\n".join(t.text or "" for t in root.iter() if t.tag.endswith("}t"))
+        except Exception as exc:
+            raise ValueError("Could not read this DOCX file") from exc
+    if suffix == ".pdf":
+        try:
+            from pypdf import PdfReader
+            reader = PdfReader(BytesIO(raw))
+            return "\n".join(page.extract_text() or "" for page in reader.pages)
+        except ImportError as exc:
+            raise ValueError("PDF import needs the optional pypdf package") from exc
+        except Exception as exc:
+            raise ValueError("Could not extract text from this PDF") from exc
+    raise ValueError("Supported local formats: TXT, MD, CSV, JSON, HTML, DOCX and PDF")
+
+
+async def ideas_local_source_handler(request):
+    import ideas_store
+    pid = request.match_info.get("project_id", "")
+    try:
+        form = await request.post()
+        upload = form.get("file")
+        if not upload or not getattr(upload, "file", None):
+            return web.json_response({"error": "file required"}, status=400)
+        raw = upload.file.read(2_000_001)
+        if len(raw) > 2_000_000:
+            return web.json_response({"error": "File is too large (maximum 2 MB)"}, status=400)
+        name = Path(upload.filename or "document").name
+        text = _extract_document_text(name, raw)
+        source = ideas_store.add_project_source(pid, name=name, source_type="local", content=text)
+        return web.json_response({"ok": True, "source": source}, status=201)
+    except KeyError as exc:
+        return web.json_response({"error": str(exc)}, status=404)
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    except Exception as exc:
+        logger.exception("Local source upload error")
+        return web.json_response({"error": str(exc)}, status=500)
+
+
+def _drive_export_url(url: str) -> str:
+    """Build a text export URL for a public Google Drive/Docs share link."""
+    parsed = urlparse(url)
+    host = parsed.netloc.lower()
+    if not host.endswith("google.com"):
+        raise ValueError("Only a public Google Drive or Google Docs link is accepted")
+    match = re.search(r"/d/([a-zA-Z0-9_-]+)", parsed.path) or re.search(r"[?&]id=([a-zA-Z0-9_-]+)", parsed.query)
+    if not match:
+        raise ValueError("Could not find a Google Drive file ID in that link")
+    file_id = match.group(1)
+    if "docs.google.com/document" in host + parsed.path:
+        return f"https://docs.google.com/document/d/{file_id}/export?format=txt"
+    return f"https://drive.google.com/uc?export=download&id={file_id}"
+
+
+async def ideas_drive_source_handler(request):
+    import ideas_store
+    pid = request.match_info.get("project_id", "")
+    try:
+        body = await request.json()
+        url = (body.get("url") or "").strip()
+        if not url:
+            return web.json_response({"error": "url required"}, status=400)
+        export_url = _drive_export_url(url)
+        timeout = __import__("aiohttp").ClientTimeout(total=20)
+        async with __import__("aiohttp").ClientSession(timeout=timeout) as session:
+            async with session.get(export_url, allow_redirects=True) as response:
+                if response.status != 200:
+                    raise ValueError("Drive could not read this file. Check that the link is shared publicly.")
+                raw = await response.content.read(2_000_001)
+        if len(raw) > 2_000_000:
+            raise ValueError("Drive file is too large (maximum 2 MB)")
+        name = (body.get("name") or "Google Drive document").strip()
+        text = raw.decode("utf-8", errors="replace")
+        # A private Drive page is HTML; storing it would pollute LLM context.
+        if "accounts.google.com" in text[:4_000] or "Sign in" in text[:1_000]:
+            raise ValueError("Drive requires access. Share the document publicly, then try again.")
+        source = ideas_store.add_project_source(pid, name=name, source_type="drive", content=text, url=url)
+        return web.json_response({"ok": True, "source": source}, status=201)
+    except KeyError as exc:
+        return web.json_response({"error": str(exc)}, status=404)
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    except Exception as exc:
+        logger.exception("Drive source import error")
+        return web.json_response({"error": str(exc)}, status=500)
+
+
+async def ideas_source_delete_handler(request):
+    import ideas_store
+    try:
+        removed = ideas_store.remove_project_source(
+            request.match_info.get("project_id", ""), request.match_info.get("source_id", "")
+        )
+        if not removed:
+            return web.json_response({"error": "Source not found"}, status=404)
+        return web.json_response({"ok": True})
+    except KeyError as exc:
+        return web.json_response({"error": str(exc)}, status=404)
+
+
+async def ideas_discussion_handler(request):
+    import ideas_store
+    pid = request.match_info.get("project_id", "")
+    try:
+        body = await request.json()
+        discussion = ideas_store.create_project_discussion(
+            pid, body.get("question", ""), body.get("invited_agents", []), body.get("initiator", "LLM Idea Editor")
+        )
+        return web.json_response({"ok": True, "discussion": discussion}, status=201)
+    except KeyError as exc:
+        return web.json_response({"error": str(exc)}, status=404)
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+
+
 async def ideas_drive_connect_handler(request):
     """Conectar un archivo de Google Drive a un proyecto.
     Body: { project_id, drive_file_id, drive_file_url, drive_file_name }
@@ -224,6 +371,11 @@ def register_ideas_routes(app, cors=None):
         app.router.add_delete("/api/ideas/projects/{project_id}", ideas_project_delete_handler),
         app.router.add_post("/api/ideas/projects/{project_id}/drive", ideas_drive_connect_handler),
         app.router.add_delete("/api/ideas/projects/{project_id}/drive", ideas_drive_disconnect_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/sources/local", ideas_local_source_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/sources/drive", ideas_drive_source_handler),
+        app.router.add_delete("/api/ideas/projects/{project_id}/sources/{source_id}", ideas_source_delete_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/chat", ideas_project_chat_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/discussions", ideas_discussion_handler),
         app.router.add_post("/api/ideas/items", ideas_item_create_handler),
         app.router.add_patch("/api/ideas/items/{idea_id}", ideas_item_patch_handler),
         app.router.add_delete("/api/ideas/items/{idea_id}", ideas_item_delete_handler),

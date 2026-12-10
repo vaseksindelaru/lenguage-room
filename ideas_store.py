@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import threading
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -14,7 +15,7 @@ logger = logging.getLogger("ideas_store")
 
 IDEAS_DIR = Path.home() / ".english-bot"
 IDEAS_PATH = IDEAS_DIR / "ideas_store.json"
-_store_lock = threading.Lock()
+_store_lock = threading.RLock()
 
 DEFAULT_PROJECTS: List[Dict[str, Any]] = [
     {
@@ -95,6 +96,8 @@ def _default_store() -> Dict[str, Any]:
         entry.setdefault("drive_file_id", "")
         entry.setdefault("drive_file_url", "")
         entry.setdefault("drive_file_name", "")
+        entry.setdefault("sources", [])
+        entry.setdefault("chat_history", [])
         entry["created_at"] = now
         projects.append(entry)
     return {
@@ -102,6 +105,7 @@ def _default_store() -> Dict[str, Any]:
         "next_seq": 1,
         "projects": projects,
         "ideas": [],
+        "discussions": [],
     }
 
 
@@ -140,11 +144,14 @@ def load_store() -> Dict[str, Any]:
         if not data.get("projects"):
             data["projects"] = _default_store()["projects"]
         data.setdefault("ideas", [])
+        data.setdefault("discussions", [])
         # Asegurar campos drive en proyectos existentes
         for proj in data.get("projects", []):
             proj.setdefault("drive_file_id", "")
             proj.setdefault("drive_file_url", "")
             proj.setdefault("drive_file_name", "")
+            proj.setdefault("sources", [])
+            proj.setdefault("chat_history", [])
         return copy.deepcopy(data)
 
 
@@ -173,7 +180,7 @@ def _slugify(text: str) -> str:
 
 def list_data() -> Dict[str, Any]:
     data = load_store()
-    return {"projects": data["projects"], "ideas": data["ideas"]}
+    return {"projects": data["projects"], "ideas": data["ideas"], "discussions": data.get("discussions", [])}
 
 
 def create_project(name: str, brand: str = "", repo: str = "", description: str = "") -> Dict[str, Any]:
@@ -206,6 +213,8 @@ def create_project(name: str, brand: str = "", repo: str = "", description: str 
             "drive_file_id": "",
             "drive_file_url": "",
             "drive_file_name": "",
+            "sources": [],
+            "chat_history": [],
             "created_at": _now_iso(),
         }
         data.setdefault("projects", []).append(project)
@@ -231,6 +240,129 @@ def update_project(project_id: str, fields: Dict[str, Any]) -> Optional[Dict[str
                 proj[k] = val
         _save_unlocked(data)
         return proj
+
+
+def _project_or_raise(data: Dict[str, Any], project_id: str) -> Dict[str, Any]:
+    project = next((p for p in data.get("projects", []) if p.get("id") == project_id), None)
+    if not project:
+        raise KeyError(f"Project {project_id} not found")
+    project.setdefault("sources", [])
+    return project
+
+
+def add_project_source(
+    project_id: str,
+    *,
+    name: str,
+    source_type: str,
+    content: str,
+    url: str = "",
+) -> Dict[str, Any]:
+    """Attach extracted text to a project so it can be used as LLM context."""
+    clean_name = (name or "Documento").strip()[:160]
+    clean_content = (content or "").strip()
+    if not clean_content:
+        raise ValueError("The document did not contain readable text")
+    # Keep the persistent store small enough to remain responsive, while retaining
+    # a substantial amount of useful context per source.
+    clean_content = clean_content[:120_000]
+    if source_type not in {"local", "drive"}:
+        raise ValueError("Unsupported source type")
+    with _store_lock:
+        data = load_store()
+        project = _project_or_raise(data, project_id)
+        source = {
+            "id": f"src-{uuid.uuid4().hex[:10]}",
+            "name": clean_name,
+            "type": source_type,
+            "url": (url or "").strip(),
+            "content": clean_content,
+            "created_at": _now_iso(),
+        }
+        project["sources"].append(source)
+        _save_unlocked(data)
+        return source
+
+
+def remove_project_source(project_id: str, source_id: str) -> bool:
+    with _store_lock:
+        data = load_store()
+        project = _project_or_raise(data, project_id)
+        before = len(project["sources"])
+        project["sources"] = [s for s in project["sources"] if s.get("id") != source_id]
+        if len(project["sources"]) == before:
+            return False
+        _save_unlocked(data)
+        return True
+
+
+def create_project_discussion(
+    project_id: str, question: str, invited_agents: List[str], initiator: str = "LLM Idea Editor"
+) -> Dict[str, Any]:
+    """Queue a moderated project discussion for the Discord bot process."""
+    clean_question = (question or "Analizad esta idea y proponed los siguientes pasos.").strip()
+    with _store_lock:
+        data = load_store()
+        project = _project_or_raise(data, project_id)
+        valid_agents = {"Alex", "Maya", "Jordan", "Sam", "Casete"}
+        invitees = [a for a in dict.fromkeys(invited_agents or []) if a in valid_agents]
+        if not invitees:
+            invitees = ["Alex", "Maya", "Jordan"]
+        discussion = {
+            "id": f"disc-{uuid.uuid4().hex[:10]}",
+            "project_id": project_id,
+            "project_name": project.get("name", project_id),
+            "question": clean_question[:2_000],
+            "invited_agents": invitees,
+            "initiator": initiator,
+            "status": "pending",
+            "created_at": _now_iso(),
+            "transcript": [],
+        }
+        data.setdefault("discussions", []).append(discussion)
+        _save_unlocked(data)
+        return discussion
+
+
+def claim_pending_discussions() -> List[Dict[str, Any]]:
+    """Atomically claim pending discussions. Called only by the Discord bot."""
+    with _store_lock:
+        data = load_store()
+        pending = [d for d in data.get("discussions", []) if d.get("status") == "pending"]
+        for discussion in pending:
+            discussion["status"] = "running"
+            discussion["started_at"] = _now_iso()
+        if pending:
+            _save_unlocked(data)
+        return copy.deepcopy(pending)
+
+
+def finish_project_discussion(discussion_id: str, transcript: List[Dict[str, Any]], error: str = "") -> None:
+    with _store_lock:
+        data = load_store()
+        discussion = next((d for d in data.get("discussions", []) if d.get("id") == discussion_id), None)
+        if not discussion:
+            return
+        discussion["status"] = "failed" if error else "complete"
+        discussion["completed_at"] = _now_iso()
+        discussion["transcript"] = transcript[-20:]
+        if error:
+            discussion["error"] = error[:500]
+        _save_unlocked(data)
+
+
+def project_context(project: Dict[str, Any], max_chars: int = 18_000) -> str:
+    """Return labelled, bounded document context for an LLM request."""
+    chunks: List[str] = []
+    remaining = max_chars
+    for source in project.get("sources", []):
+        text = (source.get("content") or "").strip()
+        if not text or remaining <= 0:
+            continue
+        excerpt = text[:remaining]
+        chunks.append(f"Source: {source.get('name', 'Documento')} ({source.get('type', 'local')})\n{excerpt}")
+        remaining -= len(excerpt)
+    return "\n\n---\n\n".join(chunks) or "No project documents have been added yet."
 
 
 def delete_project(project_id: str) -> bool:
@@ -410,6 +542,7 @@ async def chat_with_idea_llm(
     idea_map = {i["id"]: i for i in data["ideas"]}
 
     primary_proj = proj_map.get(idea.get("project_id", ""), {})
+    source_context = project_context(primary_proj)
     rel_projs = [
         f"{proj_map[pid]['name']} ({proj_map[pid].get('brand', pid)}): {proj_map[pid].get('description', '')}"
         for pid in idea.get("related_projects", []) if pid in proj_map
@@ -432,6 +565,8 @@ async def chat_with_idea_llm(
         f"Repo: {primary_proj.get('repo', '')} — {primary_proj.get('description', '')}\n"
         f"Correlated Projects: {', '.join(rel_projs) if rel_projs else 'None'}\n"
         f"Correlated Ideas: {', '.join(rel_ideas) if rel_ideas else 'None'}\n\n"
+        f"Project document sources (use these as factual context; say when they do not answer the question):\n"
+        f"\"\"\"\n{source_context}\n\"\"\"\n\n"
         f"Current Idea Document:\n\"\"\"\n{idea.get('doc', '')}\n\"\"\"\n\n"
         f"Instructions:\n"
         f"- Help the user clarify, structure, challenge, or expand this idea.\n"
@@ -487,3 +622,46 @@ async def chat_with_idea_llm(
         "suggested_doc": suggested_doc,
         "idea": idea,
     }
+
+
+async def chat_with_project_llm(project_id: str, user_message: str, lang: str = "es") -> Dict[str, Any]:
+    """Project-level LLM editor, grounded in its attached document sources."""
+    from llm_client import call_openrouter
+
+    message = (user_message or "").strip()
+    if not message:
+        raise ValueError("Message is required")
+    data = load_store()
+    project = _project_or_raise(data, project_id)
+    language = _LANG_NAMES.get(lang if lang in _LANG_NAMES else "es", _LANG_NAMES["es"])
+    ideas = [i for i in data.get("ideas", []) if i.get("project_id") == project_id]
+    idea_summary = "\n".join(f"- {i['id']}: {i.get('title', '')}" for i in ideas) or "No ideas yet."
+    system = (
+        "You are the LLM Idea Editor and project facilitator. "
+        f"Respond always in {language}.\n"
+        f"Project: {project.get('name')} ({project.get('brand', project_id)})\n"
+        f"Description: {project.get('description', '')}\n"
+        f"Ideas in this project:\n{idea_summary}\n\n"
+        "Attached sources are factual context. Clearly distinguish facts from assumptions.\n"
+        f"SOURCES:\n\"\"\"\n{project_context(project)}\n\"\"\"\n\n"
+        "Help to analyse, structure and improve the project. You can suggest a focused Discord expert discussion "
+        "when the user needs competing perspectives. Be concise and practical."
+    )
+    history = project.setdefault("chat_history", [])
+    messages = [{"role": h["role"], "content": h["content"]} for h in history[-10:]]
+    messages.append({"role": "user", "content": message})
+    reply = await call_openrouter(messages, system=system, temperature=0.6, max_tokens=900)
+    if not reply:
+        reply = {
+            "es": "No pude contactar con el LLM en este momento. Inténtalo de nuevo en unos segundos.",
+            "en": "I could not reach the LLM right now. Please try again in a moment.",
+            "de": "Ich konnte das LLM gerade nicht erreichen. Bitte versuche es gleich noch einmal.",
+        }.get(lang, "No pude contactar con el LLM en este momento.")
+    now = _now_iso()
+    history.extend([
+        {"role": "user", "content": message, "ts": now},
+        {"role": "assistant", "content": reply.strip(), "ts": now},
+    ])
+    project["chat_history"] = history[-40:]
+    _save_unlocked(data)
+    return {"ok": True, "reply": reply.strip(), "project": project}
