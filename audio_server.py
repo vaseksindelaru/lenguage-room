@@ -709,23 +709,17 @@ _LANG_NAMES = {
 
 
 def _dict_llm_sync(system: str, user: str) -> str:
-    """Llamada bloqueante al primer proveedor vivo (Cerebras). Se ejecuta en thread."""
-    from openai import OpenAI
-    key = os.getenv("CEREBRAS_API_KEY")
-    if not key:
-        raise RuntimeError("CEREBRAS_API_KEY no configurada")
-    client = OpenAI(api_key=key, base_url="https://api.cerebras.ai/v1", max_retries=0)
-    resp = client.chat.completions.create(
-        model="gpt-oss-120b",
-        messages=[
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ],
-        temperature=0.2,
-        max_tokens=400,
-        timeout=20,
-    )
-    return resp.choices[0].message.content
+    """Llamada bloqueante al primer proveedor vivo (misma cadena que el chat).
+
+    Antes usaba solo Cerebras; ahora usa el router LLM del app (OpenRouter, SubQ,
+    Ollama…) para que la traducción no dependa de una clave concreta.
+    """
+    import asyncio
+    from llm_client import call_openrouter
+    return asyncio.run(call_openrouter(
+        [{"role": "user", "content": user}],
+        system=system, temperature=0.2, max_tokens=1500,
+    )) or ""
 
 
 def _parse_json_block(raw: str) -> dict:
@@ -807,9 +801,9 @@ async def dict_translate_handler(request):
 
     raw = None
     try:
-        raw = await asyncio.wait_for(asyncio.to_thread(_dict_llm_sync, system, user), timeout=12)
+        raw = await asyncio.wait_for(asyncio.to_thread(_dict_llm_sync, system, user), timeout=60)
     except Exception as e:
-        logger.warning(f"⚠️ dict translate (cerebras) falló: {e}")
+        logger.warning(f"⚠️ dict translate (LLM) falló: {e!r}")
 
     if not raw:
         # Fallback sin LLM: traducción directa multilingüe (en paralelo)
@@ -852,6 +846,18 @@ async def dict_image_import_handler(request):
 
 # ─── Server Setup ──────────────────────────────────────────────────────────
 @web.middleware
+async def no_cache_static_middleware(request, handler):
+    """Los .js/.css se revalidan: aiohttp sirve siempre 304 con ETag y el
+    navegador se queda con la versión vieja tras editar la app."""
+    response = await handler(request)
+    if request.path.startswith('/static/') and request.path.rsplit('.', 1)[-1] in ('js', 'css'):
+        response.headers.pop('Etag', None)
+        response.headers.pop('Last-Modified', None)
+        response.headers['Cache-Control'] = 'no-cache, must-revalidate'
+    return response
+
+
+@web.middleware
 async def error_middleware(request, handler):
     try:
         return await handler(request)
@@ -863,7 +869,7 @@ async def error_middleware(request, handler):
 
 async def start_audio_server():
     """Start the aiohttp server."""
-    app = web.Application()
+    app = web.Application(middlewares=[no_cache_static_middleware])
     
     # Setup CORS
     cors = aiohttp_cors.setup(app, defaults={

@@ -28,6 +28,9 @@ export class DictionaryManager {
     }));
     this.customWords = [];
     this.pinnedSet = new Set();      // Set of word strings that are pinned
+    // Listas propias: la lista 'default' es todo lo que no está en otra lista.
+    this.lists = [];
+    this.activeList = 'default';
     this.loadFromLocalStorage();
     this._loadBaseWordsSceneRefs(); // Load scene refs for base words
   }
@@ -88,6 +91,22 @@ export class DictionaryManager {
       console.error('Error loading pinned words from localStorage:', err);
       this.pinnedSet = new Set();
     }
+
+    try {
+      const lists = localStorage.getItem('dictionaryLists');
+      if (lists) {
+        const data = JSON.parse(lists);
+        this.lists = Array.isArray(data.lists) ? data.lists : [];
+        this.activeList = data.active || 'default';
+        if (this.activeList !== 'default' && !this.lists.some(l => l.name === this.activeList)) {
+          this.activeList = 'default';
+        }
+      }
+    } catch (err) {
+      console.error('Error loading dictionary lists from localStorage:', err);
+      this.lists = [];
+      this.activeList = 'default';
+    }
   }
 
   /**
@@ -99,6 +118,90 @@ export class DictionaryManager {
     } catch (err) {
       console.error('Error saving custom words to localStorage:', err);
     }
+  }
+
+  /**
+   * Guardar listas propias y la lista activa
+   */
+  saveListsToLocalStorage() {
+    try {
+      localStorage.setItem('dictionaryLists', JSON.stringify({
+        lists: this.lists, active: this.activeList,
+      }));
+    } catch (err) {
+      console.error('Error saving dictionary lists to localStorage:', err);
+    }
+  }
+
+  /** Nombres de listas disponibles (siempre incluye 'default'). */
+  getLists() {
+    return ['default', ...this.lists.map(l => l.name)];
+  }
+
+  /** Crear una lista nueva (vacía) y activarla. */
+  createList(name) {
+    const clean = (name || '').trim();
+    if (!clean) return { ok: false, error: 'El nombre no puede quedar vacío' };
+    if (this.getLists().some(n => n.toLowerCase() === clean.toLowerCase())) {
+      return { ok: false, error: `La lista "${clean}" ya existe` };
+    }
+    this.lists.push({ name: clean, addedAt: Date.now() });
+    this.activeList = clean;
+    this.saveListsToLocalStorage();
+    return { ok: true, name: clean };
+  }
+
+  /** Renombrar una lista (mueve también sus palabras). */
+  renameList(oldName, newName) {
+    const clean = (newName || '').trim();
+    const list = this.lists.find(l => l.name === oldName);
+    if (!list || !clean) return { ok: false, error: 'Lista no válida' };
+    if (this.getLists().some(n => n.toLowerCase() === clean.toLowerCase() && n !== oldName)) {
+      return { ok: false, error: `La lista "${clean}" ya existe` };
+    }
+    list.name = clean;
+    this.customWords.forEach(w => { if (w.list === oldName) w.list = clean; });
+    if (this.activeList === oldName) this.activeList = clean;
+    this.saveToLocalStorage();
+    this.saveListsToLocalStorage();
+    return { ok: true, name: clean };
+  }
+
+  /** Borrar una lista: sus palabras quedan en 'default' (no se pierden). */
+  deleteList(name) {
+    const idx = this.lists.findIndex(l => l.name === name);
+    if (idx < 0) return { ok: false, error: 'La lista no existe' };
+    this.lists.splice(idx, 1);
+    this.customWords.forEach(w => { if (w.list === name) w.list = 'default'; });
+    if (this.activeList === name) this.activeList = 'default';
+    this.saveToLocalStorage();
+    this.saveListsToLocalStorage();
+    return { ok: true };
+  }
+
+  /** Activar una lista (filtra el diccionario a sus palabras; 'all' = todas). */
+  setActiveList(name) {
+    if (name !== 'all' && !this.getLists().includes(name)) return false;
+    this.activeList = name;
+    this.saveListsToLocalStorage();
+    return true;
+  }
+
+  /** ¿La palabra pertenece a la lista activa? ('default' = sin lista, 'all' = todas). */
+  _inActiveList(w) {
+    if (this.activeList === 'all') return true;
+    if (this.activeList === 'default') return !w.list || w.list === 'default';
+    return w.list === this.activeList;
+  }
+
+  /** Mover una palabra a otra lista (por palabra, sobre el objeto real). */
+  moveWordToList(word, listName) {
+    if (listName !== 'default' && !this.getLists().includes(listName)) return false;
+    const w = this.customWords.find(x => x.word === word);
+    if (!w) return false;
+    w.list = listName;
+    this.saveToLocalStorage();
+    return true;
   }
 
   /**
@@ -163,9 +266,10 @@ export class DictionaryManager {
    * @param {string} sceneRef - Referencia de escena, ej: 'H2/E3'
    */
   addWord(word, translation, category = 'general', example = '', translation1 = '', translation2 = '', sceneRef = '') {
-    // Verificar si ya existe
+    // Verificar si ya existe (solo dentro de la lista activa: "assignment" puede
+    // vivir en listas distintas con traducciones distintas).
     const exists = this.getAll().find(
-      w => w.word.toLowerCase() === word.toLowerCase()
+      w => w.word.toLowerCase() === word.toLowerCase() && this._inActiveList(w)
     );
 
     if (exists) {
@@ -181,6 +285,7 @@ export class DictionaryManager {
       category: category || 'general',
       example: example || '',
       sceneRef: sceneRef || '',
+      list: this.activeList || 'default',
       addedAt: Date.now(),
       isCustom: true
     });

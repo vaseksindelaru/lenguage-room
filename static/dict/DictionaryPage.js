@@ -124,7 +124,7 @@ export class DictionaryPage {
 
   _getFiltered() {
     const term = (document.getElementById('dict-search')?.value || '').toLowerCase().trim();
-    let all = this.dictionary.getAll();
+    let all = this.dictionary.getAll().filter(w => this.dictionary._inActiveList(w));
 
     // Filtro por escena
     if (this._sceneFilter !== 'all') {
@@ -137,7 +137,7 @@ export class DictionaryPage {
     if (term) {
       all = all.filter(w =>
         w.word.toLowerCase().includes(term) ||
-        w.translation.toLowerCase().includes(term) ||
+        (w.translation || '').toLowerCase().includes(term) ||
         (w.category && w.category.toLowerCase().includes(term)) ||
         (w.sceneRef && w.sceneRef.toLowerCase().includes(term))
       );
@@ -247,6 +247,7 @@ export class DictionaryPage {
           <button class="dict-icon-btn dict-rec-btn ${hasRec ? 'has-rec' : ''}" data-rec="${this._escAttr(w.word)}" title="Grabar">🎙️</button>
           ${hasRec ? `<button class="dict-icon-btn dict-play-btn" data-play="${this._escAttr(w.word)}" title="Reproducir">▶️</button>` : ''}
           <button class="dict-icon-btn dict-edit-btn" data-edit="${this._escAttr(w.word)}" title="Editar">✏️</button>
+          ${w.isCustom ? `<button class="dict-icon-btn dict-move-btn" data-move="${this._escAttr(w.word)}" title="Mover a otra lista (${this._escAttr(w.list || 'default')})">📁</button>` : ''}
           ${w.isCustom ? `<button class="dict-icon-btn dict-del-btn" data-del="${this._escAttr(w.word)}" title="Eliminar">🗑️</button>` : ''}
         </div>
       </div>`;
@@ -258,9 +259,11 @@ export class DictionaryPage {
   }
 
   _updateStats(words) {
-    const total = this.dictionary.getAll().length;
-    const custom = this.dictionary.getCustomWords().length;
-    const pinned = this.dictionary.getPinnedWords().length;
+    // Cuenta solo la lista activa: el total global confundía al cambiar de lista.
+    const inList = this.dictionary.getAll().filter(w => this.dictionary._inActiveList(w));
+    const total = inList.length;
+    const custom = this.dictionary.getCustomWords().filter(w => this.dictionary._inActiveList(w)).length;
+    const pinned = this.dictionary.getPinnedWords().filter(w => this.dictionary._inActiveList(w)).length;
     const found = words ? words.length : total;
     const statsEl = document.getElementById('dict-stats');
     if (statsEl) {
@@ -268,8 +271,10 @@ export class DictionaryPage {
       const mLabel = i18n.t('dict_stats_mine');
       const sLabel = i18n.t('dict_stats_study');
       const fLabel = i18n.t('dict_stats_filtered');
+      const lLabel = this.dictionary.activeList && this.dictionary.activeList !== 'default'
+        ? ` · 📁 ${this.dictionary.activeList === 'all' ? 'todas' : this.dictionary.activeList}` : '';
 
-      let text = `${total} ${wLabel} · ${custom} ${mLabel} · 📌${pinned} ${sLabel}`;
+      let text = `${total} ${wLabel} · ${custom} ${mLabel} · 📌${pinned} ${sLabel}${lLabel}`;
       if (found < total) text += ` · ${found} ${fLabel}`;
       statsEl.textContent = text;
     }
@@ -431,6 +436,14 @@ export class DictionaryPage {
         e.stopPropagation();
         const word = e.currentTarget.dataset.del;
         this._deleteWord(word);
+      });
+    });
+
+    // Move-to-list buttons
+    listEl.querySelectorAll('.dict-move-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._moveWordToList(e.currentTarget.dataset.move);
       });
     });
 
@@ -1284,6 +1297,7 @@ export class DictionaryPage {
            <button id="maint-autofill-btn" class="dict-modal-save" style="width: 100%; margin-bottom: 8px; background: #22c55e;">✨ AUTO-RELLENAR TRADUCCIONES</button>
            <button id="maint-migrate-btn" class="dict-modal-save" style="width: 100%; margin-bottom: 8px; background: #6366f1;">🧹 MIGRAR DICCIONARIO ANTIGUO</button>
            <button id="maint-swap-all" class="dict-modal-save" style="width: 100%; margin-bottom: 8px; background: #4f46e5;">⇄ INTERCAMBIAR T1/T2 (TODO)</button>
+           <button id="maint-log-btn" class="dict-modal-save" style="width: 100%; margin-bottom: 8px; background: #475569;">📜 HISTORIAL DE AVISOS</button>
            <button id="maint-clear-custom" class="dict-modal-cancel" style="width: 100%; margin-bottom: 8px;">🗑️ ${i18n.t('dict_btn_clear_custom').toUpperCase()}</button>
            <button id="maint-clear-all" class="dict-btn-danger" style="width: 100%; height: 32px;">⚠️ ${i18n.t('dict_btn_clear_all').toUpperCase()}</button>
         </div>
@@ -1418,6 +1432,11 @@ export class DictionaryPage {
       modal.remove();
       if (this.input?.keyboard) this.input.keyboard.enabled = true;
     });
+
+    // Historial de avisos
+    modal.querySelector('#maint-log-btn')?.addEventListener('click', () => {
+      this._openLogModal();
+    });
   }
 
   /* ── Translate + Add ────────────────────────────────── */
@@ -1426,7 +1445,6 @@ export class DictionaryPage {
     const sourceEl = document.getElementById(sourceField);
     const word = (sourceEl?.value || '').trim();
     if (!word || this._isTranslating) return;
-
     const wordEl = document.getElementById('dict-in-word');
     const transEl = document.getElementById('dict-in-trans');
     const t2El = document.getElementById('dict-in-t2');
@@ -1434,9 +1452,14 @@ export class DictionaryPage {
     const exEl = document.getElementById('dict-in-ex');
 
     // Si el usuario ya rellenó la traducción principal manualmente, no sobreescribir
-    if (sourceField === 'dict-in-word' && transEl && transEl.value.trim().length > 0) return;
+    // (pero un alta pendiente debe resolverse igualmente).
+    if (sourceField === 'dict-in-word' && transEl && transEl.value.trim().length > 0) {
+      if (this._pendingAdd) { this._pendingAdd = false; this._addWord(); }
+      return;
+    }
 
     this._isTranslating = true;
+    this._updateAddBtn();
     this._showToast('🔍 Traduciendo...');
 
     try {
@@ -1479,12 +1502,109 @@ export class DictionaryPage {
       if (exEl) exEl.value = data.example || '';
 
       this._showToast('✨ Traducida automáticamente');
+      // Alta pendiente (el usuario pulsó ADD mientras se traducía)
+      if (this._pendingAdd) {
+        this._pendingAdd = false;
+        this._addWord();
+      }
     } catch (err) {
       console.error('Translation error:', err);
+      this._pendingAdd = false;
       this._showToast('⚠️ No se pudo traducir');
     } finally {
       this._isTranslating = false;
+      this._updateAddBtn();
     }
+  }
+
+  /* ── Listas del diccionario ───────────────────────── */
+
+  _renderListsBar() {
+    const sel = document.getElementById('dict-list-select');
+    if (!sel) return;
+    const active = this.dictionary.activeList || 'default';
+    const opts = ['<option value="all" ' + (active === 'all' ? 'selected' : '') + '>🌐 Todas las listas</option>',
+      ...this.dictionary.getLists().map(name =>
+        `<option value="${this._escAttr(name)}" ${name === active ? 'selected' : ''}>${name === 'default' ? '📖 default (general)' : '📁 ' + this._esc(name)}</option>`)];
+    sel.innerHTML = opts.join('');
+    const del = document.getElementById('dict-list-delete');
+    const ren = document.getElementById('dict-list-rename');
+    const isDefault = active === 'default' || active === 'all';
+    if (del) del.disabled = isDefault;
+    if (ren) ren.disabled = isDefault;
+  }
+
+  _switchList(name) {
+    if (!this.dictionary.setActiveList(name)) return;
+    this._renderListsBar();
+    this._renderWordList();
+  }
+
+  _newList() {
+    const name = prompt('Nombre de la lista nueva (p. ej. Trabajo, Viajes, Phrasal verbs):');
+    if (name === null) return;
+    const res = this.dictionary.createList(name);
+    if (!res.ok) { this._showToast('⚠️ ' + res.error); return; }
+    this._renderListsBar();
+    this._renderWordList();
+    this._showToast(`✔ Lista "${res.name}" creada y activa`);
+  }
+
+  _renameList() {
+    const active = this.dictionary.activeList;
+    if (active === 'default') return;
+    const name = prompt('Nuevo nombre para la lista:', active);
+    if (name === null) return;
+    const res = this.dictionary.renameList(active, name);
+    if (!res.ok) { this._showToast('⚠️ ' + res.error); return; }
+    this._renderListsBar();
+    this._renderWordList();
+    this._showToast(`✔ Lista renombrada a "${res.name}"`);
+  }
+
+  _deleteList() {
+    const active = this.dictionary.activeList;
+    if (active === 'default') return;
+    if (!confirm(`¿Borrar la lista "${active}"? Sus palabras pasan a default, no se pierden.`)) return;
+    this.dictionary.deleteList(active);
+    this._renderListsBar();
+    this._renderWordList();
+    this._showToast('✔ Lista borrada; sus palabras están en default');
+  }
+
+  /** El botón principal refleja la acción real: traducir o añadir. */
+  _updateAddBtn() {
+    const btn = document.getElementById('dict-add-btn');
+    if (!btn) return;
+    // Aviso breve de resultado en el propio botón (3,5 s), luego vuelve al estado.
+    if (this._btnFlash) {
+      btn.textContent = this._btnFlash;
+      btn.disabled = true;
+      return;
+    }
+    const word = (document.getElementById('dict-in-word')?.value || '').trim();
+    const t1 = (document.getElementById('dict-in-trans')?.value || '').trim();
+    if (this._isTranslating) {
+      btn.textContent = '⏳ Traduciendo…';
+      btn.disabled = true;
+    } else if (word && !t1) {
+      btn.textContent = '🔍 Traducir + añadir';
+      btn.disabled = false;
+    } else {
+      btn.textContent = '+ ADD';
+      btn.disabled = !word;
+    }
+  }
+
+  /** Muestra un resultado en el botón durante 3,5 s y restaura su estado. */
+  _flashAddBtn(text) {
+    this._btnFlash = text;
+    this._updateAddBtn();
+    clearTimeout(this._btnFlashT);
+    this._btnFlashT = setTimeout(() => {
+      this._btnFlash = '';
+      this._updateAddBtn();
+    }, 3500);
   }
 
   _addWord() {
@@ -1501,13 +1621,34 @@ export class DictionaryPage {
     const ex = (exEl?.value || '').trim();
 
     if (!word || !trans) {
-      this._showToast('⚠️ Completa la palabra y la traducción');
+      // Falta la traducción: si hay palabra, se traduce y se añade al terminar
+      // (cubre el clic en ADD y la tecla Enter antes de que traduzca).
+      if (word) {
+        this._pendingAdd = true;
+        this._showToast('⏳ Traduciendo… añado en cuanto termine');
+        this._translateWord('dict-in-word', 'de').then(() => {
+          // Si la traducción no llegó (error o palabra ya traducida antes),
+          // el alta pendiente se resuelve igual para no dejar el aviso colgado.
+          if (this._pendingAdd && !this._isTranslating) {
+            this._pendingAdd = false;
+            this._addWord();
+          }
+        });
+      } else {
+        this._showToast('⚠️ Escribe una palabra');
+      }
       return;
     }
 
     const ok = this.dictionary.addWord(word, trans, cat, ex, trans, t2);
     if (ok) {
-      this._showToast(`✔ "${word}" agregada`);
+      const listName = this.dictionary.activeList;
+      const where = listName === 'all' ? 'default'
+        : (listName === 'default' ? 'default' : `la lista “${listName}”`);
+      this._showToast(`✔ "${word}" agregada a ${where}`);
+      // Con «Todas las listas» la palabra nueva se guarda en default y se
+      // muestra igual; con una lista concreta activa, se ve al instante.
+      if (listName === 'all') this.dictionary.setActiveList('default');
       if (wordEl) wordEl.value = '';
       if (transEl) transEl.value = '';
       if (t2El) t2El.value = '';
@@ -1518,9 +1659,29 @@ export class DictionaryPage {
       if (extraRows) extraRows.classList.add('hidden');
 
       wordEl?.focus();
+      this._renderListsBar();
       this._renderWordList();
+      this._flashAddBtn('✔ Añadida');
     } else {
-      this._showToast(`⚠️ "${word}" ya existe`);
+      this._flashAddBtn('⚠️ Ya existe');
+      this._showToast(`⚠️ "${word}" ya existe en esta lista`);
+    }
+  }
+
+  _moveWordToList(word) {
+    const w = this.dictionary.getCustomWords().find(x => x.word === word);
+    if (!w) return;
+    const lists = this.dictionary.getLists();
+    const current = w.list || 'default';
+    const ans = prompt(`Mover “${word}” (ahora en ${current}).\nEscribe el destino: ${lists.join(', ')}`,
+      current);
+    if (ans === null) return;
+    const dest = ans.trim();
+    if (dest !== 'default' && !lists.includes(dest)) { this._showToast(`⚠️ La lista “${dest}” no existe`); return; }
+    if (dest === current) return;
+    if (this.dictionary.moveWordToList(word, dest)) {
+      this._showToast(`✔ “${word}” movida a ${dest}`);
+      this._renderWordList();
     }
   }
 
@@ -1545,16 +1706,61 @@ export class DictionaryPage {
   /* ── Toast ──────────────────────────────────────────── */
 
   _showToast(msg) {
-    let toast = document.getElementById('dict-toast');
-    if (!toast) {
-      toast = document.createElement('div');
-      toast.id = 'dict-toast';
-      this._overlay?.appendChild(toast);
-    }
-    toast.textContent = msg;
-    toast.classList.add('visible');
-    clearTimeout(toast._t);
-    toast._t = setTimeout(() => toast.classList.remove('visible'), 3500);
+    // Sin mensajes en pantalla: solo historial (⚙️ Opciones → Historial de avisos).
+    // El botón principal ya indica el estado (traduciendo…) y el resultado de un alta.
+    this._logEvent(msg);
+    return;
+  }
+
+  /** Historial de avisos del diccionario (persistente, últimos 200). */
+  _logEvent(msg) {
+    try {
+      const log = JSON.parse(localStorage.getItem('dictionaryLog') || '[]');
+      log.unshift({ msg: String(msg), at: Date.now(), list: this.dictionary?.activeList || 'default' });
+      localStorage.setItem('dictionaryLog', JSON.stringify(log.slice(0, 200)));
+    } catch (e) { /* almacenamiento lleno o corrupto: el aviso no se rompe */ }
+  }
+
+  getLog() {
+    try { return JSON.parse(localStorage.getItem('dictionaryLog') || '[]'); }
+    catch (e) { return []; }
+  }
+
+  clearLog() {
+    localStorage.removeItem('dictionaryLog');
+  }
+
+  _openLogModal() {
+    if (document.getElementById('dict-log-modal')) return;
+    const rows = this.getLog().map(e => {
+      const d = new Date(e.at);
+      const when = d.toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+      const list = e.list && e.list !== 'default' ? ` · 📁 ${this._esc(e.list)}` : '';
+      return `<div style="display:flex;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:12px;">
+        <span style="color:#64748b;flex-shrink:0;">${when}</span>
+        <span style="color:#cbd5e1;flex:1;">${this._esc(e.msg)}</span>
+        <span style="color:#64748b;flex-shrink:0;">${list}</span>
+      </div>`;
+    }).join('') || '<div style="color:#64748b;font-size:12px;padding:8px 0;">Sin avisos todavía.</div>';
+
+    const modal = document.createElement('div');
+    modal.id = 'dict-log-modal';
+    modal.innerHTML = `
+      <div class="dict-modal-backdrop"></div>
+      <div class="dict-modal-content">
+        <div class="dict-modal-title">📜 HISTORIAL DE AVISOS</div>
+        <div class="dict-modal-fields" style="max-height:320px;overflow-y:auto;margin-bottom:10px;">${rows}</div>
+        <div class="dict-modal-actions">
+          <button id="log-clear-btn" class="dict-modal-cancel">🗑️ BORRAR HISTORIAL</button>
+          <button id="log-close-btn" class="dict-modal-save">CERRAR</button>
+        </div>
+      </div>`;
+    this._overlay.appendChild(modal);
+    modal.querySelector('.dict-modal-backdrop').addEventListener('click', () => modal.remove());
+    modal.querySelector('#log-close-btn').addEventListener('click', () => modal.remove());
+    modal.querySelector('#log-clear-btn').addEventListener('click', () => {
+      if (confirm('¿Borrar el historial de avisos?')) { this.clearLog(); modal.remove(); }
+    });
   }
 
   /* ── Close ──────────────────────────────────────────── */
@@ -1630,6 +1836,11 @@ export class DictionaryPage {
 
     // Add button
     document.getElementById('dict-add-btn')?.addEventListener('click', () => this._addWord());
+    // El botón dice lo que va a hacer según lo que haya escrito
+    ['dict-in-word', 'dict-in-trans'].forEach(id => {
+      document.getElementById(id)?.addEventListener('input', () => this._updateAddBtn());
+    });
+    this._updateAddBtn();
 
     // Clear button
     document.getElementById('dict-clear-btn')?.addEventListener('click', () => this._clearForm());
@@ -1644,6 +1855,13 @@ export class DictionaryPage {
 
     // Maintenance button (Gestor options)
     document.getElementById('dict-maint-btn')?.addEventListener('click', () => this._openMaintenanceModal());
+
+    // Listas
+    document.getElementById('dict-list-select')?.addEventListener('change', (e) => this._switchList(e.target.value));
+    document.getElementById('dict-list-new')?.addEventListener('click', () => this._newList());
+    document.getElementById('dict-list-rename')?.addEventListener('click', () => this._renameList());
+    document.getElementById('dict-list-delete')?.addEventListener('click', () => this._deleteList());
+    this._renderListsBar();
 
     // Auto-translate on blur
     document.getElementById('dict-in-word')?.addEventListener('blur', (e) => {
@@ -1785,6 +2003,16 @@ export class DictionaryPage {
             <button id="dict-settings-btn" class="dict-header-btn" title="Configuración de traducciones">⚙️</button>
             <button id="dict-back-btn" class="dict-back">✕ ${i18n.t('dict_close')}</button>
           </div>
+        </div>
+
+        <!-- Listas del diccionario -->
+        <div id="dict-lists-bar" class="${this._viewMode === 'study' ? 'dict-section-hidden' : ''}"
+             style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 14px;border-bottom:1px solid rgba(255,255,255,.08);">
+          <span style="font-size:11px;color:#888;">LISTA:</span>
+          <select id="dict-list-select" style="background:#1e293b;color:#f1f5f9;border:1px solid rgba(255,255,255,.15);border-radius:6px;padding:4px 8px;font-size:12px;"></select>
+          <button id="dict-list-new" class="dict-header-btn" title="Crear lista nueva" style="font-size:12px;">＋ Nueva</button>
+          <button id="dict-list-rename" class="dict-header-btn" title="Renombrar lista" style="font-size:12px;">✏️</button>
+          <button id="dict-list-delete" class="dict-header-btn" title="Borrar lista (sus palabras pasan a default)" style="font-size:12px;">🗑️</button>
         </div>
 
         <!-- Form -->
