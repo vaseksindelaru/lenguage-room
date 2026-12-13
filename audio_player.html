@@ -90,6 +90,15 @@
             padding: 5px 10px; font-size: 0.75rem; border-radius: 7px;
         }
 
+        /* Chinche "añadir al inicio": mismo aspecto en news, chat y diccionario. */
+        .pin-to-rooms {
+            background: #2a2a4a; color: #ccc;
+            border: 1px solid rgba(255,255,255,0.08); border-radius: 7px;
+            padding: 5px 10px; font-size: 0.75rem; font-weight: 600;
+            cursor: pointer; transition: background .15s, color .15s;
+        }
+        .pin-to-rooms:hover { background: #3a3a5a; color: #fff; }
+
         .log {
             width: 100%; height: 320px;
             background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 10px;
@@ -488,7 +497,7 @@
                 <div class="controls">
                     <button id="btnTest" class="btn-primary btn-compact" onclick="testAudio()">🔊 Test</button>
                     <button id="btnReconnect" class="btn-secondary btn-compact" onclick="connect()">🔌 Reconectar</button>
-                    <button id="btnPin" class="btn-secondary btn-compact btn-span-2" onclick="pinToRooms()">📌 Añadir al inicio</button>
+                    <button id="btnPin" class="btn-secondary btn-compact btn-span-2 pin-to-rooms" onclick="pinToRooms()">📌 Añadir al inicio</button>
                 </div>
             </aside>
         </section>

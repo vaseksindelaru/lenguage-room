@@ -1763,6 +1763,43 @@ export class DictionaryPage {
     });
   }
 
+  /** Añade la sala Diccionario al inicio (rooms), como el 📌 de news y chat. */
+  async _pinDictionaryToRooms() {
+    const USER_ID = 'legacy_vaclav';
+    const btn = document.getElementById('dict-room-pin-btn');
+    const setBtn = (txt, ok = true) => {
+      if (!btn) return;
+      btn.textContent = txt;
+      clearTimeout(btn._t);
+      btn._t = setTimeout(() => { btn.textContent = '📌 Inicio'; }, 3500);
+    };
+    try {
+      const r = await fetch(`/api/rooms?user_id=${USER_ID}`);
+      const data = await r.json();
+      if ((data.rooms || []).some(x => x.type === 'dictionary')) {
+        setBtn('📌 Ya está');
+        this._showToast('📌 El diccionario ya está en el inicio');
+        return;
+      }
+      const resp = await fetch('/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: USER_ID, room_type: 'dictionary', name: 'Dictionary' })
+      });
+      const res = await resp.json();
+      if (res.success) {
+        setBtn('✔ Añadido');
+        this._showToast('📌 Diccionario añadido al inicio');
+      } else {
+        setBtn('❌ Error', false);
+        this._showToast('❌ ' + (res.error || 'No se pudo añadir'));
+      }
+    } catch (e) {
+      setBtn('❌ Error', false);
+      this._showToast('❌ ' + e.message);
+    }
+  }
+
   /* ── Close ──────────────────────────────────────────── */
 
   _close() {
@@ -1855,6 +1892,7 @@ export class DictionaryPage {
 
     // Maintenance button (Gestor options)
     document.getElementById('dict-maint-btn')?.addEventListener('click', () => this._openMaintenanceModal());
+    document.getElementById('dict-room-pin-btn')?.addEventListener('click', () => this._pinDictionaryToRooms());
 
     // Listas
     document.getElementById('dict-list-select')?.addEventListener('change', (e) => this._switchList(e.target.value));
@@ -1999,6 +2037,7 @@ export class DictionaryPage {
           </div>
           <div id="dict-stats">${i18n.t('dict_loading')}</div>
           <div id="dict-header-actions">
+            <button id="dict-room-pin-btn" class="dict-header-btn dict-room-pin pin-to-rooms" title="Añadir el diccionario al inicio (rooms)">📌 Inicio</button>
             <button id="dict-maint-btn" class="dict-header-btn" title="Opciones de gestor">📂</button>
             <button id="dict-settings-btn" class="dict-header-btn" title="Configuración de traducciones">⚙️</button>
             <button id="dict-back-btn" class="dict-back">✕ ${i18n.t('dict_close')}</button>
@@ -2475,6 +2514,30 @@ export class DictionaryPage {
       }
       .dict-pin-btn:hover { opacity: 0.8; transform: scale(1.2); }
       .dict-pin-btn.dict-pin-active { opacity: 1; }
+
+      /* Chinche de "añadir al inicio": misma clase .pin-to-rooms que news y chat
+         (botón secundario oscuro), distinto del pin pequeño de marcar palabra. */
+      .dict-room-pin {
+        background: #2a2a4a;
+        color: #ccc;
+        border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 4px 10px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .dict-room-pin:hover { background: #3a3a5a; color: #fff; }
+      /* .pin-to-rooms se define aquí también: el diccionario vive en su propio
+         CSS (shadow del overlay) y no hereda el de news/chat. */
+      .pin-to-rooms {
+        background: #2a2a4a; color: #ccc;
+        border: 1px solid rgba(255,255,255,0.08); border-radius: 7px;
+        font-weight: 600;
+      }
+      .pin-to-rooms:hover { background: #3a3a5a; color: #fff; }
 
       .dict-card-body {
         padding: 8px 10px 7px;

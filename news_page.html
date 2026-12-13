@@ -49,6 +49,13 @@
   .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
   .btn-secondary { background: #2a2a4a; color: #ccc; }
   .btn-secondary:hover { background: #3a3a5a; color: #fff; }
+  /* Chinche "añadir al inicio": mismo aspecto en news, chat y diccionario. */
+  .pin-to-rooms {
+      background: #2a2a4a; color: #ccc;
+      border: 1px solid rgba(255,255,255,0.08); border-radius: 7px;
+      font-weight: 600;
+  }
+  .pin-to-rooms:hover { background: #3a3a5a; color: #fff; }
 
   .toast {
       position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
@@ -185,7 +192,7 @@
                 <button class="btn-primary" id="btnIbbexRefresh" onclick="ibbexRefresh()">🔄 Nueva edición</button>
                 <button class="btn-secondary" id="btnIbbexLatest" onclick="ibbexLoadLatest()" title="Recarga la última edición guardada sin volver a descargar las fuentes">📥 Última edición</button>
                 <button class="btn-secondary" id="btnIbbexDiscover" onclick="ibbexJumpToDiscovery()">🎥💡🤖 Descubrimiento</button>
-                <button class="btn-secondary" id="btnPin" onclick="pinToRooms()">📌 Añadir al inicio</button>
+                <button class="btn-secondary pin-to-rooms" id="btnPin" onclick="pinToRooms()">📌 Añadir al inicio</button>
                 <button class="btn-secondary" id="btnSettings" onclick="window.location.href='/news-config'">⚙️ Configuración</button>
             </div>
             <div class="portal-player-row">

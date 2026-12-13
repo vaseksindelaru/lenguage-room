@@ -339,6 +339,7 @@ def create_room(state: Dict[str, Any], uid: str, room_type: str, name: str = Non
     default_names = {
         "briefing": "Morning Briefing",
         "chat": "English Practice",
+        "dictionary": "Dictionary",
         "ideas": "Ideas",
         "library": "Library",
         "story": "Story Mode",
