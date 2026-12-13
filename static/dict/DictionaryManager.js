@@ -28,6 +28,8 @@ export class DictionaryManager {
     }));
     this.customWords = [];
     this.pinnedSet = new Set();      // Set of word strings that are pinned
+    // Loro (🦜): palabras marcadas para que el loro las repita de vez en cuando.
+    this.parrotSet = new Set();
     // Listas propias: la lista 'default' es todo lo que no está en otra lista.
     this.lists = [];
     this.activeList = 'default';
@@ -90,6 +92,14 @@ export class DictionaryManager {
     } catch (err) {
       console.error('Error loading pinned words from localStorage:', err);
       this.pinnedSet = new Set();
+    }
+
+    try {
+      const parrot = localStorage.getItem('dictionaryParrotWords');
+      if (parrot) this.parrotSet = new Set(JSON.parse(parrot));
+    } catch (err) {
+      console.error('Error loading parrot words from localStorage:', err);
+      this.parrotSet = new Set();
     }
 
     try {
@@ -223,6 +233,7 @@ export class DictionaryManager {
     return all.map(w => ({
       ...w,
       pinned: this.pinnedSet.has(w.word),
+      parrot: this.parrotSet.has(w.word),
       sceneRef: w.sceneRef || ''
     }));
   }
@@ -239,6 +250,35 @@ export class DictionaryManager {
    */
   getPinnedWords() {
     return this.getAll().filter(w => w.pinned);
+  }
+
+  /* ── Loro (🦜): palabras que repite de vez en cuando ──────────────── */
+
+  saveParrotToLocalStorage() {
+    try {
+      localStorage.setItem('dictionaryParrotWords', JSON.stringify([...this.parrotSet]));
+    } catch (err) {
+      console.error('Error saving parrot words to localStorage:', err);
+    }
+  }
+
+  toggleParrot(word) {
+    if (this.parrotSet.has(word)) this.parrotSet.delete(word);
+    else this.parrotSet.add(word);
+    this.saveParrotToLocalStorage();
+    return this.parrotSet.has(word);
+  }
+
+  isParrot(word) {
+    return this.parrotSet.has(word);
+  }
+
+  /** Palabras marcadas para el loro, con su traducción (si están en el diccionario). */
+  getParrotWords() {
+    return this.getAll()
+      .filter(w => this.parrotSet.has(w.word) && w.word && (w.translation || w.translation1))
+      .map(w => ({ word: w.word, translation1: w.translation1 || w.translation || '',
+                  translation2: w.translation2 || '', category: w.category || '' }));
   }
 
   /**

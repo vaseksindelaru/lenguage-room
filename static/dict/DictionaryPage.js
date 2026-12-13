@@ -247,6 +247,7 @@ export class DictionaryPage {
           <button class="dict-icon-btn dict-rec-btn ${hasRec ? 'has-rec' : ''}" data-rec="${this._escAttr(w.word)}" title="Grabar">🎙️</button>
           ${hasRec ? `<button class="dict-icon-btn dict-play-btn" data-play="${this._escAttr(w.word)}" title="Reproducir">▶️</button>` : ''}
           <button class="dict-icon-btn dict-edit-btn" data-edit="${this._escAttr(w.word)}" title="Editar">✏️</button>
+          <button class="dict-icon-btn dict-parrot-btn ${w.parrot ? 'dict-parrot-active' : ''}" data-parrot="${this._escAttr(w.word)}" title="${w.parrot ? 'El loro repite: activo' : 'El loro repite: desactivado'}">🦜</button>
           ${w.isCustom ? `<button class="dict-icon-btn dict-move-btn" data-move="${this._escAttr(w.word)}" title="Mover a otra lista (${this._escAttr(w.list || 'default')})">📁</button>` : ''}
           ${w.isCustom ? `<button class="dict-icon-btn dict-del-btn" data-del="${this._escAttr(w.word)}" title="Eliminar">🗑️</button>` : ''}
         </div>
@@ -444,6 +445,16 @@ export class DictionaryPage {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         this._moveWordToList(e.currentTarget.dataset.move);
+      });
+    });
+
+    // Parrot buttons (el loro repite esta palabra de vez en cuando)
+    listEl.querySelectorAll('.dict-parrot-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const on = this.dictionary.toggleParrot(e.currentTarget.dataset.parrot);
+        this._renderWordList();
+        this._showToast(on ? '🦜 El loro repetirá esta palabra' : '🦜 El loro ya no repetirá esta palabra');
       });
     });
 
@@ -1800,9 +1811,144 @@ export class DictionaryPage {
     }
   }
 
+  /* ── Loro (🦜): interrumpe de vez en cuando repitiendo una palabra ── */
+
+  _parrotCfg() {
+    let cfg = {};
+    try { cfg = JSON.parse(localStorage.getItem('parrotConfig') || '{}'); } catch (e) { cfg = {}; }
+    return {
+      enabled: cfg.enabled !== false,               // por defecto activo
+      minSec: Math.max(5, Number(cfg.minSec) || 25),  // espera mínima entre interrupciones
+      maxSec: Math.max(10, Number(cfg.maxSec) || 70), // espera máxima
+    };
+  }
+
+  _saveParrotCfg(cfg) {
+    localStorage.setItem('parrotConfig', JSON.stringify(cfg));
+  }
+
+  /** Arranca el loro si está activado y hay palabras marcadas. */
+  _startParrot() {
+    this._stopParrot();
+    const cfg = this._parrotCfg();
+    if (!cfg.enabled) return;
+    const words = this.dictionary.getParrotWords();
+    if (!words.length) return;
+
+    const schedule = () => {
+      const wait = (cfg.minSec + Math.random() * (cfg.maxSec - cfg.minSec)) * 1000;
+      this._parrotTimer = setTimeout(() => {
+        this._parrotSpeak();
+        schedule();
+      }, wait);
+    };
+    schedule();
+  }
+
+  _stopParrot() {
+    clearTimeout(this._parrotTimer);
+    this._parrotTimer = null;
+  }
+
+  /** El loro elige una palabra al azar (sin repetir la última), la dice y muestra su traducción. */
+  async _parrotSpeak() {
+    const words = this.dictionary.getParrotWords();
+    if (!words.length) return;
+    const pool = words.length > 1 ? words.filter(w => w.word !== this._lastParrot) : words;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    this._lastParrot = pick.word;
+    this._showParrotBubble(pick);
+    await this._speakParrot(pick.word);
+    this._showToast(`🦜 ${pick.word} → ${pick.translation1}`);
+  }
+
+  /** Bocadillo del loro con la palabra y su traducción (ayuda a memorizar). */
+  _showParrotBubble(pick) {
+    let bubble = document.getElementById('parrot-bubble');
+    if (!bubble) {
+      bubble = document.createElement('div');
+      bubble.id = 'parrot-bubble';
+      this._overlay?.appendChild(bubble);
+    }
+    const t2 = pick.translation2 ? ` <span style="color:#94a3b8;">/ ${this._esc(pick.translation2)}</span>` : '';
+    bubble.innerHTML = `
+      <div class="parrot-head"><span class="parrot-icon">🦜</span><span class="parrot-word">${this._esc(pick.word)}</span></div>
+      <div class="parrot-trans"><span class="parrot-flag">🇪🇸</span> ${this._esc(pick.translation1)}${t2}</div>`;
+    bubble.classList.add('visible');
+    clearTimeout(bubble._t);
+    bubble._t = setTimeout(() => bubble.classList.remove('visible'), 6000);
+  }
+
+  /** Voz del loro: TTS del servidor (Edge) y si no, la voz del navegador. */
+  async _speakParrot(word) {
+    try {
+      const resp = await fetch('/api/tts-preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: word, voice: 'en-US-GuyNeural' }),
+      });
+      if (!resp.ok) throw new Error('tts ' + resp.status);
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audio.onended = () => URL.revokeObjectURL(url);
+      await audio.play();
+      return;
+    } catch (e) {
+      // Sin TTS de servidor: se usa la voz del navegador si existe.
+      this._speakWord(word);
+    }
+  }
+
+  _openParrotConfig() {
+    if (document.getElementById('parrot-config-modal')) return;
+    const cfg = this._parrotCfg();
+    const marked = this.dictionary.getParrotWords().length;
+    const modal = document.createElement('div');
+    modal.id = 'parrot-config-modal';
+    modal.innerHTML = `
+      <div class="dict-modal-backdrop"></div>
+      <div class="dict-modal-content">
+        <div class="dict-modal-title">🦜 EL LORO DE KRK9</div>
+        <div class="dict-modal-fields" style="display:flex;flex-direction:column;gap:10px;">
+          <p style="color:#94a3b8;font-size:12px;line-height:1.4;margin:0;">
+            El loro repite de vez en cuando una de las palabras marcadas con 🦜 en las tarjetas
+            y muestra su traducción al pronunciarla. Como un loro real: repite sin entender.
+            Ahora hay <b>${marked}</b> palabra(s) marcada(s).
+          </p>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#e2e8f0;">
+            <input type="checkbox" id="parrot-enabled" ${cfg.enabled ? 'checked' : ''}> Activado (por defecto)
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#94a3b8;">
+            Espera mínima entre interrupciones (s): <input type="number" id="parrot-min" min="5" value="${cfg.minSec}" style="width:80px;background:#1e293b;border:1px solid rgba(255,255,255,.15);border-radius:6px;color:#f1f5f9;padding:4px 8px;">
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#94a3b8;">
+            Espera máxima entre interrupciones (s): <input type="number" id="parrot-max" min="10" value="${cfg.maxSec}" style="width:80px;background:#1e293b;border:1px solid rgba(255,255,255,.15);border-radius:6px;color:#f1f5f9;padding:4px 8px;">
+          </label>
+        </div>
+        <div class="dict-modal-actions" style="margin-top:12px;display:flex;gap:8px;">
+          <button id="parrot-test" class="dict-modal-cancel">🦜 Probar</button>
+          <button id="parrot-save" class="dict-modal-save">Guardar</button>
+        </div>
+      </div>`;
+    this._overlay.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelector('.dict-modal-backdrop').addEventListener('click', close);
+    modal.querySelector('#parrot-test').addEventListener('click', () => this._parrotSpeak());
+    modal.querySelector('#parrot-save').addEventListener('click', () => {
+      const minSec = Math.max(5, Number(document.getElementById('parrot-min').value) || 25);
+      const maxSec = Math.max(minSec, Number(document.getElementById('parrot-max').value) || 70);
+      this._saveParrotCfg({ enabled: document.getElementById('parrot-enabled').checked, minSec, maxSec });
+      this._startParrot();
+      this._showToast('🦜 Loro configurado');
+      close();
+    });
+  }
+
   /* ── Close ──────────────────────────────────────────── */
 
   _close() {
+    this._stopParrot();
     this._unmountOverlay();
     if (this._escHandler) {
       window.removeEventListener('keydown', this._escHandler);
@@ -1812,6 +1958,7 @@ export class DictionaryPage {
   }
 
   destroy() {
+    this._stopParrot();
     this._unmountOverlay();
     if (this._escHandler) window.removeEventListener('keydown', this._escHandler);
   }
@@ -1893,6 +2040,8 @@ export class DictionaryPage {
     // Maintenance button (Gestor options)
     document.getElementById('dict-maint-btn')?.addEventListener('click', () => this._openMaintenanceModal());
     document.getElementById('dict-room-pin-btn')?.addEventListener('click', () => this._pinDictionaryToRooms());
+    document.getElementById('dict-parrot-cfg-btn')?.addEventListener('click', () => this._openParrotConfig());
+    this._startParrot();
 
     // Listas
     document.getElementById('dict-list-select')?.addEventListener('change', (e) => this._switchList(e.target.value));
@@ -2038,6 +2187,7 @@ export class DictionaryPage {
           <div id="dict-stats">${i18n.t('dict_loading')}</div>
           <div id="dict-header-actions">
             <button id="dict-room-pin-btn" class="dict-header-btn dict-room-pin pin-to-rooms" title="Añadir el diccionario al inicio (rooms)">📌 Inicio</button>
+            <button id="dict-parrot-cfg-btn" class="dict-header-btn" title="Loro 🦜: activo, espera y palabras marcadas">🦜</button>
             <button id="dict-maint-btn" class="dict-header-btn" title="Opciones de gestor">📂</button>
             <button id="dict-settings-btn" class="dict-header-btn" title="Configuración de traducciones">⚙️</button>
             <button id="dict-back-btn" class="dict-back">✕ ${i18n.t('dict_close')}</button>
@@ -2514,6 +2664,32 @@ export class DictionaryPage {
       }
       .dict-pin-btn:hover { opacity: 0.8; transform: scale(1.2); }
       .dict-pin-btn.dict-pin-active { opacity: 1; }
+
+      /* Loro 🦜 por tarjeta: gris cuando está apagado, a color y con halo
+         cuando repite esa palabra. Mismo tamaño que el resto de iconos. */
+      .dict-parrot-btn { opacity: 0.45; filter: grayscale(1); }
+      .dict-parrot-btn:hover { opacity: 0.8; transform: scale(1.2); }
+      .dict-parrot-btn.dict-parrot-active {
+        opacity: 1; filter: none;
+        text-shadow: 0 0 6px rgba(250, 204, 21, .7);
+        background: rgba(250, 204, 21, .12);
+        border-radius: 4px;
+      }
+
+      /* Bocadillo del loro: palabra + traducción cuando interrumpe. */
+      #parrot-bubble {
+        position: absolute; right: 20px; bottom: 90px; max-width: 300px;
+        background: #1e293b; border: 1px solid #facc15; border-radius: 12px;
+        padding: 10px 14px; z-index: 650; color: #f1f5f9;
+        opacity: 0; transform: translateY(8px); transition: opacity .25s, transform .25s;
+        pointer-events: none; box-shadow: 0 6px 24px rgba(0,0,0,.45);
+      }
+      #parrot-bubble.visible { opacity: 1; transform: translateY(0); }
+      #parrot-bubble .parrot-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+      #parrot-bubble .parrot-icon { font-size: 20px; animation: parrot-bob 1s ease-in-out infinite; }
+      #parrot-bubble .parrot-word { font-weight: 700; font-size: 16px; color: #facc15; }
+      #parrot-bubble .parrot-trans { font-size: 13px; color: #e2e8f0; }
+      @keyframes parrot-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 
       /* Chinche de "añadir al inicio": misma clase .pin-to-rooms que news y chat
          (botón secundario oscuro), distinto del pin pequeño de marcar palabra. */
