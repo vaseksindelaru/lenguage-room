@@ -1,6 +1,9 @@
 import { DictionaryManager } from './DictionaryManager.js';
 import { i18n } from './i18n.js';
 import {
+  startParrot, stopParrot, parrotSpeak, peekParrot, openParrotConfig, getParrotConfig, saveParrotConfig
+} from './parrot.js';
+import {
   renderStudyRoomHTML,
   renderMemoryGame,
   renderCrosswordGame,
@@ -452,8 +455,12 @@ export class DictionaryPage {
     listEl.querySelectorAll('.dict-parrot-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        const on = this.dictionary.toggleParrot(e.currentTarget.dataset.parrot);
+        const word = e.currentTarget.dataset.parrot;
+        const on = this.dictionary.toggleParrot(word);
         this._renderWordList();
+        // Confirmación inmediata: el loro dice la palabra y muestra su traducción.
+        peekParrot(word, on);
+        startParrot();
         this._showToast(on ? '🦜 El loro repetirá esta palabra' : '🦜 El loro ya no repetirá esta palabra');
       });
     });
@@ -1811,144 +1818,16 @@ export class DictionaryPage {
     }
   }
 
-  /* ── Loro (🦜): interrumpe de vez en cuando repitiendo una palabra ── */
-
-  _parrotCfg() {
-    let cfg = {};
-    try { cfg = JSON.parse(localStorage.getItem('parrotConfig') || '{}'); } catch (e) { cfg = {}; }
-    return {
-      enabled: cfg.enabled !== false,               // por defecto activo
-      minSec: Math.max(5, Number(cfg.minSec) || 25),  // espera mínima entre interrupciones
-      maxSec: Math.max(10, Number(cfg.maxSec) || 70), // espera máxima
-    };
-  }
-
-  _saveParrotCfg(cfg) {
-    localStorage.setItem('parrotConfig', JSON.stringify(cfg));
-  }
-
-  /** Arranca el loro si está activado y hay palabras marcadas. */
-  _startParrot() {
-    this._stopParrot();
-    const cfg = this._parrotCfg();
-    if (!cfg.enabled) return;
-    const words = this.dictionary.getParrotWords();
-    if (!words.length) return;
-
-    const schedule = () => {
-      const wait = (cfg.minSec + Math.random() * (cfg.maxSec - cfg.minSec)) * 1000;
-      this._parrotTimer = setTimeout(() => {
-        this._parrotSpeak();
-        schedule();
-      }, wait);
-    };
-    schedule();
-  }
-
-  _stopParrot() {
-    clearTimeout(this._parrotTimer);
-    this._parrotTimer = null;
-  }
-
-  /** El loro elige una palabra al azar (sin repetir la última), la dice y muestra su traducción. */
-  async _parrotSpeak() {
-    const words = this.dictionary.getParrotWords();
-    if (!words.length) return;
-    const pool = words.length > 1 ? words.filter(w => w.word !== this._lastParrot) : words;
-    const pick = pool[Math.floor(Math.random() * pool.length)];
-    this._lastParrot = pick.word;
-    this._showParrotBubble(pick);
-    await this._speakParrot(pick.word);
-    this._showToast(`🦜 ${pick.word} → ${pick.translation1}`);
-  }
-
-  /** Bocadillo del loro con la palabra y su traducción (ayuda a memorizar). */
-  _showParrotBubble(pick) {
-    let bubble = document.getElementById('parrot-bubble');
-    if (!bubble) {
-      bubble = document.createElement('div');
-      bubble.id = 'parrot-bubble';
-      this._overlay?.appendChild(bubble);
-    }
-    const t2 = pick.translation2 ? ` <span style="color:#94a3b8;">/ ${this._esc(pick.translation2)}</span>` : '';
-    bubble.innerHTML = `
-      <div class="parrot-head"><span class="parrot-icon">🦜</span><span class="parrot-word">${this._esc(pick.word)}</span></div>
-      <div class="parrot-trans"><span class="parrot-flag">🇪🇸</span> ${this._esc(pick.translation1)}${t2}</div>`;
-    bubble.classList.add('visible');
-    clearTimeout(bubble._t);
-    bubble._t = setTimeout(() => bubble.classList.remove('visible'), 6000);
-  }
-
-  /** Voz del loro: TTS del servidor (Edge) y si no, la voz del navegador. */
-  async _speakParrot(word) {
-    try {
-      const resp = await fetch('/api/tts-preview', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: word, voice: 'en-US-GuyNeural' }),
-      });
-      if (!resp.ok) throw new Error('tts ' + resp.status);
-      const blob = await resp.blob();
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      audio.onended = () => URL.revokeObjectURL(url);
-      await audio.play();
-      return;
-    } catch (e) {
-      // Sin TTS de servidor: se usa la voz del navegador si existe.
-      this._speakWord(word);
-    }
-  }
+  /* ── Loro (🦜): la lógica vive en parrot.js (compartida por todas las páginas) ── */
 
   _openParrotConfig() {
-    if (document.getElementById('parrot-config-modal')) return;
-    const cfg = this._parrotCfg();
-    const marked = this.dictionary.getParrotWords().length;
-    const modal = document.createElement('div');
-    modal.id = 'parrot-config-modal';
-    modal.innerHTML = `
-      <div class="dict-modal-backdrop"></div>
-      <div class="dict-modal-content">
-        <div class="dict-modal-title">🦜 EL LORO DE KRK9</div>
-        <div class="dict-modal-fields" style="display:flex;flex-direction:column;gap:10px;">
-          <p style="color:#94a3b8;font-size:12px;line-height:1.4;margin:0;">
-            El loro repite de vez en cuando una de las palabras marcadas con 🦜 en las tarjetas
-            y muestra su traducción al pronunciarla. Como un loro real: repite sin entender.
-            Ahora hay <b>${marked}</b> palabra(s) marcada(s).
-          </p>
-          <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#e2e8f0;">
-            <input type="checkbox" id="parrot-enabled" ${cfg.enabled ? 'checked' : ''}> Activado (por defecto)
-          </label>
-          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#94a3b8;">
-            Espera mínima entre interrupciones (s): <input type="number" id="parrot-min" min="5" value="${cfg.minSec}" style="width:80px;background:#1e293b;border:1px solid rgba(255,255,255,.15);border-radius:6px;color:#f1f5f9;padding:4px 8px;">
-          </label>
-          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#94a3b8;">
-            Espera máxima entre interrupciones (s): <input type="number" id="parrot-max" min="10" value="${cfg.maxSec}" style="width:80px;background:#1e293b;border:1px solid rgba(255,255,255,.15);border-radius:6px;color:#f1f5f9;padding:4px 8px;">
-          </label>
-        </div>
-        <div class="dict-modal-actions" style="margin-top:12px;display:flex;gap:8px;">
-          <button id="parrot-test" class="dict-modal-cancel">🦜 Probar</button>
-          <button id="parrot-save" class="dict-modal-save">Guardar</button>
-        </div>
-      </div>`;
-    this._overlay.appendChild(modal);
-    const close = () => modal.remove();
-    modal.querySelector('.dict-modal-backdrop').addEventListener('click', close);
-    modal.querySelector('#parrot-test').addEventListener('click', () => this._parrotSpeak());
-    modal.querySelector('#parrot-save').addEventListener('click', () => {
-      const minSec = Math.max(5, Number(document.getElementById('parrot-min').value) || 25);
-      const maxSec = Math.max(minSec, Number(document.getElementById('parrot-max').value) || 70);
-      this._saveParrotCfg({ enabled: document.getElementById('parrot-enabled').checked, minSec, maxSec });
-      this._startParrot();
-      this._showToast('🦜 Loro configurado');
-      close();
-    });
+    openParrotConfig();
   }
 
   /* ── Close ──────────────────────────────────────────── */
 
   _close() {
-    this._stopParrot();
+    stopParrot();
     this._unmountOverlay();
     if (this._escHandler) {
       window.removeEventListener('keydown', this._escHandler);
@@ -1958,7 +1837,7 @@ export class DictionaryPage {
   }
 
   destroy() {
-    this._stopParrot();
+    stopParrot();
     this._unmountOverlay();
     if (this._escHandler) window.removeEventListener('keydown', this._escHandler);
   }
@@ -2041,7 +1920,7 @@ export class DictionaryPage {
     document.getElementById('dict-maint-btn')?.addEventListener('click', () => this._openMaintenanceModal());
     document.getElementById('dict-room-pin-btn')?.addEventListener('click', () => this._pinDictionaryToRooms());
     document.getElementById('dict-parrot-cfg-btn')?.addEventListener('click', () => this._openParrotConfig());
-    this._startParrot();
+    startParrot();
 
     // Listas
     document.getElementById('dict-list-select')?.addEventListener('change', (e) => this._switchList(e.target.value));
