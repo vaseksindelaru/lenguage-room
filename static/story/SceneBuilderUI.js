@@ -1115,7 +1115,6 @@ export class SceneBuilderUI {
                     <div class="sb-play-footer">
                         <button id="sb-play-back-list" class="sb-load-btn">← Volver a mis historias</button>
                         <button id="sb-play-preview" class="sb-load-btn">Ver blueprint</button>
-                        <button id="sb-play-create" class="sb-load-btn">Crear mi propia escena</button>
                     </div>
                 </div>
             </div>
@@ -1125,7 +1124,6 @@ export class SceneBuilderUI {
         document.getElementById('sb-play-next')?.addEventListener('click', () => this._advancePlayableScene(scene));
         document.getElementById('sb-play-restart')?.addEventListener('click', () => this._openPlayableScene(scene, { restart: true }));
         document.getElementById('sb-play-preview')?.addEventListener('click', () => this._renderScenePreview(scene));
-        document.getElementById('sb-play-create')?.addEventListener('click', () => this._openWorkbenchGuide());
         document.getElementById('sb-play-back-list')?.addEventListener('click', () => {
             this.activeCategory = 'custom';
             this.selectedSceneId = scene.sceneId;
@@ -1378,7 +1376,7 @@ export class SceneBuilderUI {
                 <div class="sb-builder-grid">
                     <label class="sb-field">
                         <span>Título de la historia</span>
-                        <input id="sb-draft-title" type="text" value="${this._escapeAttr(draft?.title || 'Mi Historia')}"/>
+                        <input id="sb-draft-title" type="text" placeholder="Ej: Compras en el supermercado" value="${this._escapeAttr(draft?.title || '')}"/>
                     </label>
                     <label class="sb-field">
                         <span>Historia # / Escena #</span>
@@ -1392,13 +1390,29 @@ export class SceneBuilderUI {
 
                 <div class="sb-script-layout">
                     <div class="sb-script-main">
+                        <details class="sb-guide" ${draft ? '' : 'open'}>
+                            <summary>📖 Guía: cómo crear una historia (2 min)</summary>
+                            <div class="sb-guide-body">
+                                <div class="sb-guide-step"><strong>1. Cabecera.</strong> Empieza con <code>HISTORIA: Título</code>, <code>ESCENA 1: Nombre</code>, <code>LUGAR: dónde pasa</code> y <code>PERSONAJES: A, B</code>, y separa con una línea <code>---</code>.</div>
+                                <div class="sb-guide-step"><strong>2. Nodos.</strong> Cada línea del cuerpo es un nodo:
+                                    <code>[NARRACIÓN] texto</code> para lo que describe la escena,
+                                    <code>Personaje: diálogo</code> (con dos puntos) para lo que alguien dice,
+                                    <code>[ACCIÓN] texto</code> para lo que ocurre en físico.</div>
+                                <div class="sb-guide-step"><strong>3. Decisiones (opcional).</strong> Añade <code>[DECISIÓN]</code> y debajo opciones con
+                                    <code>&gt; Texto de la opción -&gt; ESCENA 2</code>. Cada opción lleva a una escena.</div>
+                                <div class="sb-guide-step"><strong>4. Idioma.</strong> Escribe el alemán dentro del guión (<code>Guten Tag! Haben Sie einen Termin?</code>): será el texto que leas y escuches. La traducción al español la añade el sistema al preparar el vocabulario.</div>
+                                <div class="sb-guide-step"><strong>5. Flujo.</strong> Escribe o carga una plantilla → <em>Preparar estudio y escena</em> → practica en ESTUDIAR → pasa el EXAMEN (o salta) → la historia queda en MIS HISTORIAS.</div>
+                                <div class="sb-guide-step"><strong>6. Fotos (opcional).</strong> Una URL de imagen por línea en el panel Imágenes; si no pones ninguna se usa el fondo de la habitación.</div>
+                                <button class="sb-load-btn" id="sb-guide-example-btn">Cargar un ejemplo completo</button>
+                            </div>
+                        </details>
                         <div class="sb-panel">
                             <div class="sb-panel-head">
                                 <div class="sb-panel-title">Guion de la escena</div>
                                 <div class="sb-panel-kicker">PERSONAJE: dialogo · [NARRACION] descripcion · [DECISION]</div>
                             </div>
                             <label class="sb-field sb-field-full">
-                                <textarea id="sb-draft-script" rows="16" placeholder="HISTORIA: Título\nESCENA 1: Nombre de la escena\nLUGAR: Descripción del lugar\nPERSONAJES: Nombre1, Nombre2\n---\n[NARRACIÓN] Llegas al lugar...\nPersonaje: Guten Tag! Haben Sie einen Termin?\n[DECISIÓN]\n> Opción A -> ESCENA 2\n> Opción B -> ESCENA 3">${this._escape(draft?.scriptRaw || '')}</textarea>
+                                <textarea id="sb-draft-script" rows="16" spellcheck="false" placeholder="HISTORIA: Título de la historia\nESCENA 1: Nombre de la escena\nLUGAR: Descripción del lugar\nPERSONAJES: Nombre1, Nombre2\n---\n[NARRACIÓN] Llegas al lugar...\nPersonaje: Guten Tag! Haben Sie einen Termin?\n[DECISIÓN]\n> Opción A -> ESCENA 2\n> Opción B -> ESCENA 3">${this._escape(draft?.scriptRaw || '')}</textarea>
                             </label>
                         </div>
                         <div id="sb-script-validation" class="sb-validation-box"></div>
@@ -1542,6 +1556,15 @@ export class SceneBuilderUI {
                     this._writeConsole([`> Plantilla cargada: ${tpl.title}`, '> Puedes editarla libremente']);
                 }
             });
+        });
+
+        document.getElementById('sb-guide-example-btn')?.addEventListener('click', () => {
+            const tpl = SCRIPT_TEMPLATES[0];
+            const textarea = document.getElementById('sb-draft-script');
+            const titleInput = document.getElementById('sb-draft-title');
+            if (tpl && textarea) textarea.value = tpl.template;
+            if (tpl && titleInput) titleInput.value = tpl.title;
+            this._writeConsole(['> Ejemplo completo cargado en el formulario', '> Edítalo libremente: cambia los diálogos o los personajes']);
         });
 
         // ── Story/Scene number ──
@@ -3666,6 +3689,41 @@ export class SceneBuilderUI {
 
             /* ── Validation Box ── */
             .sb-validation-box { margin-top: 2px; }
+
+            /* ── Creation Guide ── */
+            .sb-guide {
+                border: 1px solid rgba(88, 101, 242, 0.22);
+                background: rgba(88, 101, 242, 0.06);
+                padding: 0;
+            }
+            .sb-guide summary {
+                cursor: pointer;
+                padding: 12px 14px;
+                font-size: 15px;
+                color: #99a8ff;
+                letter-spacing: 0.5px;
+                user-select: none;
+            }
+            .sb-guide summary:hover { color: #fff; }
+            .sb-guide-body {
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+                padding: 0 14px 14px;
+            }
+            .sb-guide-step {
+                font-size: 14px;
+                line-height: 1.5;
+                color: var(--sb-text);
+            }
+            .sb-guide-step code {
+                background: rgba(88, 101, 242, 0.14);
+                border: 1px solid rgba(88, 101, 242, 0.22);
+                padding: 1px 5px;
+                font-size: 13px;
+                color: #c7d2fe;
+            }
+            .sb-guide-body .sb-load-btn { align-self: flex-start; }
 
             /* ── Script Editor ── */
             .sb-script-editor { display: flex; flex-direction: column; gap: 14px; }
