@@ -3991,7 +3991,6 @@ export class SceneBuilderUI {
                         <strong>SCENEBUILDER.EXE</strong>
                         <span>Retro narrative workstation for Roger Willkommen</span>
                     </div>
-                    <button id="sb-close-btn" class="sb-close-btn">ESC | CERRAR</button>
                 </header>
 
                 <div id="sb-boot-screen" class="sb-boot-screen" style="display:flex;">

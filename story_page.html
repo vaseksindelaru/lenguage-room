@@ -47,6 +47,13 @@
     display: flex;
     overflow: auto;
   }
+  /* El overlay del SCENEBUILDER es fixed inset:0 (z-index 12000); aquí se
+     recorta bajo el dashboard (56px arriba) y con z-index menor, para que la
+     barra de KRK-9 quede siempre encima y el usuario pueda salir de /story. */
+  #scene-builder-overlay {
+    top: 56px !important;
+    z-index: 1000 !important;
+  }
 
   /* Fallback de carga */
   #story-boot {
