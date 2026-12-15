@@ -14,7 +14,7 @@
         { id: 'chat',       label: '💬 Chat',       href: '/chat' },
         { id: 'dictionary', label: '📖 Dictionary', href: '/dictionary' },
         { id: 'library',    label: '📚 Library',    href: '#', disabled: true },
-        { id: 'story',      label: '📖 Story',      href: '#', disabled: true },
+        { id: 'story',      label: '📜 Story',      href: '/story' },
         { id: 'ideas',      label: '💡 Ideas',      href: '/ideas' },
         { id: 'games',      label: '🎮 Games',      href: '#', disabled: true },
     ];
