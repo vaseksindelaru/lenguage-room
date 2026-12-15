@@ -848,6 +848,8 @@ export class SceneBuilderUI {
 
         desktopEl.classList.toggle('sb-desktop-workbench', mode === 'workbench');
         gridEl.classList.toggle('sb-layout-workbench', mode === 'workbench');
+        const listPanel = document.querySelector('.sb-panel-list');
+        if (listPanel) listPanel.hidden = mode === 'workbench';
 
         if (mode === 'workbench') {
             titleEl.textContent = 'Creador de escenas';
@@ -1344,6 +1346,12 @@ export class SceneBuilderUI {
                     <div class="sb-workbench-status-copy">${draft ? this._escape(draft.title) : 'Crea una escena simple y preparala para estudiar.'}</div>
                 </div>
 
+                <div class="sb-wb-steps">
+                    <span class="sb-wb-step ${draft ? 'done' : 'active'}">1 · Escribir guion</span>
+                    <span class="sb-wb-step ${draft ? 'active' : ''}">2 · Estudiar vocabulario</span>
+                    <span class="sb-wb-step ${this.studyQuiz?.passed ? 'active' : ''}">3 · Examen (opcional)</span>
+                    <span class="sb-wb-step">4 · Guardar en MIS HISTORIAS</span>
+                </div>
                 <div class="sb-wb-tabs">${tabNav}</div>
 
                 <div class="sb-wb-content">
@@ -1390,7 +1398,7 @@ export class SceneBuilderUI {
 
                 <div class="sb-script-layout">
                     <div class="sb-script-main">
-                        <details class="sb-guide" ${draft ? '' : 'open'}>
+                        <details class="sb-guide">
                             <summary>📖 Guía: cómo crear una historia (2 min)</summary>
                             <div class="sb-guide-body">
                                 <div class="sb-guide-step"><strong>1. Cabecera.</strong> Empieza con <code>HISTORIA: Título</code>, <code>ESCENA 1: Nombre</code>, <code>LUGAR: dónde pasa</code> y <code>PERSONAJES: A, B</code>, y separa con una línea <code>---</code>.</div>
@@ -3689,6 +3697,31 @@ export class SceneBuilderUI {
 
             /* ── Validation Box ── */
             .sb-validation-box { margin-top: 2px; }
+
+            /* ── Workbench steps ── */
+            .sb-wb-steps {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 6px;
+                margin-bottom: 10px;
+            }
+            .sb-wb-step {
+                font-size: 12px;
+                letter-spacing: 0.4px;
+                text-transform: uppercase;
+                color: #6b7a99;
+                border: 1px solid rgba(88, 101, 242, 0.14);
+                padding: 4px 10px;
+            }
+            .sb-wb-step.active {
+                color: #99a8ff;
+                border-color: rgba(88, 101, 242, 0.4);
+                background: rgba(88, 101, 242, 0.1);
+            }
+            .sb-wb-step.done {
+                color: #7dd3a0;
+                border-color: rgba(125, 211, 160, 0.35);
+            }
 
             /* ── Creation Guide ── */
             .sb-guide {
