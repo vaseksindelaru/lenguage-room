@@ -31,14 +31,14 @@
   .top-nav .nav-links { display: flex; gap: 6px; align-items: center; }
 
   /* ─── Botón chinche: añadir Story al inicio (mismo estilo que news/chat) ─── */
-  .top-nav .nav-extra .pin-to-rooms {
+  #scene-builder-overlay .sb-header .pin-to-rooms {
     background: #2a2a4a; color: #ccc;
     border: 1px solid rgba(255,255,255,0.08); border-radius: 7px;
-    font-weight: 600; font-size: .8rem; padding: 5px 10px; cursor: pointer;
+    font-weight: 600; font-size: .8rem; padding: 6px 12px; cursor: pointer;
     font-family: inherit; white-space: nowrap;
   }
-  .pin-to-rooms:hover { background: #3a3a5a; color: #fff; }
-  .pin-to-rooms.done { color: #7dd3a0; border-color: rgba(125,211,160,.35); }
+  #scene-builder-overlay .sb-header .pin-to-rooms:hover { background: #3a3a5a; color: #fff; }
+  #scene-builder-overlay .sb-header .pin-to-rooms.done { color: #7dd3a0; border-color: rgba(125,211,160,.35); }
 
   /* ─── Host del overlay de SCENEBUILDER.EXE ─── */
   #story-overlay-host {
@@ -71,24 +71,20 @@
   (function () {
     const USER_ID = 'legacy_vaclav';
 
-    // La barra la pinta nav.js: crear el botón dentro de .nav-extra y que nazca
-    // con el estado real (ya colgado o no) para que sea permanente, no un flash.
+    // El botón vive DENTRO de /story, en la cabecera de SCENEBUILDER.EXE.
+    // Nace con el estado real (colgado o no) para que sea permanente, no un flash.
     const ensureButton = () => {
-      const navRight = document.querySelector('.top-nav .nav-right');
-      if (!navRight) return null;
-      let extra = navRight.querySelector('.nav-extra');
-      if (!extra) {
-        extra = document.createElement('div');
-        extra.className = 'nav-extra';
-        navRight.prepend(extra);
-      }
-      let btn = extra.querySelector('#story-pin-btn');
+      const header = document.querySelector('#scene-builder-overlay .sb-header');
+      if (!header) return null;
+      let btn = header.querySelector('#story-pin-btn');
       if (!btn) {
         btn = document.createElement('button');
         btn.type = 'button';
         btn.id = 'story-pin-btn';
         btn.className = 'pin-to-rooms';
-        extra.appendChild(btn);
+        const closeBtn = header.querySelector('#sb-close-btn');
+        if (closeBtn) header.insertBefore(btn, closeBtn);
+        else header.appendChild(btn);
         btn.addEventListener('click', onClick);
       }
       return btn;
@@ -126,12 +122,15 @@
       } catch (e) { /* ignora */ }
     };
 
-    // nav.js pinta la barra en DOMContentLoaded (y de nuevo al ocultar/mostrar)
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refresh);
-    else refresh();
-    document.addEventListener('click', (e) => {
-      if (e.target.closest && e.target.closest('#krk9-nav-hide, #krk9-nav-show')) setTimeout(refresh, 50);
-    });
+    // El overlay se monta tras la secuencia de arranque: reintentar hasta que exista.
+    let tries = 0;
+    const bootWhenReady = () => {
+      const header = document.querySelector('#scene-builder-overlay .sb-header');
+      if (header) { refresh(); return; }
+      if (tries++ < 40) setTimeout(bootWhenReady, 250);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootWhenReady);
+    else bootWhenReady();
   })();
 </script>
 
