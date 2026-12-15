@@ -30,6 +30,16 @@
   .top-nav .brand { color: #5865f2; font-size: 1.1rem; font-weight: 700; }
   .top-nav .nav-links { display: flex; gap: 6px; align-items: center; }
 
+  /* ─── Botón chinche: añadir Story al inicio (mismo estilo que news/chat) ─── */
+  .pin-to-rooms {
+    background: #2a2a4a; color: #ccc;
+    border: 1px solid rgba(255,255,255,0.08); border-radius: 7px;
+    font-weight: 600; font-size: .85rem; padding: 7px 14px; cursor: pointer;
+    font-family: inherit;
+  }
+  .pin-to-rooms:hover { background: #3a3a5a; color: #fff; }
+  .pin-to-rooms.done { color: #7dd3a0; border-color: rgba(125,211,160,.35); }
+
   /* ─── Host del overlay de SCENEBUILDER.EXE ─── */
   #story-overlay-host {
     position: fixed;
@@ -50,11 +60,45 @@
 </head>
 <body>
   <nav class="top-nav" id="top-nav" data-active="story"></nav>
+  <button class="pin-to-rooms" id="story-pin-btn" title="Añadir la sala Story al inicio">📌 Añadir al inicio</button>
   <script src="/static/nav.js"></script>
 
   <div id="story-overlay-host">
     <div id="story-boot">⏳ Cargando SCENEBUILDER.EXE…</div>
   </div>
+
+<script>
+  // 📌 Colgar la sala Story en el inicio (mismo patrón que news/chat)
+  (function () {
+    const USER_ID = 'legacy_vaclav';
+    const btn = document.getElementById('story-pin-btn');
+    const flash = (text, done) => {
+      const original = '📌 Añadir al inicio';
+      btn.textContent = text;
+      btn.classList.toggle('done', !!done);
+      setTimeout(() => { btn.textContent = original; }, 3500);
+    };
+    btn.addEventListener('click', async () => {
+      try {
+        const r = await fetch(`/api/rooms?user_id=${USER_ID}`);
+        const data = await r.json();
+        if ((data.rooms || []).some(x => x.type === 'story')) {
+          flash('📌 Ya está en el inicio', true);
+          return;
+        }
+        const resp = await fetch('/api/rooms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id: USER_ID, room_type: 'story', name: 'Story Mode' })
+        });
+        const res = await resp.json();
+        flash(res.success ? '✔ Añadido' : '❌ Error', !!res.success);
+      } catch (e) {
+        flash('❌ Error', false);
+      }
+    });
+  })();
+</script>
 
 <script type="module">
   import { SceneBuilderUI } from '/static/story/SceneBuilderUI.js';
