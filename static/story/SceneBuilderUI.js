@@ -17,8 +17,8 @@ const PASS_THRESHOLD = 70;
 export const ROOM_BACKGROUND_URL = 'assets/scene-1-apartamento.png';
 
 const SCENE_CATEGORIES = [
-    { id: 'recommended', label: '1. EJEMPLO DE ROGER', subtitle: 'Aprende con la historia guia' },
-    { id: 'custom', label: '2. CREAR ESCENA', subtitle: 'Editor de guión · práctica · examen' },
+    { id: 'recommended', label: '1. EJEMPLO', subtitle: 'Historia guía de Roger' },
+    { id: 'custom', label: '2. MIS HISTORIAS', subtitle: 'Reproducir · crear · borrar' },
 ];
 
 const SCENE_FALLBACK_VOCABULARY = [
@@ -437,22 +437,29 @@ export class SceneBuilderUI {
         if (!scenes.length) {
             listEl.innerHTML = `
                 <div class="sb-scene-card sb-scene-card-empty">
-                    <div class="sb-scene-card-title">Generador IA</div>
-                    <div class="sb-scene-card-subtitle">Canal reservado</div>
-                    <div class="sb-scene-card-summary">Aqui podras conectar un generador de escenas por IA cuando el pipeline externo este disponible.</div>
-                    <div class="sb-chip">OFFLINE</div>
+                    <div class="sb-scene-card-title">Sin historias todavía</div>
+                    <div class="sb-scene-card-summary">Crea tu primera historia con el botón de abajo: escribes un guión, preparas el vocabulario y desbloqueas la escena al aprobar el examen.</div>
+                    <button class="sb-load-btn" data-new-story="1">＋ Crear mi primera historia</button>
                 </div>
             `;
+            listEl.querySelector('[data-new-story]')?.addEventListener('click', () => this._openWorkbenchGuide());
             this._renderPlaceholderPreview({
-                title: 'Generador IA',
-                subtitle: 'Este canal queda preparado, pero todavia no esta conectado a un proveedor externo.',
-                status: 'offline'
+                title: 'MIS HISTORIAS',
+                subtitle: 'Aquí aparecerán las historias que crees, listas para reproducir.',
+                status: 'standby'
             });
             this._updateActionBar();
             return;
         }
 
-        listEl.innerHTML = scenes.map((scene) => {
+        const listHeader = this.activeCategory === 'custom'
+            ? `<div class="sb-scene-list-head">
+                    <span>${scenes.length} historia(s)</span>
+                    <button class="sb-load-btn" data-new-story="1">＋ Nueva historia</button>
+                </div>`
+            : '';
+
+        listEl.innerHTML = listHeader + scenes.map((scene) => {
             const isActive = scene.sceneId === this.selectedSceneId;
             const chips = [];
             let stepLabel = 'ESCENA';
@@ -467,20 +474,67 @@ export class SceneBuilderUI {
             if (scene.isWorkbench) stepLabel = 'PASO 2';
             if (this.activeCategory === 'custom' && !scene.isWorkbench) stepLabel = 'DESBLOQUEADA';
 
+            const createdAt = scene.unlockedAt
+                ? new Date(scene.unlockedAt).toLocaleDateString()
+                : '';
             return `
-                <button class="sb-scene-card ${isActive ? 'active' : ''}" data-scene-id="${this._escapeAttr(scene.sceneId)}">
-                    <div class="sb-scene-card-title">${this._escape(scene.menuLabel || scene.title)}</div>
-                    <div class="sb-scene-card-subtitle">${this._escape(stepLabel)} · ${this._escape(scene.title || 'Sin titulo')}</div>
-                    <div class="sb-scene-card-summary">${this._escape(scene.description || 'Sin descripcion.')}</div>
-                    <div class="sb-card-footer">
-                        ${chips.map((chip) => `<span class="sb-chip">${this._escape(chip)}</span>`).join('')}
+                <div class="sb-scene-card ${isActive ? 'active' : ''}" data-scene-id="${this._escapeAttr(scene.sceneId)}">
+                    <button class="sb-scene-card-main" data-open-scene="${this._escapeAttr(scene.sceneId)}">
+                        <div class="sb-scene-card-title">${this._escape(scene.menuLabel || scene.title)}</div>
+                        <div class="sb-scene-card-subtitle">${this._escape(stepLabel)} · ${this._escape(scene.title || 'Sin titulo')}</div>
+                        <div class="sb-scene-card-summary">${this._escape(scene.description || 'Sin descripcion.')}</div>
+                        <div class="sb-card-footer">
+                            ${chips.map((chip) => `<span class="sb-chip">${this._escape(chip)}</span>`).join('')}
+                            ${createdAt ? `<span class="sb-chip">${this._escape(createdAt)}</span>` : ''}
+                        </div>
+                    </button>
+                    <div class="sb-scene-card-actions">
+                        <button class="sb-load-btn" data-play-scene="${this._escapeAttr(scene.sceneId)}">▶ Reproducir</button>
+                        <button class="sb-load-btn" data-blueprint-scene="${this._escapeAttr(scene.sceneId)}">▤ Blueprint</button>
+                        <button class="sb-load-btn sb-danger-btn" data-delete-scene="${this._escapeAttr(scene.sceneId)}">🗑 Borrar</button>
                     </div>
-                </button>
+                </div>
             `;
         }).join('');
 
-        listEl.querySelectorAll('[data-scene-id]').forEach((btn) => {
-            btn.addEventListener('click', () => this.selectScene(btn.dataset.sceneId));
+        listEl.querySelectorAll('[data-new-story]').forEach((btn) => {
+            btn.addEventListener('click', () => this._openWorkbenchGuide());
+        });
+        listEl.querySelectorAll('[data-open-scene], [data-play-scene]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const id = btn.dataset.openScene || btn.dataset.playScene;
+                const found = this._findSceneById(id);
+                if (!found) return;
+                this.activeCategory = found.category;
+                this.selectedSceneId = id;
+                this._renderCategoryTabs();
+                this.renderSceneList();
+                this._openPlayableScene(found.scene, { restart: true });
+            });
+        });
+        listEl.querySelectorAll('[data-blueprint-scene]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const found = this._findSceneById(btn.dataset.blueprintScene);
+                if (!found) return;
+                this.selectedSceneId = found.scene.sceneId;
+                this.renderSceneList();
+                this._renderScenePreview(found.scene);
+            });
+        });
+        listEl.querySelectorAll('[data-delete-scene]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const id = btn.dataset.deleteScene;
+                const found = this.customScenes.find((item) => item.sceneId === id);
+                const label = found?.title || id;
+                if (!window.confirm(`¿Borrar la historia "${label}"? Esta acción no se puede deshacer.`)) return;
+                this.customScenes = this.customScenes.filter((item) => item.sceneId !== id);
+                this._saveCustomScenes();
+                if (this.selectedSceneId === id) this.selectedSceneId = this.customScenes[0]?.sceneId || null;
+                this.renderSceneList();
+                const next = this.selectedSceneId ? this._findSceneById(this.selectedSceneId) : null;
+                if (next) this._openPlayableScene(next.scene, { restart: false });
+                else this._renderPlaceholderPreview({ title: 'MIS HISTORIAS', subtitle: 'Historia borrada.', status: 'standby' });
+            });
         });
 
         this._updateActionBar();
@@ -776,8 +830,8 @@ export class SceneBuilderUI {
 
         if (this.activeCategory === 'custom') {
             loadBtn.disabled = false;
-            loadBtn.textContent = 'Abrir escena creada';
-            noteEl.textContent = 'Esta escena ya fue desbloqueada. Puedes revisarla y seguir estudiando su vocabulario.';
+            loadBtn.textContent = '＋ Crear historia nueva';
+            noteEl.textContent = 'Elige una historia de la lista y pulsa ▶ Reproducir, o crea una nueva.';
             return;
         }
 
@@ -931,6 +985,16 @@ export class SceneBuilderUI {
                 this._renderCategoryTabs();
                 this.renderSceneList();
 
+                if (this.activeCategory === 'custom' && nextScene) {
+                    this._renderScenePreview(nextScene);
+                    this._writeConsole([
+                        '> MIS HISTORIAS',
+                        `> ${this.customScenes.length} historia(s) guardada(s)`,
+                        '> Pulsa ▶ Reproducir en la tarjeta que quieras jugar',
+                    ]);
+                    return;
+                }
+
                 if (!nextScene) {
                     this._renderPlaceholderPreview({
                         title: 'Canal vacio',
@@ -1049,6 +1113,7 @@ export class SceneBuilderUI {
                         `
             }
                     <div class="sb-play-footer">
+                        <button id="sb-play-back-list" class="sb-load-btn">← Volver a mis historias</button>
                         <button id="sb-play-preview" class="sb-load-btn">Ver blueprint</button>
                         <button id="sb-play-create" class="sb-load-btn">Crear mi propia escena</button>
                     </div>
@@ -1061,6 +1126,13 @@ export class SceneBuilderUI {
         document.getElementById('sb-play-restart')?.addEventListener('click', () => this._openPlayableScene(scene, { restart: true }));
         document.getElementById('sb-play-preview')?.addEventListener('click', () => this._renderScenePreview(scene));
         document.getElementById('sb-play-create')?.addEventListener('click', () => this._openWorkbenchGuide());
+        document.getElementById('sb-play-back-list')?.addEventListener('click', () => {
+            this.activeCategory = 'custom';
+            this.selectedSceneId = scene.sceneId;
+            this._renderCategoryTabs();
+            this.renderSceneList();
+            this._renderScenePreview(scene);
+        });
         document.getElementById('sb-play-roger-scene')?.addEventListener('click', () => this._launchRogerExampleScene());
         previewEl.querySelectorAll('[data-play-choice]').forEach((btn) => {
             btn.addEventListener('click', () => this._choosePlayableBranch(scene, Number(btn.dataset.playChoice)));
@@ -2440,7 +2512,7 @@ export class SceneBuilderUI {
 
     _getScenesForCategory(categoryId) {
         if (categoryId === 'recommended') return [EXAMPLE_SCENE];
-        if (categoryId === 'custom') return [this._getWorkbenchCard(), ...this.customScenes];
+        if (categoryId === 'custom') return this.customScenes;
         return [];
     }
 
@@ -2978,6 +3050,63 @@ export class SceneBuilderUI {
             .sb-scene-card-empty {
                 cursor: default;
                 color: #8b96b8;
+            }
+            .sb-panel-list {
+                min-height: 0;
+                flex: 1 1 auto;
+                display: flex;
+                flex-direction: column;
+            }
+            .sb-scene-list {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                min-height: 0;
+                overflow: auto;
+            }
+            .sb-scene-list-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                padding: 2px 2px 8px;
+                font-size: 13px;
+                letter-spacing: 0.5px;
+                text-transform: uppercase;
+                color: #8b96b8;
+            }
+            .sb-scene-card-main {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                width: 100%;
+                padding: 0;
+                border: 0;
+                background: transparent;
+                color: inherit;
+                font: inherit;
+                text-align: left;
+                cursor: pointer;
+            }
+            .sb-scene-card-actions {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 6px;
+                border-top: 1px solid rgba(88, 101, 242, 0.16);
+                padding-top: 8px;
+            }
+            .sb-scene-card-actions .sb-load-btn {
+                flex: 1 1 auto;
+                min-width: 0;
+                padding: 6px 10px;
+                font-size: 13px;
+            }
+            .sb-danger-btn {
+                border-color: rgba(239, 100, 97, 0.5) !important;
+                color: #ef6461 !important;
+            }
+            .sb-danger-btn:hover {
+                background: rgba(239, 100, 97, 0.14) !important;
             }
             .sb-scene-card-title,
             .sb-preview-title,
@@ -3736,6 +3865,10 @@ export class SceneBuilderUI {
                         <section class="sb-panel">
                             <div class="sb-panel-title">Canales narrativos</div>
                             <div id="sb-category-nav"></div>
+                        </section>
+                        <section class="sb-panel sb-panel-list">
+                            <div class="sb-panel-title">Historias</div>
+                            <div id="sb-scene-list" class="sb-scene-list"></div>
                         </section>
                     </aside>
 
