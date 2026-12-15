@@ -17,8 +17,8 @@ const PASS_THRESHOLD = 70;
 export const ROOM_BACKGROUND_URL = 'assets/scene-1-apartamento.png';
 
 const SCENE_CATEGORIES = [
-    { id: 'recommended', label: '1. EJEMPLO', subtitle: 'Historia guía de Roger' },
-    { id: 'custom', label: '2. MIS HISTORIAS', subtitle: 'Reproducir · crear · borrar' },
+    { id: 'recommended', label: '1. MIS ESCENAS', subtitle: 'Ejemplo + historias creadas' },
+    { id: 'custom', label: '2. CREAR NUEVA ESCENA', subtitle: 'Formulario en blanco + guía' },
 ];
 
 const SCENE_FALLBACK_VOCABULARY = [
@@ -709,6 +709,7 @@ export class SceneBuilderUI {
     _openWorkbenchGuide() {
         this.activeCategory = 'custom';
         this.selectedSceneId = BUILDER_WORKBENCH_ID;
+        this.blankForm = true;
         this._saveLastScene(BUILDER_WORKBENCH_ID);
         this._renderCategoryTabs();
         this.renderSceneList();
@@ -987,11 +988,19 @@ export class SceneBuilderUI {
                 this._renderCategoryTabs();
                 this.renderSceneList();
 
-                if (this.activeCategory === 'custom' && nextScene) {
+                if (this.activeCategory === 'custom') {
+                    this.studyDraft = null;
+                    this.studyQuiz = null;
+                    this.currentWorkbenchTab = 'script';
+                    this._openWorkbenchGuide();
+                    return;
+                }
+
+                if (this.activeCategory === 'recommended' && nextScene) {
                     this._renderScenePreview(nextScene);
                     this._writeConsole([
-                        '> MIS HISTORIAS',
-                        `> ${this.customScenes.length} historia(s) guardada(s)`,
+                        '> MIS ESCENAS',
+                        `> Ejemplo + ${this.customScenes.length} historia(s) creada(s)`,
                         '> Pulsa ▶ Reproducir en la tarjeta que quieras jugar',
                     ]);
                     return;
@@ -1366,6 +1375,7 @@ export class SceneBuilderUI {
 
         this._bindWorkbenchEvents();
         this._bindWorkbenchTabEvents();
+        this.blankForm = false;
         previewEl.scrollTop = 0;
     }
 
@@ -1384,7 +1394,7 @@ export class SceneBuilderUI {
                 <div class="sb-builder-grid">
                     <label class="sb-field">
                         <span>Título de la historia</span>
-                        <input id="sb-draft-title" type="text" placeholder="Ej: Compras en el supermercado" value="${this._escapeAttr(draft?.title || '')}"/>
+                        <input id="sb-draft-title" type="text" placeholder="Ej: Compras en el supermercado" value="${this._escapeAttr(this.blankForm ? '' : (draft?.title || ''))}"/>
                     </label>
                     <label class="sb-field">
                         <span>Historia # / Escena #</span>
@@ -1399,19 +1409,33 @@ export class SceneBuilderUI {
                 <div class="sb-script-layout">
                     <div class="sb-script-main">
                         <details class="sb-guide">
-                            <summary>📖 Guía: cómo crear una historia (2 min)</summary>
+                            <summary>📖 Guía paso a paso: rellena el formulario en blanco siguiendo el ejemplo</summary>
                             <div class="sb-guide-body">
-                                <div class="sb-guide-step"><strong>1. Cabecera.</strong> Empieza con <code>HISTORIA: Título</code>, <code>ESCENA 1: Nombre</code>, <code>LUGAR: dónde pasa</code> y <code>PERSONAJES: A, B</code>, y separa con una línea <code>---</code>.</div>
-                                <div class="sb-guide-step"><strong>2. Nodos.</strong> Cada línea del cuerpo es un nodo:
-                                    <code>[NARRACIÓN] texto</code> para lo que describe la escena,
-                                    <code>Personaje: diálogo</code> (con dos puntos) para lo que alguien dice,
-                                    <code>[ACCIÓN] texto</code> para lo que ocurre en físico.</div>
-                                <div class="sb-guide-step"><strong>3. Decisiones (opcional).</strong> Añade <code>[DECISIÓN]</code> y debajo opciones con
-                                    <code>&gt; Texto de la opción -&gt; ESCENA 2</code>. Cada opción lleva a una escena.</div>
-                                <div class="sb-guide-step"><strong>4. Idioma.</strong> Escribe el alemán dentro del guión (<code>Guten Tag! Haben Sie einen Termin?</code>): será el texto que leas y escuches. La traducción al español la añade el sistema al preparar el vocabulario.</div>
-                                <div class="sb-guide-step"><strong>5. Flujo.</strong> Escribe o carga una plantilla → <em>Preparar estudio y escena</em> → practica en ESTUDIAR → pasa el EXAMEN (o salta) → la historia queda en MIS HISTORIAS.</div>
-                                <div class="sb-guide-step"><strong>6. Fotos (opcional).</strong> Una URL de imagen por línea en el panel Imágenes; si no pones ninguna se usa el fondo de la habitación.</div>
-                                <button class="sb-load-btn" id="sb-guide-example-btn">Cargar un ejemplo completo</button>
+                                <div class="sb-guide-note">El ejemplo es "La Confusión en el Burgeramt", que ya está en MIS ESCENAS. Cada paso dice qué escribir en el formulario y qué parte del ejemplo estás reproduciendo.</div>
+                                <div class="sb-guide-step"><strong>1. Cabecera.</strong> Escribe en el guion:
+                                    <code>HISTORIA: Mi título</code>, <code>ESCENA 1: Nombre</code>, <code>LUGAR: dónde pasa</code>, <code>PERSONAJES: A, B</code>, y una línea <code>---</code>.
+                                    <span class="sb-guide-see">En el ejemplo: el protagonista entra al Burgeramt el último día.</span></div>
+                                <div class="sb-guide-step"><strong>2. Primer nodo de narración.</strong> Después del <code>---</code> escribe
+                                    <code>[NARRACIÓN] Describe la situación en español.</code>
+                                    <span class="sb-guide-see">En el ejemplo (nodo 1): "El protagonista entra al Buergeramt y el caos lo envuelve…".</span></div>
+                                <div class="sb-guide-step"><strong>3. Diálogo.</strong> Añade una línea con
+                                    <code>Personaje: Guten Tag! Ich brauche Hilfe.</code> (nombre, dos puntos, alemán).
+                                    <span class="sb-guide-see">En el ejemplo (nodo 2): el técnico de Stadtwerke ayuda con "Bitte. Hilfe. Ich verstehe das Formular nicht."</span></div>
+                                <div class="sb-guide-step"><strong>4. Más nodos.</strong> Repite narración y diálogos cortos hasta contar la escena completa.
+                                    <span class="sb-guide-see">En el ejemplo hay 13 nodos: entrega del formulario, sellos, confusión con residuos informáticos y el PC beige al final.</span></div>
+                                <div class="sb-guide-step"><strong>5. Decisión (opcional).</strong> Añade <code>[DECISIÓN]</code> y debajo
+                                    <code>&gt; Texto de la opción -&gt; ESCENA 2</code>.
+                                    <span class="sb-guide-see">En el ejemplo, la escena termina con una decisión narrativa simple; elige la que lleve a tu siguiente escena.</span></div>
+                                <div class="sb-guide-step"><strong>6. Preparar.</strong> Pulsa <em>✅ Preparar estudio y escena</em>: el sistema extrae vocabulario y crea los nodos.
+                                    <span class="sb-guide-see">Las palabras que ya están en tu diccionario se reutilizan; las nuevas se añaden al aprobar.</span></div>
+                                <div class="sb-guide-step"><strong>7. Estudiar y examen.</strong> Practica en ESTUDIAR (memoria, crucigrama, tarjetas, karaoke o quiz) y pasa EXAMEN o salta.
+                                    <span class="sb-guide-see">El ejemplo necesitaría 13 nodos y su vocabulario: Anmeldung, Buergeramt, Formular, Stempel…</span></div>
+                                <div class="sb-guide-step"><strong>8. Fotos.</strong> Opcional: una URL por línea en Imágenes.
+                                    <span class="sb-guide-see">El ejemplo usa las 12 fotos reales del Burgeramt; sin fotos se usa el fondo de la habitación.</span></div>
+                                <div class="sb-guide-actions">
+                                    <button class="sb-load-btn" id="sb-guide-example-btn">Cargar el ejemplo completo</button>
+                                    <button class="sb-load-btn" id="sb-guide-open-example-btn">Ver el ejemplo en MIS ESCENAS</button>
+                                </div>
                             </div>
                         </details>
                         <div class="sb-panel">
@@ -1420,7 +1444,7 @@ export class SceneBuilderUI {
                                 <div class="sb-panel-kicker">PERSONAJE: dialogo · [NARRACION] descripcion · [DECISION]</div>
                             </div>
                             <label class="sb-field sb-field-full">
-                                <textarea id="sb-draft-script" rows="16" spellcheck="false" placeholder="HISTORIA: Título de la historia\nESCENA 1: Nombre de la escena\nLUGAR: Descripción del lugar\nPERSONAJES: Nombre1, Nombre2\n---\n[NARRACIÓN] Llegas al lugar...\nPersonaje: Guten Tag! Haben Sie einen Termin?\n[DECISIÓN]\n> Opción A -> ESCENA 2\n> Opción B -> ESCENA 3">${this._escape(draft?.scriptRaw || '')}</textarea>
+                                <textarea id="sb-draft-script" rows="16" spellcheck="false" data-blank="${this.blankForm ? '1' : '0'}" placeholder="HISTORIA: Título de la historia\nESCENA 1: Nombre de la escena\nLUGAR: Descripción del lugar\nPERSONAJES: Nombre1, Nombre2\n---\n[NARRACIÓN] Llegas al lugar...\nPersonaje: Guten Tag! Haben Sie einen Termin?\n[DECISIÓN]\n> Opción A -> ESCENA 2\n> Opción B -> ESCENA 3">${this._escape(draft?.scriptRaw || '')}</textarea>
                             </label>
                         </div>
                         <div id="sb-script-validation" class="sb-validation-box"></div>
@@ -1564,6 +1588,14 @@ export class SceneBuilderUI {
                     this._writeConsole([`> Plantilla cargada: ${tpl.title}`, '> Puedes editarla libremente']);
                 }
             });
+        });
+
+        document.getElementById('sb-guide-open-example-btn')?.addEventListener('click', () => {
+            this.activeCategory = 'recommended';
+            this.selectedSceneId = EXAMPLE_SCENE.sceneId;
+            this._renderCategoryTabs();
+            this.renderSceneList();
+            this._openPlayableScene(EXAMPLE_SCENE, { restart: true });
         });
 
         document.getElementById('sb-guide-example-btn')?.addEventListener('click', () => {
@@ -2542,8 +2574,8 @@ export class SceneBuilderUI {
     }
 
     _getScenesForCategory(categoryId) {
-        if (categoryId === 'recommended') return [EXAMPLE_SCENE];
-        if (categoryId === 'custom') return this.customScenes;
+        if (categoryId === 'recommended') return [EXAMPLE_SCENE, ...this.customScenes];
+        if (categoryId === 'custom') return [];
         return [];
     }
 
@@ -3755,6 +3787,23 @@ export class SceneBuilderUI {
                 padding: 1px 5px;
                 font-size: 13px;
                 color: #c7d2fe;
+            }
+            .sb-guide-note {
+                font-size: 13px;
+                color: #8b96b8;
+                border-left: 2px solid rgba(88, 101, 242, 0.4);
+                padding-left: 10px;
+            }
+            .sb-guide-see {
+                display: block;
+                margin-top: 4px;
+                font-size: 13px;
+                color: #7dd3a0;
+            }
+            .sb-guide-actions {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
             }
             .sb-guide-body .sb-load-btn { align-self: flex-start; }
 
