@@ -275,6 +275,78 @@
       .project-workspace { grid-template-columns: 1fr; overflow-y:auto; }
       .project-pane { border-right:0; border-bottom:1px solid #2a2a4a; overflow:visible; }
   }
+  /* ─── IEX · Idea Extractor ─── */
+  #iexSection summary.iex-summary {
+    cursor: pointer; display: flex; align-items: center; gap: 10px;
+    font-weight: 700; font-size: 1.02rem; list-style: none;
+  }
+  #iexSection summary.iex-summary::-webkit-details-marker { display: none; }
+  .iex-body { margin-top: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .iex-hint { margin: 0; }
+  .iex-drop {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    border: 1px dashed #33406b; border-radius: 10px; padding: 14px;
+    background: #0f1326;
+  }
+  .iex-drop.dragover { border-color: #5865f2; background: rgba(88,101,242,.12); }
+  .iex-progress {
+    background: #0f1326; border: 1px solid #2a2a4a; border-radius: 8px;
+    padding: 10px 12px; font-size: .85rem; color: #99a8ff;
+  }
+  .iex-layout { display: grid; grid-template-columns: minmax(260px, .9fr) minmax(0, 2fr); gap: 12px; align-items: start; }
+  @media (max-width: 900px) { .iex-layout { grid-template-columns: 1fr; } }
+  .iex-list-wrap { background: #0f1326; border: 1px solid #2a2a4a; border-radius: 10px; padding: 10px; }
+  .iex-list-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .85rem; color: #99a8ff; margin-bottom: 8px; }
+  .iex-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 520px; overflow: auto; }
+  .iex-item {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    border: 1px solid #232c46; border-radius: 8px; background: #131933;
+    cursor: context-menu; font-size: .85rem;
+  }
+  .iex-item:hover, .iex-item.active { border-color: #5865f2; }
+  .iex-item .iex-icon { font-size: 1.1rem; }
+  .iex-item .iex-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .iex-item .iex-meta { color: #6b7a99; font-size: .72rem; white-space: nowrap; }
+  .iex-item .iex-badge { font-size: .68rem; padding: 2px 6px; border-radius: 999px; border: 1px solid #33406b; color: #99a8ff; }
+  .iex-item .iex-badge.done { color: #7dd3a0; border-color: rgba(125,211,160,.4); }
+  .iex-item .iex-badge.error { color: #ef6461; border-color: rgba(239,100,97,.4); }
+  .iex-item .iex-del { background: none; border: none; color: #6b7a99; cursor: pointer; font-size: .95rem; }
+  .iex-item .iex-del:hover { color: #ef6461; }
+  .iex-ctx {
+    position: fixed; z-index: 5000; min-width: 190px; padding: 6px;
+    background: #16213e; border: 1px solid #33406b; border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 2px;
+  }
+  .iex-ctx button {
+    text-align: left; background: none; border: none; color: #ccc; padding: 7px 10px;
+    border-radius: 6px; cursor: pointer; font-size: .85rem; font-family: inherit;
+  }
+  .iex-ctx button:hover { background: rgba(88,101,242,.2); color: #fff; }
+  .iex-ctx button:disabled { opacity: .4; cursor: default; }
+  .iex-editor-wrap { background: #0f1326; border: 1px solid #2a2a4a; border-radius: 10px; display: flex; flex-direction: column; min-height: 420px; }
+  .iex-editor-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #2a2a4a; font-size: .9rem; color: #99a8ff; }
+  .iex-editor-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .iex-editor-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .iex-toolbar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 8px 10px; border-bottom: 1px solid #2a2a4a; background: #131933; }
+  .iex-toolbar button, .iex-toolbar select {
+    background: #1e2949; color: #ccc; border: 1px solid #33406b; border-radius: 6px;
+    padding: 5px 9px; cursor: pointer; font-size: .82rem; font-family: inherit;
+  }
+  .iex-toolbar button:hover, .iex-toolbar select:hover { background: #2a3a63; color: #fff; }
+  .iex-sep { width: 1px; height: 18px; background: #33406b; margin: 0 4px; }
+  .iex-stats { margin-left: auto; font-size: .75rem; color: #6b7a99; }
+  .iex-replace { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid #2a2a4a; background: #131933; }
+  .iex-replace input { flex: 1; min-width: 140px; background: #0f1326; color: #eee; border: 1px solid #33406b; border-radius: 6px; padding: 6px 8px; font-family: inherit; }
+  .iex-editor {
+    flex: 1; min-height: 340px; max-height: 62vh; overflow: auto;
+    padding: 16px; outline: none; line-height: 1.65; font-size: .95rem; color: #e5e7f0;
+    white-space: pre-wrap;
+  }
+  .iex-editor h2 { font-size: 1.25rem; margin: 10px 0 6px; color: #fff; }
+  .iex-editor h3 { font-size: 1.08rem; margin: 8px 0 4px; color: #dbe2ff; }
+  .iex-editor blockquote { border-left: 3px solid #5865f2; margin: 8px 0; padding-left: 10px; color: #aab3cc; }
+  .iex-editor pre { background: #0a0e1d; border: 1px solid #2a2a4a; padding: 10px; border-radius: 6px; font-family: monospace; }
+
 </style>
 </head>
 <body>
@@ -339,6 +411,76 @@
       <button type="button" class="btn-primary" id="btnAddIdea" onclick="submitNewIdea()">➕ Agregar idea</button>
     </div>
   </section>
+
+  <!-- IEX: Idea Extractor -->
+  <details class="card" id="iexSection" open>
+    <summary class="iex-summary">
+      <span>🧪 IEX · Idea Extractor</span>
+      <span class="badge" id="iexCountBadge">0</span>
+    </summary>
+    <div class="iex-body">
+      <p class="hint-text iex-hint">Paso 1: trae el material al quirófano. Se guarda en el storage de IEX listo para la extracción posterior (según el método que elijas).</p>
+
+      <div class="iex-drop" id="iexDrop">
+        <input type="file" id="iexFileInput" multiple hidden
+               accept=".txt,.md,.csv,.json,.html,.htm,.xml,.pdf,.docx,.doc,.gdoc,.rtf,.epub,.odt,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tiff,.tif,.heic,.mp3,.wav,.ogg,.oga,.m4a,.flac,.aac,.opus,.wma,.amr,.mp4,.webm,.mkv,.mov,.avi,.m4v,.wmv,.flv,.mpeg,.mpg">
+        <button type="button" class="btn-primary" id="iexPickBtn">📂 Cargar material</button>
+        <span class="hint-text">o arrastra aquí archivos: documentos (txt, md, csv, json, pdf, docx, gdoc…), imágenes (jpg, png, webp…), audio (mp3, wav, m4a…) y vídeo (mp4, webm, mkv…)</span>
+      </div>
+
+      <div class="iex-progress" id="iexProgress" hidden></div>
+
+      <div class="iex-layout">
+        <div class="iex-list-wrap">
+          <div class="iex-list-head">
+            <span>Materiales preparados para extracción</span>
+            <button type="button" class="btn-secondary btn-sm" onclick="iexLoad()">⟳ Actualizar</button>
+          </div>
+          <ul class="iex-list" id="iexList"></ul>
+          <div class="hint-text" id="iexEmpty">Todavía no hay material. Carga un archivo para empezar.</div>
+        </div>
+
+        <div class="iex-editor-wrap" id="iexEditorWrap" hidden>
+          <div class="iex-editor-head">
+            <span id="iexEditorTitle">Documento transcrito</span>
+            <div class="iex-editor-actions">
+              <button type="button" class="btn-secondary btn-sm" id="iexSaveBtn" onclick="iexSaveDocument()">💾 Guardar</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="iexCloseDocument()">✕ Cerrar</button>
+            </div>
+          </div>
+          <div class="iex-toolbar" role="toolbar" aria-label="Herramientas del documento">
+            <select id="iexBlockFormat" title="Estilo de párrafo" onchange="iexApplyBlock(this.value)">
+              <option value="p">Párrafo</option>
+              <option value="h2">Título</option>
+              <option value="h3">Subtítulo</option>
+              <option value="blockquote">Cita</option>
+              <option value="pre">Código</option>
+            </select>
+            <button type="button" title="Negrita" onclick="iexCmd('bold')"><b>B</b></button>
+            <button type="button" title="Cursiva" onclick="iexCmd('italic')"><i>I</i></button>
+            <button type="button" title="Subrayado" onclick="iexCmd('underline')"><u>U</u></button>
+            <button type="button" title="Tachado" onclick="iexCmd('strikeThrough')"><s>S</s></button>
+            <span class="iex-sep"></span>
+            <button type="button" title="Lista" onclick="iexCmd('insertUnorderedList')">• Lista</button>
+            <button type="button" title="Lista numerada" onclick="iexCmd('insertOrderedList')">1. Lista</button>
+            <button type="button" title="Quitar formato" onclick="iexCmd('removeFormat')">Quitar formato</button>
+            <span class="iex-sep"></span>
+            <button type="button" title="Buscar y reemplazar" onclick="iexToggleReplace()">🔁 Reemplazar</button>
+            <button type="button" title="Deshacer" onclick="iexCmd('undo')">↶</button>
+            <button type="button" title="Rehacer" onclick="iexCmd('redo')">↷</button>
+            <span class="iex-sep"></span>
+            <span class="iex-stats" id="iexStats">0 palabras</span>
+          </div>
+          <div class="iex-replace" id="iexReplace" hidden>
+            <input type="text" id="iexFind" placeholder="Buscar…">
+            <input type="text" id="iexReplaceWith" placeholder="Reemplazar por…">
+            <button type="button" class="btn-secondary btn-sm" onclick="iexReplaceAll()">Reemplazar todo</button>
+          </div>
+          <div class="iex-editor" id="iexEditor" contenteditable="true" spellcheck="true"></div>
+        </div>
+      </div>
+    </div>
+  </details>
 
   <!-- Projects Accordion -->
   <details class="projects-acc" id="projectsAcc">
@@ -745,6 +887,226 @@ let selectedDiscussionAgents = new Set();
 
 function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.es[key] || key; }
 function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
+
+// ─── IEX · Idea Extractor ─────────────────────────────────────
+const IEX_KIND_ICON = { document: '📄', image: '🖼️', audio: '🎵', video: '🎬', unknown: '❔' };
+let iexMaterials = [];
+let iexActiveId = null;
+
+function iexFmtSize(n) {
+  if (!n) return '0 B';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  return (n / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+function iexProgress(msg) {
+  const el = document.getElementById('iexProgress');
+  if (!el) return;
+  if (!msg) { el.hidden = true; el.textContent = ''; return; }
+  el.hidden = false;
+  el.textContent = msg;
+}
+
+async function iexLoad() {
+  try {
+    const r = await fetch('/api/iex/materials');
+    const data = await r.json();
+    iexMaterials = data.materials || [];
+    iexRenderList();
+  } catch (e) {
+    showToast('❌ No se pudo leer el storage de IEX', true);
+  }
+}
+
+function iexRenderList() {
+  const list = document.getElementById('iexList');
+  const empty = document.getElementById('iexEmpty');
+  const badge = document.getElementById('iexCountBadge');
+  if (!list) return;
+  badge.textContent = iexMaterials.length;
+  empty.hidden = iexMaterials.length > 0;
+  list.innerHTML = iexMaterials.map((m) => {
+    const st = m.transcription || 'none';
+    const stLabel = st === 'done' ? 'transcrito' : st === 'pending' ? 'transcribiendo…' : st === 'error' ? 'error' : 'sin transcribir';
+    const stClass = st === 'done' ? 'done' : st === 'error' ? 'error' : '';
+    return `<li class="iex-item ${m.id === iexActiveId ? 'active' : ''}" data-id="${esc(m.id)}" title="Clic derecho para opciones">
+      <span class="iex-icon">${IEX_KIND_ICON[m.kind] || '❔'}</span>
+      <span class="iex-name">${esc(m.name)}</span>
+      <span class="iex-meta">${iexFmtSize(m.size)}</span>
+      <span class="iex-badge ${stClass}">${stLabel}</span>
+      <button type="button" class="iex-del" title="Quitar del storage" onclick="event.stopPropagation(); iexDelete('${esc(m.id)}')">🗑</button>
+    </li>`;
+  }).join('');
+
+  list.querySelectorAll('.iex-item').forEach((li) => {
+    li.addEventListener('click', () => { iexActiveId = li.dataset.id; iexRenderList(); });
+    li.addEventListener('contextmenu', (e) => { e.preventDefault(); iexActiveId = li.dataset.id; iexRenderList(); iexShowContextMenu(e.clientX, e.clientY, li.dataset.id); });
+  });
+}
+
+async function iexUpload(files) {
+  if (!files || !files.length) return;
+  const form = new FormData();
+  for (const f of files) form.append('file', f, f.name);
+  iexProgress(`⏫ Subiendo ${files.length} archivo(s) al storage de IEX…`);
+  try {
+    const r = await fetch('/api/iex/materials', { method: 'POST', body: form });
+    const data = await r.json();
+    if (data.added?.length) showToast(`✅ ${data.added.length} material(es) guardado(s)`);
+    if (data.errors?.length) showToast('⚠️ ' + data.errors.join(' · '), true);
+    await iexLoad();
+  } catch (e) {
+    showToast('❌ Error al subir: ' + e.message, true);
+  } finally {
+    iexProgress('');
+  }
+}
+
+async function iexDelete(id) {
+  const item = iexMaterials.find((m) => m.id === id);
+  if (!confirm(`¿Quitar "${item?.name || id}" del storage de IEX?`)) return;
+  try {
+    await fetch('/api/iex/materials/' + encodeURIComponent(id), { method: 'DELETE' });
+    if (iexActiveId === id) iexCloseDocument();
+    await iexLoad();
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+async function iexTranscribe(id) {
+  const item = iexMaterials.find((m) => m.id === id);
+  iexProgress(`🧪 Transcribiendo "${item?.name || id}"… puede tardar (imagen: visión · audio/vídeo: whisper)`);
+  try {
+    const r = await fetch(`/api/iex/materials/${encodeURIComponent(id)}/transcribe`, { method: 'POST' });
+    const data = await r.json();
+    if (!r.ok) { showToast('❌ ' + (data.error || 'No se pudo transcribir'), true); await iexLoad(); return; }
+    showToast('✅ Transcripción lista en el documento editable');
+    await iexLoad();
+    await iexOpenDocument(id);
+  } catch (e) {
+    showToast('❌ ' + e.message, true);
+  } finally {
+    iexProgress('');
+  }
+}
+
+async function iexOpenDocument(id) {
+  try {
+    const r = await fetch(`/api/iex/materials/${encodeURIComponent(id)}/document`);
+    const data = await r.json();
+    if (!r.ok) { showToast('❌ ' + (data.error || 'No se pudo abrir'), true); return; }
+    iexActiveId = id;
+    iexRenderList();
+    const wrap = document.getElementById('iexEditorWrap');
+    const editor = document.getElementById('iexEditor');
+    const title = document.getElementById('iexEditorTitle');
+    wrap.hidden = false;
+    title.textContent = '📝 ' + (data.material?.name || id) + ' · documento transcrito';
+    editor.textContent = data.text || '';
+    iexUpdateStats();
+    editor.focus();
+    wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+function iexCloseDocument() {
+  document.getElementById('iexEditorWrap').hidden = true;
+  document.getElementById('iexEditor').innerHTML = '';
+  iexActiveId = null;
+  iexRenderList();
+}
+
+async function iexSaveDocument() {
+  if (!iexActiveId) return;
+  const text = document.getElementById('iexEditor').innerText;
+  try {
+    const r = await fetch(`/api/iex/materials/${encodeURIComponent(iexActiveId)}/document`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
+    });
+    const data = await r.json();
+    showToast(r.ok ? '💾 Documento guardado' : '❌ ' + (data.error || 'No se pudo guardar'), !r.ok);
+    await iexLoad();
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+function iexCmd(cmd, value = null) {
+  const editor = document.getElementById('iexEditor');
+  editor.focus();
+  document.execCommand(cmd, false, value);
+  iexUpdateStats();
+}
+
+function iexApplyBlock(tag) {
+  iexCmd('formatBlock', '<' + tag + '>');
+}
+
+function iexUpdateStats() {
+  const text = document.getElementById('iexEditor')?.innerText || '';
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const stats = document.getElementById('iexStats');
+  if (stats) stats.textContent = `${words} palabras · ${text.length} caracteres`;
+}
+
+function iexToggleReplace() {
+  const box = document.getElementById('iexReplace');
+  box.hidden = !box.hidden;
+  if (!box.hidden) document.getElementById('iexFind').focus();
+}
+
+function iexReplaceAll() {
+  const find = document.getElementById('iexFind').value;
+  const repl = document.getElementById('iexReplaceWith').value;
+  const editor = document.getElementById('iexEditor');
+  if (!find) return;
+  const count = editor.innerText.split(find).length - 1;
+  if (!count) { showToast('No se encontró el texto'); return; }
+  editor.innerText = editor.innerText.split(find).join(repl);
+  iexUpdateStats();
+  showToast(`Reemplazadas ${count} incidencia(s)`);
+}
+
+function iexShowContextMenu(x, y, id) {
+  iexHideContextMenu();
+  const item = iexMaterials.find((m) => m.id === id);
+  const menu = document.createElement('div');
+  menu.className = 'iex-ctx';
+  menu.id = 'iexCtxMenu';
+  menu.style.left = Math.min(x, window.innerWidth - 210) + 'px';
+  menu.style.top = Math.min(y, window.innerHeight - 130) + 'px';
+  menu.innerHTML = `
+    <button type="button" data-act="transcribe">📝 Transcribir</button>
+    <button type="button" data-act="open" ${item?.has_transcription ? '' : 'disabled'}>📄 Abrir documento</button>
+    <button type="button" data-act="delete">🗑 Quitar del storage</button>`;
+  document.body.appendChild(menu);
+  menu.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+    const act = b.dataset.act;
+    iexHideContextMenu();
+    if (act === 'transcribe') iexTranscribe(id);
+    else if (act === 'open') iexOpenDocument(id);
+    else if (act === 'delete') iexDelete(id);
+  }));
+}
+
+function iexHideContextMenu() { document.getElementById('iexCtxMenu')?.remove(); }
+
+document.addEventListener('click', (e) => { if (!e.target.closest('.iex-ctx')) iexHideContextMenu(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') iexHideContextMenu(); });
+
+document.addEventListener('DOMContentLoaded', () => {
+  const drop = document.getElementById('iexDrop');
+  const input = document.getElementById('iexFileInput');
+  document.getElementById('iexPickBtn')?.addEventListener('click', () => input.click());
+  input?.addEventListener('change', () => { iexUpload(input.files); input.value = ''; });
+  drop?.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('dragover'); });
+  drop?.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+  drop?.addEventListener('drop', (e) => {
+    e.preventDefault(); drop.classList.remove('dragover');
+    iexUpload(e.dataTransfer.files);
+  });
+  document.getElementById('iexEditor')?.addEventListener('input', iexUpdateStats);
+  iexLoad();
+});
 
 function showToast(msg, isError = false) {
   const el = document.getElementById('toast');

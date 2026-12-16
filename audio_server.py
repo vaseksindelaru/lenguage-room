@@ -869,7 +869,8 @@ async def error_middleware(request, handler):
 
 async def start_audio_server():
     """Start the aiohttp server."""
-    app = web.Application(middlewares=[no_cache_static_middleware])
+    # IEX guarda material grande (vídeo/audio/imágenes): aiohttp corta a 1 MB por defecto
+    app = web.Application(middlewares=[no_cache_static_middleware], client_max_size=300 * 1024 * 1024)
     
     # Setup CORS
     cors = aiohttp_cors.setup(app, defaults={
@@ -1039,6 +1040,9 @@ async def start_audio_server():
 
     from ideas_routes import register_ideas_routes
     register_ideas_routes(app, cors=cors)
+
+    from iex_routes import register_iex_routes
+    register_iex_routes(app, cors=cors)
 
     runner = web.AppRunner(app)
     await runner.setup()
