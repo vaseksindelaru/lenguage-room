@@ -335,7 +335,12 @@
   .iex-ctx button:hover { background: rgba(88,101,242,.2); color: #fff; }
   .iex-ctx button:disabled { opacity: .4; cursor: default; }
   .iex-editor-wrap { background: #0f1326; border: 1px solid #2a2a4a; border-radius: 10px; display: flex; flex-direction: column; min-height: 420px; }
-  .iex-editor-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #2a2a4a; font-size: .9rem; color: #99a8ff; }
+  .iex-editor-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 10px 12px; border-bottom: 1px solid #2a2a4a; font-size: .9rem; color: #99a8ff;
+    /* siempre visible bajo la barra superior: el ojo para reabrir no puede desaparecer */
+    position: sticky; top: 56px; z-index: 20; background: #0f1326; border-radius: 10px 10px 0 0;
+  }
   .iex-editor-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .iex-editor-actions { display: flex; gap: 6px; flex-shrink: 0; }
   .iex-toolbar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 8px 10px; border-bottom: 1px solid #2a2a4a; background: #131933; }
