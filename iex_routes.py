@@ -109,24 +109,31 @@ def _vision_ocr(path: Path) -> str:
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
 
     model = os.getenv("IEX_VISION_MODEL") or provider["model"]
-    resp = provider["client"].chat.completions.create(
-        model=model,
-        messages=[{
-            "role": "user",
-            "content": [
-                {"type": "text", "text": (
-                    "Transcribe literally all the text in this image, keeping lines and structure. "
-                    "Do not translate, do not summarize, do not add comments. If a word is unreadable write [?]."
-                )},
-                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
-            ],
-        }],
-        temperature=0.1,
-        # El modelo razona antes de transcribir: con poco presupuesto devuelve vacío.
-        max_tokens=16000,
-        timeout=180,
-    )
-    return (resp.choices[0].message.content or "").strip()
+    # El modelo razona antes de transcribir y a veces consume todo el presupuesto
+    # y devuelve vacío (finish_reason=length): reintentar con más margen.
+    last = ""
+    for attempt, budget in enumerate((16000, 24000, 32000)):
+        resp = provider["client"].chat.completions.create(
+            model=model,
+            messages=[{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": (
+                        "Transcribe literally all the text in this image, keeping lines and structure. "
+                        "Do not translate, do not summarize, do not add comments. If a word is unreadable write [?]."
+                    )},
+                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+                ],
+            }],
+            temperature=0.1,
+            max_tokens=budget,
+            timeout=180,
+        )
+        last = (resp.choices[0].message.content or "").strip()
+        if last:
+            return last
+        logger.warning("Visión devolvió vacío (intento %s, finish=%s)", attempt + 1, resp.choices[0].finish_reason)
+    return last
 
 
 def _whisper_transcribe(path: Path, kind: str) -> str:
