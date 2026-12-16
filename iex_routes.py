@@ -103,16 +103,16 @@ def _vision_ocr(path: Path) -> str:
 
     img = Image.open(path)
     img = img.convert("RGB")
-    img.thumbnail((2000, 2000))
+    img.thumbnail((1400, 1400))  # más rápida de procesar; sobra para transcribir
     buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=85)
+    img.save(buf, format="JPEG", quality=80)
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
 
     model = os.getenv("IEX_VISION_MODEL") or provider["model"]
     # El modelo razona antes de transcribir y a veces consume todo el presupuesto
     # y devuelve vacío (finish_reason=length): reintentar con más margen.
     last = ""
-    for attempt, budget in enumerate((16000, 24000, 32000)):
+    for attempt, budget in enumerate((16000, 32000)):
         resp = provider["client"].chat.completions.create(
             model=model,
             messages=[{
@@ -120,7 +120,8 @@ def _vision_ocr(path: Path) -> str:
                 "content": [
                     {"type": "text", "text": (
                         "Transcribe literally all the text in this image, keeping lines and structure. "
-                        "Do not translate, do not summarize, do not add comments. If a word is unreadable write [?]."
+                        "Do not translate, do not summarize, do not add comments. If a word is unreadable write [?]. "
+                        "Reply with the transcription only, without reasoning or explanation."
                     )},
                     {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
                 ],
@@ -238,6 +239,15 @@ async def iex_material_transcribe_handler(request):
     return web.json_response({"ok": True, "material": _public_item(saved), "text": text})
 
 
+async def iex_material_file_handler(request):
+    mid = request.match_info["material_id"]
+    item = iex_store.get_material(mid)
+    path = iex_store.material_file(mid)
+    if not item or not path:
+        return web.json_response({"error": "Material no encontrado"}, status=404)
+    return web.FileResponse(path, headers={"Content-Disposition": f'inline; filename="{item["stored_name"]}"'})
+
+
 async def iex_material_document_get_handler(request):
     mid = request.match_info["material_id"]
     item = iex_store.get_material(mid)
@@ -265,6 +275,7 @@ def register_iex_routes(app, cors=None):
         app.router.add_post("/api/iex/materials", iex_material_upload_handler),
         app.router.add_delete("/api/iex/materials/{material_id}", iex_material_delete_handler),
         app.router.add_post("/api/iex/materials/{material_id}/transcribe", iex_material_transcribe_handler),
+        app.router.add_get("/api/iex/materials/{material_id}/file", iex_material_file_handler),
         app.router.add_get("/api/iex/materials/{material_id}/document", iex_material_document_get_handler),
         app.router.add_post("/api/iex/materials/{material_id}/document", iex_material_document_save_handler),
     ]

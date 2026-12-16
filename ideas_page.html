@@ -337,10 +337,32 @@
   .iex-stats { margin-left: auto; font-size: .75rem; color: #6b7a99; }
   .iex-replace { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid #2a2a4a; background: #131933; }
   .iex-replace input { flex: 1; min-width: 140px; background: #0f1326; color: #eee; border: 1px solid #33406b; border-radius: 6px; padding: 6px 8px; font-family: inherit; }
+  .iex-split { display: flex; flex: 1; min-height: 0; }
   .iex-editor {
-    flex: 1; min-height: 340px; max-height: 62vh; overflow: auto;
+    flex: 1; min-width: 0; min-height: 340px; max-height: 62vh; overflow: auto;
     padding: 16px; outline: none; line-height: 1.65; font-size: .95rem; color: #e5e7f0;
     white-space: pre-wrap;
+  }
+  .iex-original {
+    width: 42%; min-width: 260px; max-width: 560px; border-left: 1px solid #2a2a4a;
+    display: flex; flex-direction: column; background: #0a0e1d;
+  }
+  .iex-original-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 8px 10px; border-bottom: 1px solid #2a2a4a; font-size: .8rem; color: #99a8ff;
+  }
+  .iex-original-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .iex-original-body { flex: 1; overflow: auto; padding: 10px; max-height: 62vh; }
+  .iex-original-body img, .iex-original-body video { max-width: 100%; height: auto; border-radius: 6px; display: block; }
+  .iex-original-body audio { width: 100%; }
+  .iex-original-body pre {
+    white-space: pre-wrap; word-break: break-word; margin: 0; font-size: .82rem;
+    color: #cfd6ea; font-family: monospace;
+  }
+  .iex-original-body iframe { width: 100%; height: 55vh; border: none; border-radius: 6px; background: #fff; }
+  @media (max-width: 900px) {
+    .iex-split { flex-direction: column; }
+    .iex-original { width: 100%; max-width: none; border-left: none; border-top: 1px solid #2a2a4a; }
   }
   .iex-editor h2 { font-size: 1.25rem; margin: 10px 0 6px; color: #fff; }
   .iex-editor h3 { font-size: 1.08rem; margin: 8px 0 4px; color: #dbe2ff; }
@@ -476,7 +498,16 @@
             <input type="text" id="iexReplaceWith" placeholder="Reemplazar por…">
             <button type="button" class="btn-secondary btn-sm" onclick="iexReplaceAll()">Reemplazar todo</button>
           </div>
-          <div class="iex-editor" id="iexEditor" contenteditable="true" spellcheck="true"></div>
+          <div class="iex-split">
+            <div class="iex-editor" id="iexEditor" contenteditable="true" spellcheck="true"></div>
+            <aside class="iex-original" id="iexOriginal" hidden>
+              <div class="iex-original-head">
+                <span id="iexOriginalTitle">Original</span>
+                <button type="button" class="btn-secondary btn-sm" onclick="iexToggleOriginal()">✕</button>
+              </div>
+              <div class="iex-original-body" id="iexOriginalBody"></div>
+            </aside>
+          </div>
         </div>
       </div>
     </div>
@@ -1004,6 +1035,7 @@ async function iexOpenDocument(id) {
     title.textContent = '📝 ' + (data.material?.name || id) + ' · documento transcrito';
     editor.textContent = data.text || '';
     iexUpdateStats();
+    iexShowOriginal(data.material);
     editor.focus();
     wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) { showToast('❌ ' + e.message, true); }
@@ -1012,8 +1044,44 @@ async function iexOpenDocument(id) {
 function iexCloseDocument() {
   document.getElementById('iexEditorWrap').hidden = true;
   document.getElementById('iexEditor').innerHTML = '';
+  iexToggleOriginal(false);
   iexActiveId = null;
   iexRenderList();
+}
+
+// Panel del original al lado del editor: el usuario corrige comparando.
+function iexShowOriginal(material) {
+  const aside = document.getElementById('iexOriginal');
+  const body = document.getElementById('iexOriginalBody');
+  if (!material) { iexToggleOriginal(false); return; }
+  const url = '/api/iex/materials/' + encodeURIComponent(material.id) + '/file';
+  const ext = (material.stored_name || material.name || '').split('.').pop().toLowerCase();
+  document.getElementById('iexOriginalTitle').textContent = '👁 Original · ' + material.name;
+  let html = '';
+  if (material.kind === 'image') html = `<img src="${url}" alt="original">`;
+  else if (material.kind === 'audio') html = `<audio controls src="${url}"></audio>`;
+  else if (material.kind === 'video') html = `<video controls src="${url}"></video>`;
+  else if (ext === 'pdf') html = `<iframe src="${url}" title="PDF original"></iframe>`;
+  else html = '<pre id="iexOriginalText">Cargando…</pre>';
+  body.innerHTML = html;
+  if (!['image', 'audio', 'video'].includes(material.kind) && ext !== 'pdf') {
+    fetch(url).then((r) => r.text()).then((t) => {
+      const pre = document.getElementById('iexOriginalText');
+      if (pre) pre.textContent = t || '(vacío)';
+    }).catch(() => {
+      const pre = document.getElementById('iexOriginalText');
+      if (pre) pre.textContent = 'No se pudo leer el original';
+    });
+  }
+  iexToggleOriginal(true);
+}
+
+function iexToggleOriginal(show) {
+  const aside = document.getElementById('iexOriginal');
+  if (!aside) return;
+  const visible = typeof show === 'boolean' ? show : aside.hidden;
+  aside.hidden = !visible;
+  if (!visible) document.getElementById('iexOriginalBody').innerHTML = '';
 }
 
 async function iexSaveDocument() {
