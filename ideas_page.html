@@ -293,8 +293,19 @@
     background: #0f1326; border: 1px solid #2a2a4a; border-radius: 8px;
     padding: 10px 12px; font-size: .85rem; color: #99a8ff;
   }
-  .iex-layout { display: grid; grid-template-columns: minmax(260px, .9fr) minmax(0, 2fr); gap: 12px; align-items: start; }
-  @media (max-width: 900px) { .iex-layout { grid-template-columns: 1fr; } }
+  .iex-layout { display: grid; grid-template-columns: minmax(260px, .9fr) minmax(0, 2fr); gap: 12px; align-items: start; transition: grid-template-columns .18s ease; }
+  .iex-layout.iex-list-collapsed { grid-template-columns: 46px minmax(0, 1fr); }
+  .iex-layout.iex-list-collapsed .iex-list-head span,
+  .iex-layout.iex-list-collapsed .iex-list-head-actions .btn-sm:first-child,
+  .iex-layout.iex-list-collapsed #iexEmpty { display: none; }
+  .iex-layout.iex-list-collapsed .iex-list-head { justify-content: center; padding: 0; }
+  .iex-layout.iex-list-collapsed .iex-list-wrap { padding: 6px; }
+  .iex-layout.iex-list-collapsed .iex-item { justify-content: center; padding: 8px 4px; }
+  .iex-layout.iex-list-collapsed .iex-item .iex-name,
+  .iex-layout.iex-list-collapsed .iex-item .iex-meta,
+  .iex-layout.iex-list-collapsed .iex-item .iex-badge,
+  .iex-layout.iex-list-collapsed .iex-item .iex-del { display: none; }
+  @media (max-width: 900px) { .iex-layout, .iex-layout.iex-list-collapsed { grid-template-columns: 1fr; } }
   .iex-list-wrap { background: #0f1326; border: 1px solid #2a2a4a; border-radius: 10px; padding: 10px; }
   .iex-list-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .85rem; color: #99a8ff; margin-bottom: 8px; }
   .iex-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 520px; overflow: auto; }
@@ -456,7 +467,10 @@
         <div class="iex-list-wrap">
           <div class="iex-list-head">
             <span>Materiales preparados para extracción</span>
-            <button type="button" class="btn-secondary btn-sm" onclick="iexLoad()">⟳ Actualizar</button>
+            <div class="iex-list-head-actions">
+              <button type="button" class="btn-secondary btn-sm" onclick="iexLoad()">⟳ Actualizar</button>
+              <button type="button" class="btn-secondary btn-sm" id="iexCollapseBtn" title="Plegar la lista para más espacio del editor" onclick="iexToggleList()">⟨</button>
+            </div>
           </div>
           <ul class="iex-list" id="iexList"></ul>
           <div class="hint-text" id="iexEmpty">Todavía no hay material. Carga un archivo para empezar.</div>
@@ -1032,6 +1046,8 @@ async function iexOpenDocument(id) {
     const editor = document.getElementById('iexEditor');
     const title = document.getElementById('iexEditorTitle');
     wrap.hidden = false;
+    // Más espacio para editor + original: la lista se pliega sola.
+    iexToggleList(true);
     title.textContent = '📝 ' + (data.material?.name || id) + ' · documento transcrito';
     editor.textContent = data.text || '';
     iexUpdateStats();
@@ -1116,6 +1132,19 @@ function iexUpdateStats() {
   if (stats) stats.textContent = `${words} palabras · ${text.length} caracteres`;
 }
 
+function iexToggleList(force) {
+  const layout = document.querySelector('.iex-layout');
+  if (!layout) return;
+  const collapsed = typeof force === 'boolean' ? force : !layout.classList.contains('iex-list-collapsed');
+  layout.classList.toggle('iex-list-collapsed', collapsed);
+  const btn = document.getElementById('iexCollapseBtn');
+  if (btn) {
+    btn.textContent = collapsed ? '⟩' : '⟨';
+    btn.title = collapsed ? 'Desplegar la lista' : 'Plegar la lista para más espacio del editor';
+  }
+  try { localStorage.setItem('iexListCollapsed', collapsed ? '1' : '0'); } catch (e) {}
+}
+
 function iexToggleReplace() {
   const box = document.getElementById('iexReplace');
   box.hidden = !box.hidden;
@@ -1173,6 +1202,7 @@ document.addEventListener('DOMContentLoaded', () => {
     iexUpload(e.dataTransfer.files);
   });
   document.getElementById('iexEditor')?.addEventListener('input', iexUpdateStats);
+  try { if (localStorage.getItem('iexListCollapsed') === '1') iexToggleList(true); } catch (e) {}
   iexLoad();
 });
 
