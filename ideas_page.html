@@ -354,8 +354,16 @@
     padding: 16px; outline: none; line-height: 1.65; font-size: .95rem; color: #e5e7f0;
     white-space: pre-wrap;
   }
+  .iex-resizer {
+    flex: 0 0 6px; cursor: col-resize; background: transparent; position: relative;
+  }
+  .iex-resizer::after {
+    content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 2px;
+    background: #2a2a4a; border-radius: 2px; transition: background .15s;
+  }
+  .iex-resizer:hover::after, .iex-resizer.dragging::after { background: #5865f2; }
   .iex-original {
-    width: 42%; min-width: 260px; max-width: 560px; border-left: 1px solid #2a2a4a;
+    width: 42%; min-width: 200px; border-left: none;
     display: flex; flex-direction: column; background: #0a0e1d;
   }
   .iex-original-head {
@@ -373,7 +381,8 @@
   .iex-original-body iframe { width: 100%; height: 55vh; border: none; border-radius: 6px; background: #fff; }
   @media (max-width: 900px) {
     .iex-split { flex-direction: column; }
-    .iex-original { width: 100%; max-width: none; border-left: none; border-top: 1px solid #2a2a4a; }
+    .iex-resizer { display: none; }
+    .iex-original { width: 100% !important; border-top: 1px solid #2a2a4a; }
   }
   .iex-editor h2 { font-size: 1.25rem; margin: 10px 0 6px; color: #fff; }
   .iex-editor h3 { font-size: 1.08rem; margin: 8px 0 4px; color: #dbe2ff; }
@@ -480,6 +489,7 @@
           <div class="iex-editor-head">
             <span id="iexEditorTitle">Documento transcrito</span>
             <div class="iex-editor-actions">
+              <button type="button" class="btn-secondary btn-sm" id="iexOriginalBtn" onclick="iexToggleOriginal()">👁 Original</button>
               <button type="button" class="btn-secondary btn-sm" id="iexSaveBtn" onclick="iexSaveDocument()">💾 Guardar</button>
               <button type="button" class="btn-secondary btn-sm" onclick="iexCloseDocument()">✕ Cerrar</button>
             </div>
@@ -514,6 +524,7 @@
           </div>
           <div class="iex-split">
             <div class="iex-editor" id="iexEditor" contenteditable="true" spellcheck="true"></div>
+            <div class="iex-resizer" id="iexResizer" title="Arrastra para redimensionar" hidden></div>
             <aside class="iex-original" id="iexOriginal" hidden>
               <div class="iex-original-head">
                 <span id="iexOriginalTitle">Original</span>
@@ -937,6 +948,7 @@ function esc(s) { const d = document.createElement('div'); d.textContent = Strin
 const IEX_KIND_ICON = { document: '📄', image: '🖼️', audio: '🎵', video: '🎬', unknown: '❔' };
 let iexMaterials = [];
 let iexActiveId = null;
+let iexActiveMaterial = null;
 
 function iexFmtSize(n) {
   if (!n) return '0 B';
@@ -1052,6 +1064,7 @@ async function iexOpenDocument(id) {
     editor.textContent = data.text || '';
     iexUpdateStats();
     iexShowOriginal(data.material);
+    iexInitResizer();
     editor.focus();
     wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) { showToast('❌ ' + e.message, true); }
@@ -1067,9 +1080,14 @@ function iexCloseDocument() {
 
 // Panel del original al lado del editor: el usuario corrige comparando.
 function iexShowOriginal(material) {
-  const aside = document.getElementById('iexOriginal');
-  const body = document.getElementById('iexOriginalBody');
   if (!material) { iexToggleOriginal(false); return; }
+  iexActiveMaterial = material;
+  iexRenderOriginal(material);
+  iexToggleOriginal(true);
+}
+
+function iexRenderOriginal(material) {
+  const body = document.getElementById('iexOriginalBody');
   const url = '/api/iex/materials/' + encodeURIComponent(material.id) + '/file';
   const ext = (material.stored_name || material.name || '').split('.').pop().toLowerCase();
   document.getElementById('iexOriginalTitle').textContent = '👁 Original · ' + material.name;
@@ -1089,15 +1107,68 @@ function iexShowOriginal(material) {
       if (pre) pre.textContent = 'No se pudo leer el original';
     });
   }
-  iexToggleOriginal(true);
 }
 
 function iexToggleOriginal(show) {
   const aside = document.getElementById('iexOriginal');
+  const resizer = document.getElementById('iexResizer');
   if (!aside) return;
   const visible = typeof show === 'boolean' ? show : aside.hidden;
   aside.hidden = !visible;
-  if (!visible) document.getElementById('iexOriginalBody').innerHTML = '';
+  if (resizer) resizer.hidden = !visible;
+  const btn = document.getElementById('iexOriginalBtn');
+  if (btn) btn.classList.toggle('active', visible);
+  if (!visible) {
+    document.getElementById('iexOriginalBody').innerHTML = '';
+  } else {
+    // restaurar el ancho elegido por el usuario y el contenido si se cerró antes
+    try {
+      const saved = localStorage.getItem('iexOriginalWidth');
+      if (saved) aside.style.width = saved + 'px';
+    } catch (e) {}
+    if (iexActiveMaterial && !document.getElementById('iexOriginalBody').children.length) {
+      iexRenderOriginal(iexActiveMaterial);
+    }
+  }
+}
+
+// Ventana dividida redimensionable desde el borde (responsive).
+function iexInitResizer() {
+  const resizer = document.getElementById('iexResizer');
+  if (!resizer || resizer.dataset.ready) return;
+  resizer.dataset.ready = '1';
+  let startX = 0, startW = 0, dragging = false;
+  const move = (e) => {
+    if (!dragging) return;
+    const aside = document.getElementById('iexOriginal');
+    const split = document.querySelector('.iex-split');
+    const max = split.clientWidth - 260; // dejar al menos 260px al editor
+    const w = Math.min(Math.max(startW - (e.clientX - startX), 200), max);
+    aside.style.width = w + 'px';
+  };
+  const stop = () => {
+    if (!dragging) return;
+    dragging = false;
+    resizer.classList.remove('dragging');
+    document.body.style.userSelect = '';
+    const aside = document.getElementById('iexOriginal');
+    try { localStorage.setItem('iexOriginalWidth', Math.round(aside.getBoundingClientRect().width)); } catch (e) {}
+  };
+  resizer.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    dragging = true; startX = e.clientX;
+    startW = document.getElementById('iexOriginal').getBoundingClientRect().width;
+    resizer.classList.add('dragging');
+    document.body.style.userSelect = 'none';
+  });
+  // doble clic: volver al ancho por defecto
+  resizer.addEventListener('dblclick', () => {
+    const aside = document.getElementById('iexOriginal');
+    aside.style.width = '';
+    try { localStorage.removeItem('iexOriginalWidth'); } catch (e) {}
+  });
+  window.addEventListener('mousemove', move);
+  window.addEventListener('mouseup', stop);
 }
 
 async function iexSaveDocument() {
