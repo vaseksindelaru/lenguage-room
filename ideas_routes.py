@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from pathlib import Path
 from aiohttp import web
 import json
@@ -369,10 +370,142 @@ async def ideas_drive_disconnect_handler(request):
     return web.json_response({"ok": True, "project": project})
 
 
+CONSTITUTION_DIR = Path.home() / "artur-projects" / "ibbex"
+CONSTITUTION_MARKERS = ("constitution", "agent", "protocol", "journal", "gates", "state", "agenda", "agend")
+
+
+def _constitution_files() -> list[dict]:
+    """Archivos .md constitucionales disponibles en el repo IBBEX."""
+    out = []
+    if not CONSTITUTION_DIR.is_dir():
+        return out
+    for p in sorted(CONSTITUTION_DIR.rglob("*.md")):
+        if ".pytest_cache" in p.parts or "node_modules" in p.parts:
+            continue
+        name = p.name.lower()
+        if any(m in name for m in CONSTITUTION_MARKERS) or p.parent.name in {"decisions", "context", "docs"}:
+            out.append({"path": str(p), "name": p.name,
+                        "relative": str(p.relative_to(CONSTITUTION_DIR)),
+                        "size": p.stat().st_size})
+    return out
+
+
+async def constitution_list_handler(request):
+    return web.json_response({"ok": True, "dir": str(CONSTITUTION_DIR), "files": _constitution_files(),
+                              "linked": _linked_constitution(request.match_info.get("project_id", ""))})
+
+
+def _linked_constitution(project_id: str) -> list[dict]:
+    import ideas_store
+    data = ideas_store.load_store()
+    project = next((p for p in data.get("projects", []) if p.get("id") == project_id), None)
+    if not project:
+        return []
+    return [{"id": s.get("id"), "name": s.get("name"), "origin_path": s.get("origin_path", "")}
+            for s in project.get("sources", []) if s.get("type") == "constitution"]
+
+
+async def constitution_link_handler(request):
+    """POST {path} — enlaza un .md constitucional al proyecto (lee su contenido actual)."""
+    import ideas_store
+    pid = request.match_info.get("project_id", "")
+    body = await request.json()
+    rel = str(body.get("path") or "").strip()
+    target = (CONSTITUTION_DIR / rel).resolve()
+    if not str(target).startswith(str(CONSTITUTION_DIR.resolve())) or target.suffix != ".md" or not target.is_file():
+        return web.json_response({"error": "Archivo constitucional no válido"}, status=400)
+    text = target.read_text(encoding="utf-8", errors="replace")
+    # Un archivo solo se enlaza una vez: si ya está, se refresca.
+    for s in _linked_constitution(pid):
+        if s["origin_path"] == str(target):
+            ideas_store.remove_project_source(pid, s["id"])
+    source = ideas_store.add_project_source(pid, name=target.name, source_type="constitution",
+                                            content=text, url=str(target))
+    return web.json_response({"ok": True, "source": {k: source[k] for k in ("id", "name", "origin_path")}}, status=201)
+
+
+async def constitution_refresh_handler(request):
+    """POST {source_id} — relee del disco el archivo enlazado (sin editar)."""
+    import ideas_store
+    pid = request.match_info.get("project_id", "")
+    body = await request.json()
+    sid = str(body.get("source_id") or "")
+    data = ideas_store.load_store()
+    project = next((p for p in data.get("projects", []) if p.get("id") == pid), None)
+    if not project:
+        return web.json_response({"error": "Proyecto no encontrado"}, status=404)
+    src = next((s for s in project.get("sources", []) if s.get("id") == sid and s.get("type") == "constitution"), None)
+    if not src:
+        return web.json_response({"error": "Fuente constitucional no encontrada"}, status=404)
+    path = Path(src.get("origin_path", ""))
+    if not path.is_file():
+        return web.json_response({"error": f"No existe en disco: {path}"}, status=400)
+    ideas_store.remove_project_source(pid, sid)
+    new = ideas_store.add_project_source(pid, name=path.name, source_type="constitution",
+                                         content=path.read_text(encoding="utf-8", errors="replace"), url=str(path))
+    return web.json_response({"ok": True, "source": {k: new[k] for k in ("id", "name", "origin_path")}})
+
+
+async def constitution_save_handler(request):
+    """POST {source_id, content} — edita el archivo constitucional.
+
+    1) guarda una copia de seguridad con fecha en el mismo directorio;
+    2) escribe el archivo en el repo IBBEX;
+    3) si es 'constitution.md', sube la línea de versión del encabezado;
+    4) refresca la fuente del proyecto con el contenido nuevo.
+    """
+    import ideas_store
+    pid = request.match_info.get("project_id", "")
+    body = await request.json()
+    sid = str(body.get("source_id") or "")
+    content = str(body.get("content") or "")
+    if not content.strip():
+        return web.json_response({"error": "El documento no puede quedar vacío"}, status=400)
+    data = ideas_store.load_store()
+    project = next((p for p in data.get("projects", []) if p.get("id") == pid), None)
+    if not project:
+        return web.json_response({"error": "Proyecto no encontrado"}, status=404)
+    src = next((s for s in project.get("sources", []) if s.get("id") == sid and s.get("type") == "constitution"), None)
+    if not src:
+        return web.json_response({"error": "Fuente constitucional no encontrada"}, status=404)
+    path = Path(src.get("origin_path", ""))
+    if not path.is_file():
+        return web.json_response({"error": f"No existe en disco: {path}"}, status=400)
+
+    original = path.read_text(encoding="utf-8", errors="replace")
+    if original == content:
+        return web.json_response({"ok": True, "changed": False})
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup = path.with_name(f"{path.name}.bak.{stamp}")
+    backup.write_text(original, encoding="utf-8")
+
+    new_content = content
+    version_bumped = ""
+    if path.name == "constitution.md":
+        m = re.search(r"IBBEX v(\d+)\.(\d+)", content)
+        if m:
+            major, minor = int(m.group(1)), int(m.group(2))
+            new_version = f"IBBEX v{major}.{minor + 1}"
+            new_content = re.sub(r"IBBEX v\d+\.\d+", new_version, content, count=1)
+            version_bumped = new_version
+    path.write_text(new_content, encoding="utf-8")
+
+    ideas_store.remove_project_source(pid, sid)
+    new_src = ideas_store.add_project_source(pid, name=path.name, source_type="constitution",
+                                             content=new_content, url=str(path))
+    return web.json_response({"ok": True, "changed": True, "backup": str(backup),
+                              "version": version_bumped,
+                              "source": {k: new_src[k] for k in ("id", "name", "origin_path")}})
+
+
 def register_ideas_routes(app, cors=None):
     routes = [
         app.router.add_get("/ideas", ideas_page_handler),
         app.router.add_get("/projects", projects_page_handler),
+        app.router.add_get("/api/ideas/projects/{project_id}/constitution", constitution_list_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/constitution/link", constitution_link_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/constitution/refresh", constitution_refresh_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/constitution/save", constitution_save_handler),
         app.router.add_get("/api/ideas/data", ideas_data_get_handler),
         app.router.add_post("/api/ideas/projects", ideas_project_create_handler),
         app.router.add_patch("/api/ideas/projects/{project_id}", ideas_project_patch_handler),

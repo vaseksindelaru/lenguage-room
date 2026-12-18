@@ -266,7 +266,7 @@ def add_project_source(
     # Keep the persistent store small enough to remain responsive, while retaining
     # a substantial amount of useful context per source.
     clean_content = clean_content[:120_000]
-    if source_type not in {"local", "drive"}:
+    if source_type not in {"local", "drive", "constitution"}:
         raise ValueError("Unsupported source type")
     with _store_lock:
         data = load_store()
@@ -279,6 +279,10 @@ def add_project_source(
             "content": clean_content,
             "created_at": _now_iso(),
         }
+        if source_type == "constitution":
+            # Archivos constitucionales de IBBEX enlazados (no copiados): se releen del disco.
+            source["origin_path"] = (url or "").strip()
+            source["editable"] = True
         project["sources"].append(source)
         _save_unlocked(data)
         return source
