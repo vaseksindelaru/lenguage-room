@@ -1888,6 +1888,26 @@ export class DictionaryPage {
       });
     });
 
+    // Ocultar / mostrar la toolbar (búsqueda, orden, escena, importar/exportar)
+    const toolbar = document.getElementById('dict-toolbar');
+    const toolbarToggle = document.getElementById('dict-toolbar-toggle');
+    if (toolbar && toolbarToggle) {
+      const applyToolbarState = (collapsed) => {
+        toolbar.classList.toggle('collapsed', collapsed);
+        toolbarToggle.textContent = collapsed ? '⌄ Mostrar' : '⌃ Ocultar';
+        toolbarToggle.title = collapsed
+          ? 'Mostrar búsqueda, orden, escena e importar/exportar'
+          : 'Ocultar este panel para ganar espacio';
+        toolbarToggle.setAttribute('aria-expanded', String(!collapsed));
+      };
+      applyToolbarState(localStorage.getItem('krk9-dict-toolbar') === 'collapsed');
+      toolbarToggle.addEventListener('click', () => {
+        const collapsed = !toolbar.classList.contains('collapsed');
+        localStorage.setItem('krk9-dict-toolbar', collapsed ? 'collapsed' : 'open');
+        applyToolbarState(collapsed);
+      });
+    }
+
     // Scene filter
     const sceneSel = document.getElementById('dict-scene-sel');
     if (sceneSel) {
@@ -2144,6 +2164,7 @@ export class DictionaryPage {
             <button id="dict-import-btn" class="dict-outline-btn">📥 ${i18n.t('dict_import')}</button>
             <button id="dict-export-btn" class="dict-outline-btn">📤 ${i18n.t('dict_export')}</button>
           </div>
+          <button id="dict-toolbar-toggle" class="dict-toolbar-toggle" title="Ocultar este panel para ganar espacio" aria-expanded="true" aria-controls="dict-search-bar dict-filters dict-file-bar">⌃ Ocultar</button>
         </div>
 
         <!-- Word list (scrollable) -->
@@ -2442,6 +2463,27 @@ export class DictionaryPage {
         white-space: nowrap;
       }
       .dict-outline-btn:hover { border-color: #38bdf8; color: #38bdf8; }
+
+      .dict-toolbar-toggle {
+        background: #0f172a;
+        border: 1px solid rgba(255,255,255,0.08);
+        color: #94a3b8;
+        font-family: 'Inter', sans-serif;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 5px 9px;
+        border-radius: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        margin-left: auto;
+        transition: border-color 0.2s, color 0.2s;
+      }
+      .dict-toolbar-toggle:hover { border-color: #38bdf8; color: #38bdf8; }
+      #dict-toolbar.collapsed { padding: 4px 14px; }
+      #dict-toolbar.collapsed #dict-search-bar,
+      #dict-toolbar.collapsed #dict-filters,
+      #dict-toolbar.collapsed #dict-file-bar { display: none; }
 
       .dict-section-hidden { display: none !important; }
 

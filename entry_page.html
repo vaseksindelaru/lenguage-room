@@ -285,7 +285,12 @@
                     <div class="room-type-card" data-type="ideas" data-route="/ideas">
                         <div class="emoji">💡</div>
                         <h3>Ideas</h3>
-                        <p>Ideas, projects &amp; collaborative LLM docs</p>
+                        <p>Ideas &amp; collaborative LLM docs</p>
+                    </div>
+                    <div class="room-type-card" data-type="projects" data-route="/projects">
+                        <div class="emoji">📁</div>
+                        <h3>Proyectos</h3>
+                        <p>Project docs, experts &amp; LLM workspace</p>
                     </div>
                     <div class="room-type-card" data-type="health" data-route="#" disabled>
                         <div class="emoji">❤️</div>
@@ -305,7 +310,7 @@
 
 <script>
 const USER_ID = 'legacy_vaclav';
-const ROOM_ICONS = { conversation: '💬', chat: '💬', news: '📰', briefing: '📰', assistant: '🤖', dictionary: '📖', ideas: '💡', story: '📜', custom: '🛠' };
+const ROOM_ICONS = { conversation: '💬', chat: '💬', news: '📰', briefing: '📰', assistant: '🤖', dictionary: '📖', ideas: '💡', projects: '📁', story: '📜', custom: '🛠' };
 const ROOM_ROUTES = { 
     conversation: '/chat', 
     chat: '/chat',
@@ -315,6 +320,7 @@ const ROOM_ROUTES = {
     library: '/library',
     story: '/story',
     ideas: '/ideas',
+    projects: '/projects',
     games: '/games',
     assistant: '/assistant' 
 };
@@ -364,6 +370,15 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
 });
 
+// Una sala de proyecto abre su workspace concreto: /projects?project=<id>
+function roomUrl(room) {
+  const base = ROOM_ROUTES[room.type];
+  if (room.type === 'projects' && room.config?.project_id) {
+    return `${base}?project=${encodeURIComponent(room.config.project_id)}`;
+  }
+  return base;
+}
+
 async function load() {
   const r = await fetch(`/api/rooms?user_id=${USER_ID}`);
   const data = await r.json();
@@ -403,7 +418,7 @@ async function load() {
       div.onclick = (e) => {
         // Don't navigate if clicking on action buttons
         if (!e.target.closest('.room-action-btn')) {
-          location.href = ROOM_ROUTES[room.type];
+          location.href = roomUrl(room);
         }
       };
     }
@@ -418,7 +433,7 @@ async function load() {
       const roomId = btn.dataset.roomId;
       const room = data.rooms.find(r => r.id === roomId);
       if (room && ROOM_ROUTES[room.type]) {
-        location.href = ROOM_ROUTES[room.type];
+        location.href = roomUrl(room);
       }
     });
   });

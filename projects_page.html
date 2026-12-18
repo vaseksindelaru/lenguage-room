@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📁 KRK-9 — Proyectos</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+      font-family: 'Inter', sans-serif;
+      background: #1a1a2e; color: #eee; min-height: 100vh;
+      padding: 0 16px 48px;
+  }
+  .ideas-shell {
+      max-width: 1120px; margin: 18px auto 0;
+      display: flex; flex-direction: column; gap: 16px;
+  }
+  .page-header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap;
+  }
+  .page-header h1 { font-size: 1.5rem; color: #fff; font-weight: 700; }
+  .page-header p { font-size: .84rem; color: #8b95b5; margin-top: 2px; }
+  .header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .card {
+      background: rgba(22, 33, 62, 0.72); backdrop-filter: blur(8px);
+      border: 1px solid #2a2a4a; border-radius: 14px; padding: 16px 18px;
+  }
+  .card-title {
+      font-size: .88rem; font-weight: 700; color: #e2e8f0;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 12px; flex-wrap: wrap;
+  }
+  .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 9px; border-radius: 999px; font-size: .72rem; font-weight: 600;
+      background: rgba(88, 101, 242, 0.16); color: #95a4ff; border: 1px solid rgba(88,101,242,0.3);
+  }
+  .badge-id { background: rgba(87, 242, 135, 0.12); color: #57f287; border-color: rgba(87,242,135,0.3); font-family: monospace; }
+  .badge-proj { background: rgba(250, 166, 26, 0.14); color: #fcc45c; border-color: rgba(250,166,26,0.3); }
+  input[type="text"], select, textarea {
+      background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 8px;
+      padding: 9px 12px; color: #eee; font-family: 'Inter', sans-serif; font-size: .85rem;
+      outline: none; transition: border-color .15s; width: 100%;
+  }
+  input[type="text"]:focus, select:focus, textarea:focus { border-color: #5865f2; }
+  textarea { resize: vertical; line-height: 1.5; }
+  label.field-lbl {
+      display: block; font-size: .72rem; font-weight: 600; color: #8b95b5;
+      margin-bottom: 4px; text-transform: uppercase; letter-spacing: .04em;
+  }
+  button {
+      border: none; border-radius: 8px; font-family: 'Inter', sans-serif;
+      font-weight: 600; cursor: pointer; transition: all .15s; font-size: .83rem;
+      padding: 8px 14px;
+  }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-primary { background: #5865f2; color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: #4752c4; }
+  .btn-secondary { background: #2a2a4a; color: #d5dbf0; }
+  .btn-secondary:hover:not(:disabled) { background: #3a3a64; color: #fff; }
+  .btn-danger { background: rgba(237, 66, 69, 0.16); color: #ff7b7e; border: 1px solid rgba(237,66,69,0.35); }
+  .btn-danger:hover:not(:disabled) { background: #ed4245; color: #fff; }
+  .btn-sm { padding: 5px 10px; font-size: .75rem; border-radius: 7px; }
+  .hint-text { font-size: .74rem; color: #7e88a8; }
+  .chips-wrap { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+  .chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: rgba(88, 101, 242, 0.14); border: 1px solid rgba(88,101,242,0.35);
+      color: #c8d0ff; padding: 3px 8px; border-radius: 999px; font-size: .74rem; font-weight: 600;
+  }
+
+  /* ─── Projects ─────────────────────────── */
+  .projects-body { padding: 0; }
+  .projects-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px;
+      margin-top: 12px;
+  }
+  .proj-card {
+      background: #0f1326; border: 1px solid #2a2a4a; border-radius: 10px;
+      padding: 12px; display: flex; flex-direction: column; gap: 6px;
+      transition: border-color .15s, transform .15s; cursor: pointer;
+  }
+  .proj-card:hover, .proj-card:focus { border-color: #5865f2; transform: translateY(-2px); outline: none; }
+  .proj-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .proj-name { font-weight: 700; color: #fff; font-size: .92rem; }
+  .proj-repo { font-size: .72rem; color: #7e88a8; font-family: monospace; word-break: break-all; }
+  .proj-desc { font-size: .8rem; color: #cbd5e1; line-height: 1.4; }
+  .proj-form-grid {
+      display: grid; grid-template-columns: 1.2fr .7fr 1.5fr; gap: 8px; margin-bottom: 8px;
+  }
+  .pin-btn {
+      background: rgba(88,101,242,0.14); border: 1px solid rgba(88,101,242,0.35);
+      color: #c8d0ff; padding: 3px 8px; border-radius: 7px; font-size: .74rem; font-weight: 700;
+      cursor: pointer; transition: all .15s;
+  }
+  .pin-btn:hover { background: #5865f2; color: #fff; }
+  .pin-btn.pinned { background: rgba(87,242,135,0.14); border-color: rgba(87,242,135,0.35); color: #9cf5b8; }
+
+  /* ─── Workspace modal ──────────────────── */
+  .modal-overlay {
+      display: none; position: fixed; inset: 0; z-index: 5000;
+      background: rgba(0, 0, 0, 0.78); backdrop-filter: blur(6px);
+      align-items: center; justify-content: center; padding: 14px;
+  }
+  .modal-overlay.open { display: flex; }
+  .workspace-modal {
+      background: #16213e; border: 1px solid #353b6e; border-radius: 16px;
+      width: 100%; max-width: 1220px; height: 88vh; max-height: 820px;
+      display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+  }
+  .workspace-head {
+      padding: 14px 20px; border-bottom: 1px solid #2a2a4a;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: #111930;
+  }
+  .project-workspace { display:grid; grid-template-columns: .82fr 1.18fr 1fr; flex:1; min-height:0; }
+  .project-pane { padding:16px; min-height:0; overflow-y:auto; border-right:1px solid #2a2a4a; }
+  .project-pane:last-child { border-right:0; background:#121a30; }
+  .source-list, .project-ideas, .agent-list { display:flex; flex-direction:column; gap:8px; }
+  .source-item, .project-idea-row, .agent-row { background:#0f1326; border:1px solid #2a2a4a; border-radius:9px; padding:9px; }
+  .source-item { display:flex; align-items:center; gap:8px; }
+  .source-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.8rem; flex:1; }
+  .agent-row { display:grid; grid-template-columns:auto 1fr auto; gap:8px; align-items:center; }
+  .agent-editor { grid-column:1 / -1; display:none; gap:7px; }
+  .agent-row.expanded .agent-editor { display:grid; }
+  .chat-messages {
+      flex: 1; min-height: 0; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 10px;
+      padding: 10px; background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 10px;
+  }
+  .project-chat { min-height:220px; }
+  .chat-msg {
+      padding: 10px 12px; border-radius: 10px; font-size: .84rem; line-height: 1.5;
+      max-width: 92%; white-space: pre-wrap;
+  }
+  .chat-msg.user { align-self: flex-end; background: rgba(88,101,242,0.2); border: 1px solid rgba(88,101,242,0.4); }
+  .chat-msg.assistant { align-self: flex-start; background: #19223d; border: 1px solid #2a2a4a; }
+  .chat-msg .role { font-size: .7rem; font-weight: 700; margin-bottom: 4px; color: #8fa0ff; }
+  .chat-msg.assistant .role { color: #57f287; }
+  .chat-input-row { display: flex; gap: 8px; }
+  .discussion-status { font-size:.76rem; color:#9cf5b8; padding:8px; border:1px solid rgba(87,242,135,.28); border-radius:8px; background:rgba(87,242,135,.07); }
+  .empty-box {
+      text-align: center; padding: 40px 20px; color: #8b95b5;
+      background: rgba(22,33,62,0.4); border: 1px dashed #2a2a4a; border-radius: 12px;
+  }
+
+  /* ─── Toast ─────────────────────────────── */
+  .toast {
+      position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+      background: #1e3a5f; border: 1px solid #5865f2; color: #fff;
+      padding: 10px 20px; border-radius: 8px; font-size: .85rem; z-index: 8000;
+      opacity: 0; transition: opacity .25s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+  .toast.error { background: #3a1e1e; border-color: #ed4245; }
+
+  @media (max-width: 860px) {
+      .proj-form-grid { grid-template-columns: 1fr; }
+      .project-workspace { grid-template-columns: 1fr; overflow-y:auto; }
+      .project-pane { border-right:0; border-bottom:1px solid #2a2a4a; overflow:visible; }
+      .workspace-modal { height: 94vh; }
+  }
+</style>
+</head>
+<body>
+<nav class="top-nav" id="top-nav" data-active="projects"></nav>
+<script src="/static/nav.js"></script>
+
+<main class="ideas-shell">
+  <header class="page-header">
+    <div>
+      <h1>📁 Proyectos</h1>
+      <p>Cada proyecto con su pinche 📌 para llevarlo al inicio, su documentación y su equipo de expertos</p>
+    </div>
+    <div class="header-right">
+      <a class="btn-secondary btn-sm" href="/ideas" style="text-decoration:none;padding:6px 12px;border-radius:7px;font-weight:600;">💡 Ir a Ideas</a>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="card-title">
+      <span>➕ Nuevo proyecto</span>
+      <span class="badge" id="projectsCountBadge">0</span>
+    </div>
+    <div class="proj-form-grid">
+      <input type="text" id="projName" placeholder="Nombre del proyecto">
+      <input type="text" id="projBrand" placeholder="Marca / código (ej: krk)">
+      <input type="text" id="projRepo" placeholder="Repo / ubicación (ruta o Google Drive)">
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <input type="text" id="projDesc" placeholder="Descripción breve del proyecto" style="flex:1;min-width:220px;">
+      <button type="button" class="btn-primary" id="btnAddProject" onclick="submitNewProject()">➕ Crear proyecto</button>
+    </div>
+  </section>
+
+  <section>
+    <div class="projects-grid" id="projectsGrid"></div>
+  </section>
+</main>
+
+<!-- Project Doc & LLM Workspace -->
+<div class="modal-overlay" id="projectWorkspaceModal">
+  <div class="workspace-modal" role="dialog" aria-modal="true" aria-labelledby="projectWorkspaceTitle">
+    <div class="workspace-head">
+      <div>
+        <strong id="projectWorkspaceTitle" style="color:#fff;font-size:1rem;">📚 Doc &amp; LLM</strong>
+        <div id="projectWorkspaceMeta" class="hint-text" style="margin-top:3px;"></div>
+      </div>
+      <button type="button" class="btn-secondary btn-sm" onclick="closeProjectWorkspace()">✕</button>
+    </div>
+    <div class="project-workspace">
+      <section class="project-pane">
+        <div class="card-title"><span>📚 Fuentes de contexto</span><span class="badge" id="sourceCount">0</span></div>
+        <p class="hint-text" style="margin-bottom:10px;">Los documentos cargados se entregan al LLM de este proyecto y a cada idea.</p>
+        <label class="btn-secondary btn-sm" style="display:inline-flex;align-items:center;justify-content:center;margin-bottom:8px;">
+          ⤴ Cargar archivo local <input id="localSourceInput" type="file" accept=".txt,.md,.csv,.json,.html,.htm,.docx,.pdf" hidden onchange="uploadLocalSource(this.files[0])">
+        </label>
+        <div style="display:flex;gap:6px;margin-bottom:10px;">
+          <input type="text" id="driveSourceUrl" placeholder="Enlace público de Google Drive o Docs">
+          <button type="button" class="btn-secondary btn-sm" onclick="importDriveSource()">☁️ Drive</button>
+        </div>
+        <div class="source-list" id="projectSources"></div>
+        <div class="card-title" style="margin-top:18px;"><span>💡 Ideas del proyecto</span></div>
+        <div class="project-ideas" id="projectIdeas"></div>
+      </section>
+      <section class="project-pane">
+        <div class="card-title"><span>🤖 LLM Idea Editor</span><span class="badge" id="projectChatLang">ES</span></div>
+        <p class="hint-text" style="margin-bottom:8px;">Consulta el proyecto con las fuentes adjuntas como contexto.</p>
+        <div class="chat-messages project-chat" id="projectChatMessages"></div>
+        <div class="chat-input-row" style="margin-top:8px;">
+          <input type="text" id="projectChatInput" placeholder="Pregunta sobre el proyecto o sus documentos..." onkeydown="if(event.key==='Enter'){event.preventDefault();sendProjectChat();}">
+          <button type="button" class="btn-primary" onclick="sendProjectChat()">➤</button>
+        </div>
+        <div class="card-title" style="margin-top:18px;"><span>💬 Discusión con expertos</span></div>
+        <p class="hint-text" style="margin-bottom:8px;">El editor abre y modera una discusión con los expertos seleccionados.</p>
+        <input type="text" id="discussionQuestion" placeholder="Pregunta concreta para los expertos">
+        <div id="discussionAgents" class="chips-wrap" style="margin:8px 0;"></div>
+        <button type="button" class="btn-primary btn-sm" onclick="startDiscordDiscussion()">Invitar expertos a la discusión</button>
+        <div id="discussionStatus" style="margin-top:8px;"></div>
+      </section>
+      <section class="project-pane">
+        <div class="card-title"><span>👥 Expertos</span><span class="hint-text">propiedades</span></div>
+        <p class="hint-text" style="margin-bottom:10px;">Activa, configura y selecciona los agentes que participarán en la discusión.</p>
+        <div class="agent-list" id="projectAgents"></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let storeData = { projects: [], ideas: [], discussions: [] };
+let activeProjectId = null;
+let personasData = { agents: {}, llm_providers: [] };
+let selectedDiscussionAgents = new Set();
+const USER_ID = 'legacy_vaclav';
+
+function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
+function showToast(msg, isError = false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (isError ? ' error' : '');
+  setTimeout(() => { el.className = 'toast'; }, 2800);
+}
+
+async function loadAllData() {
+  const r = await fetch('/api/ideas/data');
+  const d = await r.json();
+  if (d.ok) {
+    storeData = { projects: d.projects || [], ideas: d.ideas || [], discussions: d.discussions || [] };
+    renderProjects();
+  }
+}
+
+/* ── Lista de proyectos ─────────────────────────────── */
+async function renderProjects() {
+  const projs = storeData.projects || [];
+  document.getElementById('projectsCountBadge').textContent = String(projs.length);
+  // saber qué proyectos ya están fijados en el inicio
+  let pinned = new Set();
+  try {
+    const r = await fetch(`/api/rooms?user_id=${USER_ID}`);
+    const data = await r.json();
+    (data.rooms || []).forEach(rm => { if (rm.type === 'projects' && rm.config?.project_id) pinned.add(rm.config.project_id); });
+  } catch (e) {}
+  const grid = document.getElementById('projectsGrid');
+  grid.innerHTML = projs.map(p => {
+    const count = storeData.ideas.filter(i => i.project_id === p.id).length;
+    const isPinned = pinned.has(p.id);
+    return `
+      <div class="proj-card" role="button" tabindex="0" onclick="openProjectWorkspace('${esc(p.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openProjectWorkspace('${esc(p.id)}')}">
+        <div class="proj-card-head">
+          <span class="proj-name">${esc(p.name)}</span>
+          <span style="display:flex;gap:5px;align-items:center;">
+            <button type="button" class="pin-btn ${isPinned ? 'pinned' : ''}" title="${isPinned ? 'Ya está en el inicio' : 'Añadir al inicio (rooms)'}" onclick="event.stopPropagation();pinProjectToRooms('${esc(p.id)}')">📌</button>
+            <span class="badge badge-proj">${esc(p.brand || p.id)}</span>
+          </span>
+        </div>
+        <div class="proj-repo">${esc(p.repo || '—')}</div>
+        <div class="proj-desc">${esc(p.description || '')}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:6px;">
+          <span class="hint-text">💡 ${count} idea${count === 1 ? '' : 's'}</span>
+          <span class="hint-text">📚 Doc &amp; LLM →</span>
+        </div>
+      </div>
+    `;
+  }).join('') || '<div class="empty-box">Todavía no hay proyectos.</div>';
+}
+
+async function pinProjectToRooms(pid) {
+  const project = storeData.projects.find(p => p.id === pid);
+  if (!project) return;
+  try {
+    const r = await fetch(`/api/rooms?user_id=${USER_ID}`);
+    const data = await r.json();
+    if ((data.rooms || []).some(x => x.type === 'projects' && x.config?.project_id === pid)) {
+      showToast('📌 Este proyecto ya está en el inicio');
+      return;
+    }
+    const resp = await fetch('/api/rooms', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: USER_ID, room_type: 'projects', name: project.name, config: { project_id: pid } }),
+    });
+    const res = await resp.json();
+    if (res.success) { showToast('📌 Proyecto añadido al inicio'); renderProjects(); }
+    else showToast('❌ ' + (res.error || 'Error'), true);
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+async function submitNewProject() {
+  const name = document.getElementById('projName').value.trim();
+  if (!name) { showToast('El nombre del proyecto es obligatorio', true); return; }
+  const r = await fetch('/api/ideas/projects', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name,
+      brand: document.getElementById('projBrand').value.trim(),
+      repo: document.getElementById('projRepo').value.trim(),
+      description: document.getElementById('projDesc').value.trim(),
+    }),
+  });
+  const d = await r.json();
+  if (!r.ok || !d.ok) { showToast('❌ ' + (d.error || 'Error'), true); return; }
+  ['projName', 'projBrand', 'projRepo', 'projDesc'].forEach(id => { document.getElementById(id).value = ''; });
+  storeData.projects.push(d.project);
+  renderProjects();
+  showToast('✅ Proyecto creado');
+}
+
+/* ── Workspace Doc & LLM ───────────────────────────── */
+function activeProject() { return storeData.projects.find(p => p.id === activeProjectId); }
+
+async function loadPersonas() {
+  try {
+    const r = await fetch('/api/personas');
+    if (r.ok) personasData = await r.json();
+  } catch (e) { console.warn('Could not load agent settings', e); }
+}
+
+async function openProjectWorkspace(pid) {
+  activeProjectId = pid;
+  await loadPersonas();
+  const project = activeProject();
+  if (!project) return;
+  try { history.replaceState(null, '', `/projects?project=${encodeURIComponent(pid)}`); } catch (e) {}
+  document.getElementById('projectWorkspaceTitle').textContent = `📚 ${project.name} — Doc & LLM`;
+  document.getElementById('projectWorkspaceMeta').textContent = `${project.brand || project.id} · ${project.description || 'Sin descripción'}`;
+  document.getElementById('projectChatLang').textContent = 'ES';
+  if (!selectedDiscussionAgents.size) {
+    Object.entries(personasData.agents || {}).filter(([, cfg]) => cfg.enabled !== false)
+      .forEach(([name]) => selectedDiscussionAgents.add(name));
+  }
+  renderProjectWorkspace();
+  document.getElementById('projectWorkspaceModal').classList.add('open');
+}
+
+function closeProjectWorkspace() {
+  document.getElementById('projectWorkspaceModal').classList.remove('open');
+  activeProjectId = null;
+  try { history.replaceState(null, '', '/projects'); } catch (e) {}
+}
+
+function renderProjectWorkspace() {
+  const project = activeProject();
+  if (!project) return;
+  const sources = project.sources || [];
+  document.getElementById('sourceCount').textContent = String(sources.length);
+  document.getElementById('projectSources').innerHTML = sources.length ? sources.map(source => `
+    <div class="source-item" title="${esc(source.name)}">
+      <span>${source.type === 'drive' ? '☁️' : '📄'}</span>
+      <span class="source-name">${esc(source.name)}</span>
+      <span class="hint-text">${Math.ceil((source.content || '').length / 1000)}k</span>
+      <button type="button" class="btn-danger btn-sm" onclick="removeProjectSource('${esc(source.id)}')">×</button>
+    </div>`).join('') : '<div class="empty-box" style="padding:16px 8px;">Aún no hay fuentes.</div>';
+  const ideas = storeData.ideas.filter(i => i.project_id === project.id);
+  document.getElementById('projectIdeas').innerHTML = ideas.length ? ideas.map(idea => `
+    <div class="project-idea-row">
+      <div style="font-size:.8rem;font-weight:700;">${esc(idea.id)} · ${esc(idea.title)}</div>
+      <button type="button" class="btn-secondary btn-sm" style="margin-top:7px;" onclick="openIdeaFromProject('${esc(idea.id)}')">💬 Doc &amp; LLM</button>
+    </div>`).join('') : '<div class="empty-box" style="padding:16px 8px;">Este proyecto aún no tiene ideas.</div>';
+  renderProjectChat(project.chat_history || []);
+  renderDiscussionAgents();
+  renderAgentEditors();
+  renderDiscussionStatus();
+}
+
+function renderProjectChat(history) {
+  const box = document.getElementById('projectChatMessages');
+  box.innerHTML = history.length ? history.map(m => `
+    <div class="chat-msg ${m.role === 'user' ? 'user' : 'assistant'}">
+      <div class="role">${m.role === 'user' ? 'Tú' : 'LLM Idea Editor'}</div><div>${esc(m.content)}</div>
+    </div>`).join('') : '<div class="hint-text">Pregunta al editor sobre el proyecto, sus fuentes o la siguiente decisión.</div>';
+  box.scrollTop = box.scrollHeight;
+}
+
+async function uploadLocalSource(file) {
+  if (!activeProjectId || !file) return;
+  const form = new FormData(); form.append('file', file);
+  try {
+    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/sources/local`, { method: 'POST', body: form });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || 'No se pudo cargar el archivo');
+    await refreshProjectWorkspace(); showToast('✅ Fuente local añadida al contexto');
+  } catch (e) { showToast('❌ ' + e.message, true); }
+  document.getElementById('localSourceInput').value = '';
+}
+
+async function importDriveSource() {
+  const input = document.getElementById('driveSourceUrl');
+  const url = input.value.trim(); if (!url || !activeProjectId) return;
+  try {
+    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/sources/drive`, {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ url, name: 'Google Drive document' })
+    });
+    const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || 'No se pudo importar Drive');
+    input.value = ''; await refreshProjectWorkspace(); showToast('✅ Fuente de Drive añadida al contexto');
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+async function removeProjectSource(sourceId) {
+  if (!activeProjectId || !confirm('¿Eliminar esta fuente del contexto?')) return;
+  const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/sources/${encodeURIComponent(sourceId)}`, {method:'DELETE'});
+  const d = await r.json();
+  if (!r.ok || !d.ok) { showToast('❌ ' + (d.error || 'Error'), true); return; }
+  await refreshProjectWorkspace(); showToast('✅ Fuente eliminada');
+}
+
+async function refreshProjectWorkspace() {
+  const pid = activeProjectId;
+  await loadAllData(); activeProjectId = pid; renderProjectWorkspace();
+}
+
+function openIdeaFromProject(ideaId) { location.href = `/ideas?idea=${encodeURIComponent(ideaId)}`; }
+
+async function sendProjectChat() {
+  const input = document.getElementById('projectChatInput'); const message = input.value.trim();
+  if (!message || !activeProjectId) return;
+  input.value = '';
+  const project = activeProject();
+  project.chat_history = [...(project.chat_history || []), {role:'user', content:message}]; renderProjectChat(project.chat_history);
+  try {
+    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/chat`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message, lang:'es'})});
+    const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || 'Error del LLM');
+    const idx = storeData.projects.findIndex(p => p.id === activeProjectId); if (idx >= 0) storeData.projects[idx] = d.project;
+    renderProjectChat(d.project.chat_history || []);
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+/* ── Expertos ──────────────────────────────────────── */
+function renderDiscussionAgents() {
+  const box = document.getElementById('discussionAgents');
+  box.innerHTML = Object.entries(personasData.agents || {}).map(([name, cfg]) => `
+    <label class="chip" style="cursor:pointer;opacity:${cfg.enabled === false ? '.45' : '1'}"><input type="checkbox" ${selectedDiscussionAgents.has(name) ? 'checked' : ''} ${cfg.enabled === false ? 'disabled' : ''} onchange="toggleDiscussionAgent('${esc(name)}', this.checked)"> ${esc(cfg.emoji || '🤖')} ${esc(name)}</label>`).join('');
+}
+function toggleDiscussionAgent(name, selected) { if (selected) selectedDiscussionAgents.add(name); else selectedDiscussionAgents.delete(name); }
+
+function renderDiscussionStatus() {
+  const box = document.getElementById('discussionStatus');
+  const latest = (storeData.discussions || []).filter(d => d.project_id === activeProjectId).slice(-1)[0];
+  box.innerHTML = latest ? `<div class="discussion-status">Discord: ${esc(latest.status)} · ${esc(latest.question)}</div>` : '';
+}
+
+async function startDiscordDiscussion() {
+  if (!activeProjectId) return;
+  const question = document.getElementById('discussionQuestion').value.trim();
+  if (!selectedDiscussionAgents.size) { showToast('Selecciona al menos un experto', true); return; }
+  try {
+    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/discussions`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question, invited_agents:[...selectedDiscussionAgents], initiator:'LLM Idea Editor'})});
+    const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || 'No se pudo iniciar la discusión');
+    storeData.discussions.push(d.discussion); renderDiscussionStatus();
+    showToast('✅ Discusión enviada al canal de Discord');
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+function renderAgentEditors() {
+  const providers = personasData.llm_providers || [];
+  document.getElementById('projectAgents').innerHTML = Object.entries(personasData.agents || {}).map(([name, cfg]) => {
+    const providerOptions = `<option value="">Automático</option>` + providers.map(p => `<option value="${esc(p.id)}" ${cfg.llm_provider === p.id ? 'selected' : ''}>${esc(p.label)}</option>`).join('');
+    return `<div class="agent-row" id="agentRow-${esc(name)}">
+      <span>${esc(cfg.emoji || '🤖')}</span><strong style="font-size:.84rem;">${esc(name)}</strong>
+      <button class="btn-secondary btn-sm" onclick="toggleAgentEditor('${esc(name)}')">Editar</button>
+      <div class="agent-editor">
+        <label class="hint-text">Activo <input id="agentEnabled-${esc(name)}" type="checkbox" ${cfg.enabled !== false ? 'checked' : ''}></label>
+        <input id="agentEmoji-${esc(name)}" type="text" value="${esc(cfg.emoji || '')}" placeholder="Emoji">
+        <select id="agentProvider-${esc(name)}">${providerOptions}</select>
+        <input id="agentModel-${esc(name)}" type="text" value="${esc(cfg.llm_model || '')}" placeholder="Modelo (opcional)">
+        <textarea id="agentPersona-${esc(name)}" rows="5" placeholder="Instrucciones del experto">${esc(cfg.persona || '')}</textarea>
+        <button class="btn-primary btn-sm" onclick="saveAgent('${esc(name)}')">Guardar ${esc(name)}</button>
+      </div>
+    </div>`;
+  }).join('') || '<div class="empty-box">No se pudieron cargar los expertos.</div>';
+}
+function toggleAgentEditor(name) { document.getElementById(`agentRow-${name}`).classList.toggle('expanded'); }
+async function saveAgent(name) {
+  const body = {agent:name, enabled:document.getElementById(`agentEnabled-${name}`).checked, emoji:document.getElementById(`agentEmoji-${name}`).value.trim(), llm_provider:document.getElementById(`agentProvider-${name}`).value || null, llm_model:document.getElementById(`agentModel-${name}`).value.trim() || null, persona:document.getElementById(`agentPersona-${name}`).value};
+  const r = await fetch('/api/personas', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}); const d = await r.json();
+  if (!r.ok || d.error) { showToast('❌ ' + (d.error || 'No se pudo guardar'), true); return; }
+  await loadPersonas(); renderProjectWorkspace(); showToast(`✅ ${name} actualizado`);
+}
+
+/* ── Eventos ───────────────────────────────────────── */
+document.getElementById('projectWorkspaceModal').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeProjectWorkspace();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.getElementById('projectWorkspaceModal').classList.contains('open')) closeProjectWorkspace();
+});
+
+loadAllData().then(() => {
+  const projectId = new URLSearchParams(location.search).get('project');
+  if (projectId && storeData.projects.some(p => p.id === projectId)) openProjectWorkspace(projectId);
+});
+</script>
+<script type="module" src="/static/dict/parrot.js"></script>
+</body>
+</html>

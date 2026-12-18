@@ -14,12 +14,19 @@ from io import BytesIO
 logger = logging.getLogger("ideas_routes")
 
 IDEAS_HTML = Path(__file__).parent / "ideas_page.html"
+PROJECTS_HTML = Path(__file__).parent / "projects_page.html"
 
 
 async def ideas_page_handler(request):
     if IDEAS_HTML.exists():
         return web.FileResponse(str(IDEAS_HTML))
     return web.json_response({"error": "ideas_page.html not found"}, status=404)
+
+
+async def projects_page_handler(request):
+    if PROJECTS_HTML.exists():
+        return web.FileResponse(str(PROJECTS_HTML))
+    return web.json_response({"error": "projects_page.html not found"}, status=404)
 
 
 async def ideas_data_get_handler(request):
@@ -365,6 +372,7 @@ async def ideas_drive_disconnect_handler(request):
 def register_ideas_routes(app, cors=None):
     routes = [
         app.router.add_get("/ideas", ideas_page_handler),
+        app.router.add_get("/projects", projects_page_handler),
         app.router.add_get("/api/ideas/data", ideas_data_get_handler),
         app.router.add_post("/api/ideas/projects", ideas_project_create_handler),
         app.router.add_patch("/api/ideas/projects/{project_id}", ideas_project_patch_handler),

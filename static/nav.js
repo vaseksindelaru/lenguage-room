@@ -16,6 +16,7 @@
         { id: 'library',    label: '📚 Library',    href: '#', disabled: true },
         { id: 'story',      label: '📜 Story',      href: '/story' },
         { id: 'ideas',      label: '💡 Ideas',      href: '/ideas' },
+        { id: 'projects',   label: '📁 Proyectos',  href: '/projects' },
         { id: 'games',      label: '🎮 Games',      href: '#', disabled: true },
     ];
 

@@ -563,31 +563,6 @@
     </div>
   </details>
 
-  <!-- Projects Accordion -->
-  <details class="projects-acc" id="projectsAcc">
-    <summary>
-      <span id="lblProjectsSummary">📁 Proyectos</span>
-      <span class="badge" id="projectsCountBadge">0</span>
-    </summary>
-    <div class="projects-body">
-      <div class="card" style="background:#0f1326;margin-bottom:12px;">
-        <div class="card-title" style="margin-bottom:8px;">
-          <span id="lblAddProject">➕ Nuevo proyecto</span>
-        </div>
-        <div class="proj-form-grid">
-          <input type="text" id="projName" placeholder="Nombre del proyecto">
-          <input type="text" id="projBrand" placeholder="Marca / código (ej: krk)">
-          <input type="text" id="projRepo" placeholder="Repo / ubicación (ruta o Google Drive)">
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <input type="text" id="projDesc" placeholder="Descripción breve del proyecto" style="flex:1;min-width:220px;">
-          <button type="button" class="btn-primary" id="btnAddProject" onclick="submitNewProject()">➕ Crear proyecto</button>
-        </div>
-      </div>
-      <div class="projects-grid" id="projectsGrid"></div>
-    </div>
-  </details>
-
   <!-- Organize Toolbar -->
   <section class="toolbar" id="ideasToolbar">
     <input type="text" class="search-box" id="searchInput" placeholder="Buscar por ID, nombre o texto..." oninput="renderIdeas()">
@@ -660,55 +635,6 @@
           <button type="button" class="btn-primary" id="btnSendIdeaChat" onclick="sendIdeaChat()">➤</button>
         </div>
       </div>
-    </div>
-  </div>
-</div>
-
-<!-- Project Doc & LLM Workspace -->
-<div class="modal-overlay" id="projectWorkspaceModal">
-  <div class="workspace-modal project-modal" role="dialog" aria-modal="true" aria-labelledby="projectWorkspaceTitle">
-    <div class="workspace-head">
-      <div>
-        <strong id="projectWorkspaceTitle" style="color:#fff;font-size:1rem;">📚 Doc &amp; LLM</strong>
-        <div id="projectWorkspaceMeta" class="hint-text" style="margin-top:3px;"></div>
-      </div>
-      <button type="button" class="btn-secondary btn-sm" onclick="closeProjectWorkspace()">✕</button>
-    </div>
-    <div class="project-workspace">
-      <section class="project-pane">
-        <div class="card-title"><span>📚 Fuentes de contexto</span><span class="badge" id="sourceCount">0</span></div>
-        <p class="hint-text" style="margin-bottom:10px;">Los documentos cargados se entregan al LLM de este proyecto y a cada idea.</p>
-        <label class="btn-secondary btn-sm" style="display:inline-flex;align-items:center;justify-content:center;margin-bottom:8px;">
-          ⤴ Cargar archivo local <input id="localSourceInput" type="file" accept=".txt,.md,.csv,.json,.html,.htm,.docx,.pdf" hidden onchange="uploadLocalSource(this.files[0])">
-        </label>
-        <div style="display:flex;gap:6px;margin-bottom:10px;">
-          <input type="text" id="driveSourceUrl" placeholder="Enlace público de Google Drive o Docs">
-          <button type="button" class="btn-secondary btn-sm" onclick="importDriveSource()">☁️ Drive</button>
-        </div>
-        <div class="source-list" id="projectSources"></div>
-        <div class="card-title" style="margin-top:18px;"><span>💡 Ideas del proyecto</span><button class="btn-secondary btn-sm" onclick="showProjectIdeas(activeProjectId)">Ver todas</button></div>
-        <div class="project-ideas" id="projectIdeas"></div>
-      </section>
-      <section class="project-pane">
-        <div class="card-title"><span>🤖 LLM Idea Editor</span><span class="badge" id="projectChatLang">ES</span></div>
-        <p class="hint-text" style="margin-bottom:8px;">Consulta el proyecto con las fuentes adjuntas como contexto.</p>
-        <div class="chat-messages project-chat" id="projectChatMessages"></div>
-        <div class="chat-input-row" style="margin-top:8px;">
-          <input type="text" id="projectChatInput" placeholder="Pregunta sobre el proyecto o sus documentos..." onkeydown="if(event.key==='Enter'){event.preventDefault();sendProjectChat();}">
-          <button type="button" class="btn-primary" onclick="sendProjectChat()">➤</button>
-        </div>
-        <div class="card-title" style="margin-top:18px;"><span>💬 Discusión en Discord</span></div>
-        <p class="hint-text" style="margin-bottom:8px;">El editor abre y modera una discusión con los expertos seleccionados en el canal de Discord.</p>
-        <input type="text" id="discussionQuestion" placeholder="Pregunta concreta para los expertos">
-        <div id="discussionAgents" class="chips-wrap" style="margin:8px 0;"></div>
-        <button type="button" class="btn-primary btn-sm" onclick="startDiscordDiscussion()">Invitar expertos a Discord</button>
-        <div id="discussionStatus" style="margin-top:8px;"></div>
-      </section>
-      <section class="project-pane">
-        <div class="card-title"><span>👥 Expertos</span><span class="hint-text">propiedades</span></div>
-        <p class="hint-text" style="margin-bottom:10px;">Activa, configura y selecciona los agentes que participarán en la discusión.</p>
-        <div class="agent-list" id="projectAgents"></div>
-      </section>
     </div>
   </div>
 </div>
@@ -962,9 +888,6 @@ let editStarsVal = 2;
 let editRelProjects = [];
 let editRelIdeas = [];
 let dragIdeaId = null;
-let activeProjectId = null;
-let personasData = { agents: {}, llm_providers: [] };
-let selectedDiscussionAgents = new Set();
 
 function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.es[key] || key; }
 function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
@@ -1379,10 +1302,6 @@ function applyTranslations() {
   });
   document.getElementById('newIdeaTitle').placeholder = t('phShortName');
   document.getElementById('newIdeaText').placeholder = t('phIdeaDesc');
-  document.getElementById('projName').placeholder = t('phProjName');
-  document.getElementById('projBrand').placeholder = t('phProjBrand');
-  document.getElementById('projRepo').placeholder = t('phProjRepo');
-  document.getElementById('projDesc').placeholder = t('phProjDesc');
   document.getElementById('searchInput').placeholder = t('phSearch');
   document.getElementById('editDoc').placeholder = t('phEditDoc');
   document.getElementById('ideaChatInput').placeholder = t('phChatInput');
@@ -1472,35 +1391,6 @@ function addNewCorrIdea(iid) {
 function removeNewCorrIdea(iid) {
   newIdeaRelIdeas = newIdeaRelIdeas.filter(x => x !== iid);
   renderDropdowns();
-}
-
-function renderProjects() {
-  const projs = storeData.projects || [];
-  document.getElementById('projectsCountBadge').textContent = String(projs.length);
-  const grid = document.getElementById('projectsGrid');
-  grid.innerHTML = projs.map(p => {
-    const count = storeData.ideas.filter(i => i.project_id === p.id).length;
-    return `
-      <div class="proj-card" role="button" tabindex="0" onclick="openProjectWorkspace('${esc(p.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openProjectWorkspace('${esc(p.id)}')}">
-        <div class="proj-card-head">
-          <span class="proj-name">${esc(p.name)}</span>
-          <span class="badge badge-proj">${esc(p.brand || p.id)}</span>
-        </div>
-        <div class="proj-repo">${esc(p.repo || '—')}</div>
-        <div class="proj-desc">${esc(p.description || '')}</div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:6px;">
-          <button type="button" class="hint-text" style="background:none;padding:3px;color:#95a4ff;text-decoration:underline;" onclick="event.stopPropagation();showProjectIdeas('${esc(p.id)}')">${esc(t('ideasCount')(count))}</button>
-          <span class="hint-text">📚 Doc &amp; LLM →</span>
-        </div>
-      </div>
-    `;
-  }).join('');
-}
-
-function resetProjectForm() {
-  ['projName', 'projBrand', 'projRepo', 'projDesc'].forEach(id => {
-    const el = document.getElementById(id); if (el) el.value = '';
-  });
 }
 
 function renderIdeaCard(idea, showMoveBtns) {
@@ -1624,7 +1514,6 @@ function setNewIdeaStars(n) {
 function renderAll() {
   renderStarsPicker('newIdeaStars', newIdeaStars, setNewIdeaStars);
   renderDropdowns();
-  renderProjects();
   renderIdeas();
 }
 
@@ -1688,27 +1577,6 @@ async function submitNewIdea() {
   storeData.ideas.push(d.idea);
   renderAll();
   showToast(`${t('addedIdeaToast')} (${d.idea.id})`);
-}
-
-async function submitNewProject() {
-  const name = document.getElementById('projName').value.trim();
-  if (!name) { showToast(t('needProjName'), true); return; }
-  const r = await fetch('/api/ideas/projects', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      name,
-      brand: document.getElementById('projBrand').value.trim(),
-      repo: document.getElementById('projRepo').value.trim(),
-      description: document.getElementById('projDesc').value.trim(),
-    }),
-  });
-  const d = await r.json();
-  if (!r.ok || !d.ok) { showToast('❌ ' + (d.error || 'Error'), true); return; }
-  ['projName', 'projBrand', 'projRepo', 'projDesc'].forEach(id => { document.getElementById(id).value = ''; });
-  storeData.projects.push(d.project);
-  renderAll();
-  showToast(t('addedProjToast'));
 }
 
 async function patchIdea(ideaId, fields) {
@@ -1799,186 +1667,6 @@ async function persistOrder(orderedIds) {
     storeData.ideas = d.ideas;
     renderIdeas();
   }
-}
-
-// ─── Project Doc & LLM Workspace ─────────────────────────
-function activeProject() { return storeData.projects.find(p => p.id === activeProjectId); }
-
-async function loadPersonas() {
-  try {
-    const r = await fetch('/api/personas');
-    if (r.ok) personasData = await r.json();
-  } catch (e) { console.warn('Could not load agent settings', e); }
-}
-
-async function openProjectWorkspace(pid) {
-  activeProjectId = pid;
-  await loadPersonas();
-  const project = activeProject();
-  if (!project) return;
-  try { history.replaceState(null, '', `/ideas?project=${encodeURIComponent(pid)}`); } catch (e) {}
-  document.getElementById('projectWorkspaceTitle').textContent = `📚 ${project.name} — Doc & LLM`;
-  document.getElementById('projectWorkspaceMeta').textContent = `${project.brand || project.id} · ${project.description || 'Sin descripción'}`;
-  document.getElementById('projectChatLang').textContent = currentLang.toUpperCase();
-  if (!selectedDiscussionAgents.size) {
-    Object.entries(personasData.agents || {}).filter(([, cfg]) => cfg.enabled !== false)
-      .forEach(([name]) => selectedDiscussionAgents.add(name));
-  }
-  renderProjectWorkspace();
-  document.getElementById('projectWorkspaceModal').classList.add('open');
-}
-
-function closeProjectWorkspace() {
-  document.getElementById('projectWorkspaceModal').classList.remove('open');
-  activeProjectId = null;
-  try { history.replaceState(null, '', '/ideas'); } catch (e) {}
-}
-
-function renderProjectWorkspace() {
-  const project = activeProject();
-  if (!project) return;
-  const sources = project.sources || [];
-  document.getElementById('sourceCount').textContent = String(sources.length);
-  document.getElementById('projectSources').innerHTML = sources.length ? sources.map(source => `
-    <div class="source-item" title="${esc(source.name)}">
-      <span>${source.type === 'drive' ? '☁️' : '📄'}</span>
-      <span class="source-name">${esc(source.name)}</span>
-      <span class="hint-text">${Math.ceil((source.content || '').length / 1000)}k</span>
-      <button type="button" class="btn-danger btn-sm" onclick="removeProjectSource('${esc(source.id)}')">×</button>
-    </div>`).join('') : '<div class="empty-box" style="padding:16px 8px;">Aún no hay fuentes.</div>';
-  const ideas = storeData.ideas.filter(i => i.project_id === project.id);
-  document.getElementById('projectIdeas').innerHTML = ideas.length ? ideas.map(idea => `
-    <div class="project-idea-row">
-      <div style="font-size:.8rem;font-weight:700;">${esc(idea.id)} · ${esc(idea.title)}</div>
-      <button type="button" class="btn-secondary btn-sm" style="margin-top:7px;" onclick="openIdeaFromProject('${esc(idea.id)}')">💬 Doc &amp; LLM</button>
-    </div>`).join('') : '<div class="empty-box" style="padding:16px 8px;">Este proyecto aún no tiene ideas.</div>';
-  renderProjectChat(project.chat_history || []);
-  renderDiscussionAgents();
-  renderAgentEditors();
-  renderDiscussionStatus();
-}
-
-function renderProjectChat(history) {
-  const box = document.getElementById('projectChatMessages');
-  box.innerHTML = history.length ? history.map(m => `
-    <div class="chat-msg ${m.role === 'user' ? 'user' : 'assistant'}">
-      <div class="role">${m.role === 'user' ? 'Tú' : 'LLM Idea Editor'}</div><div>${esc(m.content)}</div>
-    </div>`).join('') : '<div class="hint-text">Pregunta al editor sobre el proyecto, sus fuentes o la siguiente decisión.</div>';
-  box.scrollTop = box.scrollHeight;
-}
-
-async function uploadLocalSource(file) {
-  if (!activeProjectId || !file) return;
-  const form = new FormData(); form.append('file', file);
-  try {
-    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/sources/local`, { method: 'POST', body: form });
-    const d = await r.json();
-    if (!r.ok || !d.ok) throw new Error(d.error || 'No se pudo cargar el archivo');
-    await refreshProjectWorkspace(); showToast('✅ Fuente local añadida al contexto');
-  } catch (e) { showToast('❌ ' + e.message, true); }
-  document.getElementById('localSourceInput').value = '';
-}
-
-async function importDriveSource() {
-  const input = document.getElementById('driveSourceUrl');
-  const url = input.value.trim(); if (!url || !activeProjectId) return;
-  try {
-    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/sources/drive`, {
-      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ url, name: 'Google Drive document' })
-    });
-    const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || 'No se pudo importar Drive');
-    input.value = ''; await refreshProjectWorkspace(); showToast('✅ Fuente de Drive añadida al contexto');
-  } catch (e) { showToast('❌ ' + e.message, true); }
-}
-
-async function removeProjectSource(sourceId) {
-  if (!activeProjectId || !confirm('¿Eliminar esta fuente del contexto?')) return;
-  const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/sources/${encodeURIComponent(sourceId)}`, {method:'DELETE'});
-  const d = await r.json();
-  if (!r.ok || !d.ok) { showToast('❌ ' + (d.error || 'Error'), true); return; }
-  await refreshProjectWorkspace(); showToast('✅ Fuente eliminada');
-}
-
-async function refreshProjectWorkspace() {
-  const pid = activeProjectId;
-  await loadAllData(); activeProjectId = pid; renderProjectWorkspace();
-}
-
-function openIdeaFromProject(ideaId) { closeProjectWorkspace(); openIdeaModal(ideaId); }
-
-function showProjectIdeas(pid) {
-  const project = storeData.projects.find(p => p.id === pid); if (!project) return;
-  closeProjectWorkspace();
-  const ideas = storeData.ideas.filter(i => i.project_id === pid);
-  const container = document.getElementById('ideasContainer');
-  container.innerHTML = `<div class="group-header">📁 ${esc(project.name)} <span class="badge">${ideas.length}</span></div>` +
-    (ideas.length ? `<div class="ideas-grid">${ideas.map(i => renderIdeaCard(i, false)).join('')}</div>` : '<div class="empty-box">Este proyecto todavía no tiene ideas.</div>');
-  container.scrollIntoView({behavior:'smooth', block:'start'});
-}
-
-async function sendProjectChat() {
-  const input = document.getElementById('projectChatInput'); const message = input.value.trim();
-  if (!message || !activeProjectId) return;
-  input.value = '';
-  const project = activeProject();
-  project.chat_history = [...(project.chat_history || []), {role:'user', content:message}]; renderProjectChat(project.chat_history);
-  try {
-    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/chat`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message, lang:currentLang})});
-    const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || 'Error del LLM');
-    const idx = storeData.projects.findIndex(p => p.id === activeProjectId); if (idx >= 0) storeData.projects[idx] = d.project;
-    renderProjectChat(d.project.chat_history || []);
-  } catch (e) { showToast('❌ ' + e.message, true); }
-}
-
-function renderDiscussionAgents() {
-  const box = document.getElementById('discussionAgents');
-  box.innerHTML = Object.entries(personasData.agents || {}).map(([name, cfg]) => `
-    <label class="chip" style="cursor:pointer;opacity:${cfg.enabled === false ? '.45' : '1'}"><input type="checkbox" ${selectedDiscussionAgents.has(name) ? 'checked' : ''} ${cfg.enabled === false ? 'disabled' : ''} onchange="toggleDiscussionAgent('${esc(name)}', this.checked)"> ${esc(cfg.emoji || '🤖')} ${esc(name)}</label>`).join('');
-}
-function toggleDiscussionAgent(name, selected) { if (selected) selectedDiscussionAgents.add(name); else selectedDiscussionAgents.delete(name); }
-
-function renderDiscussionStatus() {
-  const box = document.getElementById('discussionStatus');
-  const latest = (storeData.discussions || []).filter(d => d.project_id === activeProjectId).slice(-1)[0];
-  box.innerHTML = latest ? `<div class="discussion-status">Discord: ${esc(latest.status)} · ${esc(latest.question)}</div>` : '';
-}
-
-async function startDiscordDiscussion() {
-  if (!activeProjectId) return;
-  const question = document.getElementById('discussionQuestion').value.trim();
-  if (!selectedDiscussionAgents.size) { showToast('Selecciona al menos un experto', true); return; }
-  try {
-    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/discussions`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question, invited_agents:[...selectedDiscussionAgents], initiator:'LLM Idea Editor'})});
-    const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || 'No se pudo iniciar la discusión');
-    storeData.discussions.push(d.discussion); renderDiscussionStatus();
-    showToast('✅ Discusión enviada al canal de Discord');
-  } catch (e) { showToast('❌ ' + e.message, true); }
-}
-
-function renderAgentEditors() {
-  const providers = personasData.llm_providers || [];
-  document.getElementById('projectAgents').innerHTML = Object.entries(personasData.agents || {}).map(([name, cfg]) => {
-    const providerOptions = `<option value="">Automático</option>` + providers.map(p => `<option value="${esc(p.id)}" ${cfg.llm_provider === p.id ? 'selected' : ''}>${esc(p.label)}</option>`).join('');
-    return `<div class="agent-row" id="agentRow-${esc(name)}">
-      <span>${esc(cfg.emoji || '🤖')}</span><strong style="font-size:.84rem;">${esc(name)}</strong>
-      <button class="btn-secondary btn-sm" onclick="toggleAgentEditor('${esc(name)}')">Editar</button>
-      <div class="agent-editor">
-        <label class="hint-text">Activo <input id="agentEnabled-${esc(name)}" type="checkbox" ${cfg.enabled !== false ? 'checked' : ''}></label>
-        <input id="agentEmoji-${esc(name)}" type="text" value="${esc(cfg.emoji || '')}" placeholder="Emoji">
-        <select id="agentProvider-${esc(name)}">${providerOptions}</select>
-        <input id="agentModel-${esc(name)}" type="text" value="${esc(cfg.llm_model || '')}" placeholder="Modelo (opcional)">
-        <textarea id="agentPersona-${esc(name)}" rows="5" placeholder="Instrucciones del experto">${esc(cfg.persona || '')}</textarea>
-        <button class="btn-primary btn-sm" onclick="saveAgent('${esc(name)}')">Guardar ${esc(name)}</button>
-      </div>
-    </div>`;
-  }).join('') || '<div class="empty-box">No se pudieron cargar los expertos.</div>';
-}
-function toggleAgentEditor(name) { document.getElementById(`agentRow-${name}`).classList.toggle('expanded'); }
-async function saveAgent(name) {
-  const body = {agent:name, enabled:document.getElementById(`agentEnabled-${name}`).checked, emoji:document.getElementById(`agentEmoji-${name}`).value.trim(), llm_provider:document.getElementById(`agentProvider-${name}`).value || null, llm_model:document.getElementById(`agentModel-${name}`).value.trim() || null, persona:document.getElementById(`agentPersona-${name}`).value};
-  const r = await fetch('/api/personas', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}); const d = await r.json();
-  if (!r.ok || d.error) { showToast('❌ ' + (d.error || 'No se pudo guardar'), true); return; }
-  await loadPersonas(); renderProjectWorkspace(); showToast(`✅ ${name} actualizado`);
 }
 
 // ─── Modal Workspace & Collaborative LLM Chat ────────────
@@ -2173,18 +1861,14 @@ document.getElementById('editProject').addEventListener('change', renderEditModa
 document.getElementById('ideaModal').addEventListener('click', (e) => {
   if (e.target === e.currentTarget) closeIdeaModal();
 });
-document.getElementById('projectWorkspaceModal').addEventListener('click', (e) => {
-  if (e.target === e.currentTarget) closeProjectWorkspace();
-});
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && document.getElementById('ideaModal').classList.contains('open')) closeIdeaModal();
-  if (e.key === 'Escape' && document.getElementById('projectWorkspaceModal').classList.contains('open')) closeProjectWorkspace();
 });
 
 applyTranslations();
 loadAllData().then(() => {
-  const projectId = new URLSearchParams(location.search).get('project');
-  if (projectId && storeData.projects.some(p => p.id === projectId)) openProjectWorkspace(projectId);
+  const ideaId = new URLSearchParams(location.search).get('idea');
+  if (ideaId && storeData.ideas.some(i => i.id === ideaId)) openIdeaModal(ideaId);
 });
 </script>
 <script type="module" src="/static/dict/parrot.js"></script>

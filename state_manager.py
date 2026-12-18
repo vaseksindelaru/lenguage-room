@@ -341,6 +341,7 @@ def create_room(state: Dict[str, Any], uid: str, room_type: str, name: str = Non
         "chat": "English Practice",
         "dictionary": "Dictionary",
         "ideas": "Ideas",
+        "projects": "Proyectos",
         "library": "Library",
         "story": "Story Mode",
         "work": "Work Session",
@@ -359,6 +360,9 @@ def create_room(state: Dict[str, Any], uid: str, room_type: str, name: str = Non
         room["config"] = config or json.loads(json.dumps(DEFAULT_NEWS_CONFIG))
     elif room_type == "conversation" or room_type == "chat":
         room["config"] = config or {}
+    elif config:
+        # otras salas (p.ej. 'projects') guardan su configuración tal cual
+        room["config"] = config
     
     user.setdefault("rooms", []).append(room)
     save_state(state)
