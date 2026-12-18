@@ -164,6 +164,9 @@
       border: 1px solid #2a2a4a; border-radius: 9px; padding: 8px 10px; cursor: pointer;
   }
   .sub-item:hover { border-color: #5865f2; }
+  .sub-item.active { border-color: #5865f2; background: #171c33; }
+  .source-item.clickable { cursor: pointer; }
+  .source-item.clickable:hover { border-color: #5865f2; background: #171c33; }
   .sub-item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; font-weight: 600; }
   .sub-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
   .sub-form input, #subWorkspace input, #subNoteText { background: #0f0f1a; color: #ddd; border: 1px solid #2a2a4a; border-radius: 8px; padding: 7px 10px; font-size: .8rem; }
@@ -306,6 +309,14 @@
             </div>
             <textarea id="subNoteText" rows="4" placeholder="Texto o resumen del documento que quieras guardar como fuente…" style="width:100%;margin-bottom:8px;"></textarea>
             <div class="source-list" id="subSources"></div>
+            <div id="subSourceViewer" hidden style="margin-top:10px;">
+              <div class="const-editor-head">
+                <input type="text" id="subSourceViewerName" readonly style="flex:1;background:transparent;border:none;font-weight:700;">
+                <button type="button" class="btn-secondary btn-sm" onclick="copySubSource()" title="Copiar al portapapeles">⧉ Copiar</button>
+                <button type="button" class="btn-secondary btn-sm" onclick="closeSubSourceViewer()">✕</button>
+              </div>
+              <pre id="subSourceViewerText" style="max-height:340px;overflow:auto;white-space:pre-wrap;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px;font-family:monospace;font-size:.76rem;line-height:1.5;color:#dbe2ff;"></pre>
+            </div>
           </div>
         </details>
 
@@ -664,10 +675,13 @@ function renderSubprojects() {
   const subs = project?.subprojects || [];
   document.getElementById('subCount').textContent = String(subs.length);
   document.getElementById('subList').innerHTML = subs.length ? subs.map(s => `
-    <div class="sub-item" onclick="openSubWorkspace('${esc(s.id)}')">
+    <div class="sub-item ${s.id === activeSubId ? 'active' : ''}" data-sub-id="${esc(s.id)}" role="button" tabindex="0"
+         onclick="openSubWorkspace('${esc(s.id)}')"
+         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openSubWorkspace('${esc(s.id)}')}">
       <span>🔬</span>
       <span class="name">${esc(s.name)}</span>
       <span class="hint-text">${(s.sources || []).length} fuentes</span>
+      <span class="hint-text">›</span>
     </div>`).join('') : '<div class="hint-text">Aún no hay subproyectos.</div>';
   if (activeSubId && !subs.some(s => s.id === activeSubId)) { activeSubId = null; document.getElementById('subWorkspace').hidden = true; }
   if (activeSubId) renderSubWorkspace();
@@ -702,7 +716,13 @@ async function submitSubproject() {
 function openSubWorkspace(sid) {
   activeSubId = sid;
   document.getElementById('subWorkspace').hidden = false;
+  closeSubSourceViewer();
   renderSubWorkspace();
+  document.querySelectorAll('#subList .sub-item').forEach(el =>
+    el.classList.toggle('active', el.dataset.subId === sid));
+  // Comodidad: llevar el foco al caso abierto sin tener que buscar y escrollear
+  const ws = document.getElementById('subWorkspace');
+  try { ws.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { ws.scrollIntoView(); }
 }
 
 function closeSubWorkspace() {
@@ -716,12 +736,38 @@ function renderSubWorkspace() {
   document.getElementById('subWorkspaceTitle').value = `🔬 ${sub.name}`;
   const sources = sub.sources || [];
   document.getElementById('subSources').innerHTML = sources.length ? sources.map(s => `
-    <div class="source-item" title="${esc(s.name)}">
+    <div class="source-item clickable" title="Abrir ${esc(s.name)}" role="button" tabindex="0"
+         onclick="viewSubSource('${esc(s.id)}')"
+         onkeydown="if(event.key==='Enter'){event.preventDefault();viewSubSource('${esc(s.id)}')}">
       <span>${s.type === 'note' ? '📝' : s.type === 'drive' ? '☁️' : '📄'}</span>
       <span class="source-name">${esc(s.name)}</span>
       <span class="hint-text">${Math.ceil((s.content || '').length / 1000)}k</span>
-      <button type="button" class="btn-danger btn-sm" onclick="removeSubSource('${esc(s.id)}')">×</button>
+      <span class="hint-text">👁</span>
+      <button type="button" class="btn-danger btn-sm" onclick="event.stopPropagation();removeSubSource('${esc(s.id)}')">×</button>
     </div>`).join('') : '<div class="empty-box" style="padding:16px 8px;">Este caso aún no tiene fuentes.</div>';
+  if (subSourceViewerId && sources.some(s => s.id === subSourceViewerId)) viewSubSource(subSourceViewerId);
+  else closeSubSourceViewer();
+}
+
+let subSourceViewerId = null;
+function viewSubSource(sourceId) {
+  const sub = activeSub();
+  const src = (sub?.sources || []).find(s => s.id === sourceId);
+  if (!src) return;
+  subSourceViewerId = sourceId;
+  document.getElementById('subSourceViewer').hidden = false;
+  document.getElementById('subSourceViewerName').value = src.name;
+  document.getElementById('subSourceViewerText').textContent = src.content || '(vacío)';
+}
+function closeSubSourceViewer() {
+  subSourceViewerId = null;
+  const v = document.getElementById('subSourceViewer');
+  if (v) v.hidden = true;
+}
+async function copySubSource() {
+  const text = document.getElementById('subSourceViewerText').textContent;
+  try { await navigator.clipboard.writeText(text); showToast('⧉ Copiado'); }
+  catch (e) { showToast('No se pudo copiar', true); }
 }
 
 async function uploadSubSource(file) {
