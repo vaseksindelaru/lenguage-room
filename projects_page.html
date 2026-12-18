@@ -169,7 +169,26 @@
   .source-item.clickable:hover { border-color: #5865f2; background: #171c33; }
   .sub-item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; font-weight: 600; }
   .sub-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-  .sub-form input, #subWorkspace input, #subNoteText { background: #0f0f1a; color: #ddd; border: 1px solid #2a2a4a; border-radius: 8px; padding: 7px 10px; font-size: .8rem; }
+  .sub-form input, #subWorkspace input, #subWorkspace select, #subWorkspace textarea, #subNoteText { background: #0f0f1a; color: #ddd; border: 1px solid #2a2a4a; border-radius: 8px; padding: 7px 10px; font-size: .78rem; }
+  .sub-lc-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; padding: 8px; background: #0f1326; border: 1px solid #2a2a4a; border-radius: 9px; }
+  .sub-lc-bar select { width: auto; min-width: 120px; padding: 5px 8px; }
+  .sub-lc-box { margin-top: 10px; padding: 9px; background: #0f1326; border: 1px solid #2a2a4a; border-radius: 9px; display: flex; flex-direction: column; gap: 7px; }
+  .sub-lc-box > summary { cursor: pointer; font-size: .78rem; font-weight: 700; color: #e2e8f0; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .sub-lc-box > summary::-webkit-details-marker { display: none; }
+  .lc-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .lc-item { background: #141a33; border: 1px solid #2a2a4a; border-radius: 7px; padding: 6px 8px; font-size: .75rem; display: flex; flex-direction: column; gap: 4px; }
+  .lc-item-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .lc-item-head .grow { flex: 1; min-width: 120px; }
+  .lc-pill { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: .66rem; font-weight: 700; background: rgba(88,101,242,.18); color: #b5beff; border: 1px solid rgba(88,101,242,.35); }
+  .lc-pill.ok { background: rgba(87,242,135,.15); color: #8cf5ad; border-color: rgba(87,242,135,.35); }
+  .lc-pill.warn { background: rgba(250,166,26,.16); color: #fcd070; border-color: rgba(250,166,26,.35); }
+  .lc-pill.bad { background: rgba(237,66,69,.18); color: #ff8e90; border-color: rgba(237,66,69,.38); }
+  .lc-ev-list { display: flex; flex-direction: column; gap: 4px; max-height: 120px; overflow-y: auto; padding: 4px; background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 7px; }
+  .lc-ev-list label { display: flex; align-items: center; gap: 6px; font-size: .73rem; cursor: pointer; }
+  .lc-plan-step { background: #141a33; border: 1px solid #2a2a4a; border-radius: 7px; padding: 6px; display: flex; flex-direction: column; gap: 5px; }
+  .lc-hist { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; }
+  .lc-hist-row { font-size: .72rem; color: #cbd5e1; border-left: 2px solid #353b6e; padding: 2px 0 2px 8px; }
+  .lc-hist-row .ts { color: #7e88a8; font-family: monospace; font-size: .66rem; }
   .const-editor-head { display: flex; gap: 6px; align-items: center; margin: 10px 0 6px; }
   #constEditorText {
       width: 100%; background: #0f0f1a; color: #dbe2ff; border: 1px solid #2a2a4a;
@@ -297,9 +316,30 @@
           <div id="subWorkspace" hidden>
             <div class="const-editor-head">
               <input type="text" id="subWorkspaceTitle" readonly style="flex:1;background:transparent;border:none;font-weight:700;">
+              <button type="button" class="btn-secondary btn-sm" onclick="exportCasesToIbbex()" title="Exportar casos a docs/cases/ de IBBEX">📤 IBBEX</button>
               <button type="button" class="btn-secondary btn-sm" onclick="closeSubWorkspace()">✕</button>
             </div>
-            <p class="hint-text" style="margin:4px 0 8px;">Fuentes de este caso (lista modificable, como en News Room).</p>
+            <div class="sub-lc-bar">
+              <select id="lcStatusSelect" onchange="lcChangeStatus()" aria-label="Estado del caso">
+                <option value="abierta">abierta</option>
+                <option value="en_reunion">en_reunion</option>
+                <option value="con_plan">con_plan</option>
+                <option value="seguimiento">seguimiento</option>
+                <option value="cerrada">cerrada</option>
+              </select>
+              <span class="lc-pill" id="lcTriggerCountBadge">0 disp.</span>
+              <span class="lc-pill" id="lcCorrCountBadge">0 corr.</span>
+              <span class="lc-pill" id="lcPlanCountBadge">0 pasos</span>
+              <span class="lc-pill" id="lcVerdictBadge">sin veredicto</span>
+            </div>
+            <div id="lcPostMortemBox" class="sub-lc-box" hidden style="margin-top:6px;">
+              <div class="hint-text">Post-mortem de cierre (Art. 2.1 / K6.4b)</div>
+              <input type="text" id="lcPmOutcome" placeholder="Resultado observado">
+              <textarea id="lcPmLessons" rows="2" placeholder="Lecciones aprendidas"></textarea>
+              <textarea id="lcPmAdversarial" rows="2" placeholder="Revisión adversarial (Art. 1.3)"></textarea>
+              <button type="button" class="btn-secondary btn-sm" onclick="lcSavePostMortem()">💾 Guardar cierre + post-mortem</button>
+            </div>
+            <p class="hint-text" style="margin:6px 0 6px;">Fuentes de este caso (lista modificable, como en News Room).</p>
             <label class="btn-secondary btn-sm" style="display:inline-flex;margin-bottom:8px;">
               ⤴ Cargar archivo <input id="subSourceInput" type="file" accept=".txt,.md,.csv,.json,.html,.htm,.docx,.pdf" hidden onchange="uploadSubSource(this.files[0])">
             </label>
@@ -307,7 +347,7 @@
               <input type="text" id="subNoteName" placeholder="Título de la nota">
               <button type="button" class="btn-secondary btn-sm" onclick="addSubNote()">📝 Añadir nota</button>
             </div>
-            <textarea id="subNoteText" rows="4" placeholder="Texto o resumen del documento que quieras guardar como fuente…" style="width:100%;margin-bottom:8px;"></textarea>
+            <textarea id="subNoteText" rows="3" placeholder="Texto o resumen del documento que quieras guardar como fuente…" style="width:100%;margin-bottom:8px;"></textarea>
             <div class="source-list" id="subSources"></div>
             <div id="subSourceViewer" hidden style="margin-top:10px;">
               <div class="const-editor-head">
@@ -315,8 +355,93 @@
                 <button type="button" class="btn-secondary btn-sm" onclick="copySubSource()" title="Copiar al portapapeles">⧉ Copiar</button>
                 <button type="button" class="btn-secondary btn-sm" onclick="closeSubSourceViewer()">✕</button>
               </div>
-              <pre id="subSourceViewerText" style="max-height:340px;overflow:auto;white-space:pre-wrap;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px;font-family:monospace;font-size:.76rem;line-height:1.5;color:#dbe2ff;"></pre>
+              <pre id="subSourceViewerText" style="max-height:260px;overflow:auto;white-space:pre-wrap;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px;font-family:monospace;font-size:.76rem;line-height:1.5;color:#dbe2ff;"></pre>
             </div>
+
+            <details class="sub-lc-box" open id="lcTriggersDetails">
+              <summary><span>🎯 Disparadores</span><span class="hint-text" id="lcWatchHint">dry-run</span></summary>
+              <div class="lc-row">
+                <button type="button" class="btn-secondary btn-sm" onclick="lcRunWatch()">⏱ Comprobar (dry-run)</button>
+              </div>
+              <div id="lcTriggersList" style="display:flex;flex-direction:column;gap:5px;"></div>
+              <div class="lc-row">
+                <input type="text" id="lcTrgText" placeholder="Condición o señal" style="flex:1;min-width:140px;">
+                <select id="lcTrgKind" style="width:auto;" onchange="lcToggleTrgFields()">
+                  <option value="manual">manual</option>
+                  <option value="precio">precio</option>
+                  <option value="fecha">fecha</option>
+                  <option value="noticia">noticia</option>
+                </select>
+              </div>
+              <div class="lc-row" id="lcTrgPriceFields" hidden>
+                <input type="text" id="lcTrgSymbol" placeholder="Símbolo (IBM)" style="width:95px;">
+                <select id="lcTrgOp" style="width:65px;">
+                  <option value="<">&lt;</option>
+                  <option value="<=">&lt;=</option>
+                  <option value=">">&gt;</option>
+                  <option value=">=">&gt;=</option>
+                  <option value="==">==</option>
+                </select>
+                <input type="number" id="lcTrgValue" step="any" placeholder="Valor" style="width:95px;">
+              </div>
+              <div class="lc-row" id="lcTrgDateFields" hidden>
+                <input type="date" id="lcTrgDue" style="width:auto;">
+              </div>
+              <button type="button" class="btn-primary btn-sm" onclick="lcAddTrigger()">＋ Añadir disparador</button>
+            </details>
+
+            <details class="sub-lc-box" id="lcPlanDetails">
+              <summary><span>📋 Plan de acción</span><span class="hint-text" id="lcPlanMeta"></span></summary>
+              <div id="lcPlanSteps" style="display:flex;flex-direction:column;gap:5px;"></div>
+              <div class="lc-row">
+                <button type="button" class="btn-secondary btn-sm" onclick="lcAddPlanStepRow()">＋ Paso</button>
+                <button type="button" class="btn-primary btn-sm" onclick="lcSavePlan()">💾 Guardar plan</button>
+              </div>
+            </details>
+
+            <details class="sub-lc-box" id="lcVerdictDetails">
+              <summary><span>⚖️ Veredicto BURBUJA (Art. 1.2)</span><span class="hint-text">documento, no orden</span></summary>
+              <div id="lcVerdictCurrent" class="hint-text"></div>
+              <div class="lc-row">
+                <select id="lcVerdictBubble" style="width:auto;">
+                  <option value="indeterminado">BURBUJA: INDETERMINADO</option>
+                  <option value="si">BURBUJA: SÍ</option>
+                  <option value="no">BURBUJA: NO</option>
+                </select>
+                <select id="lcVerdictType" style="width:auto;" onchange="lcSyncAxisState()">
+                  <option value="HECHO">HECHO</option>
+                  <option value="ESTIMACIÓN">ESTIMACIÓN</option>
+                  <option value="OPINIÓN">OPINIÓN</option>
+                  <option value="ESPECULACIÓN">ESPECULACIÓN</option>
+                </select>
+                <select id="lcVerdictState" style="width:auto;">
+                  <option value="VERIFICADO">VERIFICADO</option>
+                  <option value="NO VERIFICADO">NO VERIFICADO</option>
+                  <option value="A ACTUALIZAR">A ACTUALIZAR</option>
+                  <option value="N/A">N/A</option>
+                </select>
+              </div>
+              <div class="hint-text">Evidencia enlazada (K6.2):</div>
+              <div class="lc-ev-list" id="lcVerdictEvidence"></div>
+              <textarea id="lcVerdictNote" rows="2" placeholder="Razón / explicación breve para el Operador"></textarea>
+              <div class="lc-row">
+                <button type="button" class="btn-primary btn-sm" onclick="lcSignVerdict()">✍️ Firmar veredicto</button>
+                <button type="button" class="btn-danger btn-sm" id="lcOverrideBtn" onclick="lcOverrideVerdict()" hidden>↩ Anular (Operador)</button>
+              </div>
+            </details>
+
+            <details class="sub-lc-box" id="lcCorrDetails">
+              <summary><span>🔗 Correlaciones</span><span class="hint-text" id="lcCorrMeta"></span></summary>
+              <div id="lcCorrList" style="display:flex;flex-direction:column;gap:5px;"></div>
+              <select id="lcCorrTarget"></select>
+              <textarea id="lcCorrNote" rows="2" placeholder="Por qué se correlaciona con ese caso"></textarea>
+              <button type="button" class="btn-secondary btn-sm" onclick="lcAddCorrelation()">＋ Enlazar correlación</button>
+            </details>
+
+            <details class="sub-lc-box" id="lcHistoryDetails">
+              <summary><span>🕒 Historial del caso</span><span class="hint-text" id="lcHistMeta"></span></summary>
+              <div class="lc-hist" id="lcHistoryList"></div>
+            </details>
           </div>
         </details>
 
@@ -680,7 +805,8 @@ function renderSubprojects() {
          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openSubWorkspace('${esc(s.id)}')}">
       <span>🔬</span>
       <span class="name">${esc(s.name)}</span>
-      <span class="hint-text">${(s.sources || []).length} fuentes</span>
+      <span class="lc-pill">${esc(s.status || 'abierta')}</span>
+      <span class="hint-text">${(s.sources || []).length} f.</span>
       <span class="hint-text">›</span>
     </div>`).join('') : '<div class="hint-text">Aún no hay subproyectos.</div>';
   if (activeSubId && !subs.some(s => s.id === activeSubId)) { activeSubId = null; document.getElementById('subWorkspace').hidden = true; }
@@ -747,6 +873,316 @@ function renderSubWorkspace() {
     </div>`).join('') : '<div class="empty-box" style="padding:16px 8px;">Este caso aún no tiene fuentes.</div>';
   if (subSourceViewerId && sources.some(s => s.id === subSourceViewerId)) viewSubSource(subSourceViewerId);
   else closeSubSourceViewer();
+  lcLoad();
+}
+
+/* ── Ciclo de vida del caso IBBEX ──────────────────── */
+let lcState = null;
+let lcPlanDraft = [];
+
+function lcBaseUrl() {
+  return `/api/ideas/projects/${encodeURIComponent(activeProjectId)}/subprojects/${encodeURIComponent(activeSubId)}`;
+}
+
+async function lcLoad() {
+  if (!activeProjectId || !activeSubId) return;
+  try {
+    const r = await fetch(`${lcBaseUrl()}/lifecycle`);
+    const d = await r.json();
+    if (!r.ok || !d.ok) return;
+    lcState = d;
+    lcRender();
+  } catch (e) { console.warn('lcLoad failed', e); }
+}
+
+function lcRender() {
+  const d = lcState;
+  if (!d) return;
+  document.getElementById('lcStatusSelect').value = d.status || 'abierta';
+  document.getElementById('lcTriggerCountBadge').textContent = `${d.counts.triggers} disp. (${d.counts.triggers_pending} pend.)`;
+  document.getElementById('lcCorrCountBadge').textContent = `${d.counts.correlations} corr.`;
+  document.getElementById('lcPlanCountBadge').textContent = `${d.counts.plan_done}/${d.counts.plan_steps} pasos`;
+  const vb = document.getElementById('lcVerdictBadge');
+  if (d.verdict) {
+    vb.textContent = `BURBUJA: ${String(d.verdict.bubble || '').toUpperCase()}${d.verdict.operator_override ? ' (ANULADO)' : ''}`;
+    vb.className = 'lc-pill ' + (d.verdict.operator_override ? 'warn' : d.verdict.bubble === 'si' ? 'bad' : d.verdict.bubble === 'no' ? 'ok' : '');
+  } else {
+    vb.textContent = 'sin veredicto';
+    vb.className = 'lc-pill';
+  }
+  const pmBox = document.getElementById('lcPostMortemBox');
+  pmBox.hidden = d.status !== 'cerrada';
+  document.getElementById('lcPmOutcome').value = d.post_mortem?.outcome || '';
+  document.getElementById('lcPmLessons').value = d.post_mortem?.lessons || '';
+  document.getElementById('lcPmAdversarial').value = d.post_mortem?.adversarial_note || '';
+
+  // Disparadores
+  const trgs = d.triggers || [];
+  document.getElementById('lcTriggersList').innerHTML = trgs.length ? trgs.map(t => {
+    const cls = t.status === 'disparado' ? 'bad' : t.status === 'pendiente_revision' ? 'warn' : t.status === 'descartado' ? '' : 'ok';
+    const cond = t.kind === 'precio' ? ` · ${esc(t.symbol)} ${esc(t.op)} ${esc(t.value)}` : (t.kind === 'fecha' ? ` · ${esc(t.due)}` : '');
+    const meta = [t.last_value, t.last_error ? 'ERROR: ' + t.last_error : ''].filter(Boolean).join(' · ');
+    return `<div class="lc-item">
+      <div class="lc-item-head">
+        <span class="lc-pill ${cls}">${esc(t.status)}</span>
+        <span class="hint-text">${esc(t.kind)}${cond}</span>
+        <span class="grow">${esc(t.text)}</span>
+        ${t.status !== 'disparado' ? `<button type="button" class="btn-secondary btn-sm" title="Marcar disparado" onclick="lcSetTriggerStatus('${esc(t.id)}','disparado')">⚡</button>` : ''}
+        ${t.status !== 'descartado' ? `<button type="button" class="btn-secondary btn-sm" title="Descartar" onclick="lcSetTriggerStatus('${esc(t.id)}','descartado')">⊘</button>` : ''}
+        <button type="button" class="btn-danger btn-sm" onclick="lcDeleteTrigger('${esc(t.id)}')">×</button>
+      </div>
+      ${meta ? `<div class="hint-text" style="font-family:monospace;font-size:.67rem;">${esc(meta)}</div>` : ''}
+    </div>`;
+  }).join('') : '<div class="hint-text">Sin disparadores configurados.</div>';
+
+  // Plan
+  lcPlanDraft = (d.plan?.steps || []).map(s => ({ ...s }));
+  document.getElementById('lcPlanMeta').textContent = `${d.counts.plan_done}/${d.counts.plan_steps}`;
+  lcRenderPlanDraft();
+
+  // Veredicto
+  const vCur = document.getElementById('lcVerdictCurrent');
+  const ovBtn = document.getElementById('lcOverrideBtn');
+  if (d.verdict) {
+    vCur.innerHTML = `Firmado: <strong>BURBUJA ${esc(String(d.verdict.bubble).toUpperCase())}</strong> [${esc(d.verdict.axis_type)}|${esc(d.verdict.axis_state)}] · ${esc(d.verdict.signed_by)} (${esc(d.verdict.signed_at)})`
+      + (d.verdict.operator_override ? `<br><span style="color:#fcd070;">Anulado por Operador: ${esc(d.verdict.override_reason)}</span>` : '');
+    document.getElementById('lcVerdictBubble').value = d.verdict.bubble || 'indeterminado';
+    document.getElementById('lcVerdictType').value = d.verdict.axis_type || 'HECHO';
+    lcSyncAxisState();
+    document.getElementById('lcVerdictState').value = d.verdict.axis_state || 'VERIFICADO';
+    document.getElementById('lcVerdictNote').value = d.verdict.note || '';
+    ovBtn.hidden = false;
+  } else {
+    vCur.textContent = 'Sin veredicto firmado. Los gates G0-G6 siguen vigentes.';
+    ovBtn.hidden = true;
+    lcSyncAxisState();
+  }
+  const evSelected = new Set(d.verdict?.evidence || []);
+  const allSources = [
+    ...(d.sources || []).map(s => ({ ...s, label: `${s.name} (caso)` })),
+    ...(d.project_sources || []).map(s => ({ ...s, label: `${s.name} (proyecto)` })),
+  ];
+  document.getElementById('lcVerdictEvidence').innerHTML = allSources.length ? allSources.map(s => `
+    <label><input type="checkbox" class="lc-ev-cb" value="${esc(s.id)}" ${evSelected.has(s.id) ? 'checked' : ''}> ${esc(s.label)}</label>`).join('')
+    : '<div class="hint-text">No hay fuentes enlazadas.</div>';
+
+  // Correlaciones
+  const corrs = d.correlations || [];
+  document.getElementById('lcCorrMeta').textContent = `${corrs.length}`;
+  document.getElementById('lcCorrList').innerHTML = corrs.length ? corrs.map(c => `
+    <div class="lc-item"><div class="lc-item-head">
+      <span class="lc-pill">${esc(c.with_case)}</span>
+      <span class="grow">${esc(c.note)}</span>
+      <button type="button" class="btn-danger btn-sm" onclick="lcDeleteCorrelation('${esc(c.id)}')">×</button>
+    </div></div>`).join('') : '<div class="hint-text">Sin correlaciones.</div>';
+  const others = d.other_cases || [];
+  document.getElementById('lcCorrTarget').innerHTML = others.length
+    ? others.map(o => `<option value="${esc(o.id)}">${esc(o.name)} (${esc(o.status)})</option>`).join('')
+    : '<option value="">(no hay otros casos)</option>';
+
+  // Historial
+  const hist = d.history || [];
+  document.getElementById('lcHistMeta').textContent = `${hist.length}`;
+  document.getElementById('lcHistoryList').innerHTML = hist.length ? hist.map(h => `
+    <div class="lc-hist-row"><span class="ts">${esc(h.at)}</span> · <strong>${esc(h.by)}</strong>: ${esc(h.what)}</div>`).join('')
+    : '<div class="hint-text">Sin movimientos registrados.</div>';
+}
+
+function lcToggleTrgFields() {
+  const kind = document.getElementById('lcTrgKind').value;
+  document.getElementById('lcTrgPriceFields').hidden = kind !== 'precio';
+  document.getElementById('lcTrgDateFields').hidden = kind !== 'fecha';
+}
+
+function lcSyncAxisState() {
+  const t = document.getElementById('lcVerdictType').value;
+  const st = document.getElementById('lcVerdictState');
+  if (t === 'HECHO') {
+    if (st.value === 'N/A') st.value = 'NO VERIFICADO';
+  } else {
+    st.value = 'N/A';
+  }
+}
+
+async function lcPost(path, body, method = 'POST') {
+  const r = await fetch(`${lcBaseUrl()}${path}`, {
+    method, headers: { 'Content-Type': 'application/json' }, body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const d = await r.json();
+  if (!r.ok || !d.ok) throw new Error(d.error || 'Error');
+  return d;
+}
+
+async function lcChangeStatus() {
+  const status = document.getElementById('lcStatusSelect').value;
+  try {
+    const d = await lcPost('/status', { status, dry_run: true });
+    lcState = d.lifecycle; lcRender();
+    const sub = activeSub(); if (sub) sub.status = status;
+    document.querySelectorAll('#subList .sub-item').forEach(el => {
+      if (el.dataset.subId === activeSubId) { const pill = el.querySelector('.lc-pill'); if (pill) pill.textContent = status; }
+    });
+    showToast(`Estado → ${status}`);
+  } catch (e) { showToast('❌ ' + e.message, true); lcLoad(); }
+}
+
+async function lcSavePostMortem() {
+  try {
+    const d = await lcPost('/status', {
+      status: 'cerrada', dry_run: true,
+      post_mortem: {
+        outcome: document.getElementById('lcPmOutcome').value.trim(),
+        lessons: document.getElementById('lcPmLessons').value.trim(),
+        adversarial_note: document.getElementById('lcPmAdversarial').value.trim(),
+      },
+    });
+    lcState = d.lifecycle; lcRender();
+    showToast('💾 Post-mortem guardado');
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+async function lcAddTrigger() {
+  const kind = document.getElementById('lcTrgKind').value;
+  const payload = { text: document.getElementById('lcTrgText').value.trim(), kind };
+  if (kind === 'precio') {
+    payload.symbol = document.getElementById('lcTrgSymbol').value.trim().toUpperCase();
+    payload.op = document.getElementById('lcTrgOp').value;
+    payload.value = Number(document.getElementById('lcTrgValue').value);
+  } else if (kind === 'fecha') {
+    payload.due = document.getElementById('lcTrgDue').value;
+  }
+  try {
+    const d = await lcPost('/triggers', payload);
+    document.getElementById('lcTrgText').value = '';
+    lcState = d.lifecycle; lcRender();
+    showToast('🎯 Disparador añadido');
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+async function lcSetTriggerStatus(tid, status) {
+  try {
+    const d = await lcPost(`/triggers/${encodeURIComponent(tid)}`, { status, dry_run: true }, 'PATCH');
+    lcState = d.lifecycle; lcRender();
+    showToast(`Disparador → ${status}`);
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+async function lcDeleteTrigger(tid) {
+  try {
+    await lcPost(`/triggers/${encodeURIComponent(tid)}`, undefined, 'DELETE');
+    await lcLoad();
+    showToast('Disparador eliminado');
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+async function lcRunWatch() {
+  document.getElementById('lcWatchHint').textContent = 'comprobando…';
+  try {
+    const r = await fetch('/api/ibbex/watch/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dry_run: true, project_id: activeProjectId, sub_id: activeSubId }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || 'Error');
+    const s = d.summary || {};
+    document.getElementById('lcWatchHint').textContent = `ok: ${s.fired || 0} disp, ${s.errors || 0} err`;
+    await lcLoad();
+    showToast(`⏱ Watch dry-run: ${s.checked || 0} rev., ${s.fired || 0} disp., ${s.errors || 0} err.`);
+  } catch (e) {
+    document.getElementById('lcWatchHint').textContent = 'error';
+    showToast('❌ ' + e.message, true);
+  }
+}
+
+function lcRenderPlanDraft() {
+  const box = document.getElementById('lcPlanSteps');
+  box.innerHTML = lcPlanDraft.length ? lcPlanDraft.map((s, i) => `
+    <div class="lc-plan-step">
+      <div class="lc-row">
+        <input type="checkbox" ${s.done ? 'checked' : ''} onchange="lcPlanDraft[${i}].done=this.checked" style="width:auto;">
+        <span class="hint-text">#${i + 1}</span>
+        <input type="text" value="${esc(s.text)}" placeholder="Paso" style="flex:1;" oninput="lcPlanDraft[${i}].text=this.value">
+        <button type="button" class="btn-danger btn-sm" onclick="lcPlanDraft.splice(${i},1);lcRenderPlanDraft()">×</button>
+      </div>
+      <div class="lc-row">
+        <input type="text" value="${esc(s.owner || '')}" placeholder="Responsable" style="width:120px;" oninput="lcPlanDraft[${i}].owner=this.value">
+        <input type="text" value="${esc(s.done_criteria || '')}" placeholder="Criterio de hecho" style="flex:1;" oninput="lcPlanDraft[${i}].done_criteria=this.value">
+      </div>
+    </div>`).join('') : '<div class="hint-text">Sin pasos todavía. Pulsa «＋ Paso».</div>';
+}
+
+function lcAddPlanStepRow() {
+  lcPlanDraft.push({ n: lcPlanDraft.length + 1, text: '', owner: '', done_criteria: '', done: false });
+  lcRenderPlanDraft();
+}
+
+async function lcSavePlan() {
+  const steps = lcPlanDraft.filter(s => (s.text || '').trim());
+  try {
+    const d = await lcPost('/plan', { steps, dry_run: true });
+    lcState = d.lifecycle; lcRender();
+    showToast(`📋 Plan guardado (${steps.length} pasos)`);
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+async function lcSignVerdict() {
+  const evidence = [...document.querySelectorAll('#lcVerdictEvidence .lc-ev-cb:checked')].map(el => el.value);
+  const payload = {
+    bubble: document.getElementById('lcVerdictBubble').value,
+    axis_type: document.getElementById('lcVerdictType').value,
+    axis_state: document.getElementById('lcVerdictState').value,
+    evidence,
+    note: document.getElementById('lcVerdictNote').value.trim(),
+    dry_run: true,
+  };
+  try {
+    const d = await lcPost('/verdict', payload);
+    lcState = d.lifecycle; lcRender();
+    showToast('✍️ Veredicto firmado (solo documento)');
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+async function lcOverrideVerdict() {
+  const reason = prompt('Motivo obligatorio para anular el veredicto (K6.4):');
+  if (!reason || !reason.trim()) return;
+  try {
+    const d = await lcPost('/verdict/override', { reason: reason.trim(), dry_run: true });
+    lcState = d.lifecycle; lcRender();
+    showToast('↩ Anulación registrada');
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+async function lcAddCorrelation() {
+  const with_case = document.getElementById('lcCorrTarget').value;
+  const note = document.getElementById('lcCorrNote').value.trim();
+  if (!with_case) { showToast('No hay otro caso para correlacionar', true); return; }
+  try {
+    const d = await lcPost('/correlations', { with_case, note, dry_run: true });
+    document.getElementById('lcCorrNote').value = '';
+    lcState = d.lifecycle; lcRender();
+    showToast('🔗 Correlación enlazada');
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+async function lcDeleteCorrelation(cid) {
+  try {
+    await lcPost(`/correlations/${encodeURIComponent(cid)}`, undefined, 'DELETE');
+    await lcLoad();
+    showToast('Correlación eliminada');
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+async function exportCasesToIbbex() {
+  if (!activeProjectId) return;
+  try {
+    const r = await fetch('/api/ibbex/cases/export', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project_id: activeProjectId }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || 'Error');
+    showToast(`📤 Exportados ${d.cases} casos (${(d.written || []).length} act.)`);
+  } catch (e) { showToast('❌ ' + e.message, true); }
 }
 
 let subSourceViewerId = null;

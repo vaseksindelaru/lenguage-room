@@ -25,7 +25,9 @@ YAHOO_HOSTS = (
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
 CACHE_TTL = 300  # segundos
 CACHE_FILE = Path.home() / ".english-bot" / "charts_cache.json"
+YAHOO_429_COOLDOWN = 90  # segundos sin reintentar si Yahoo responde 429
 _cache: Dict[str, tuple[float, dict]] = {}
+_yahoo_cooldown_until: float = 0.0
 
 DEFAULT_SYMBOLS: List[Dict[str, str]] = [
     {"symbol": "IBM", "name": "IBM"},
@@ -49,57 +51,95 @@ def _save_symbols(symbols: List[Dict[str, str]]) -> None:
     CHARTS_STATE.write_text(json.dumps({"symbols": symbols}, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def _fetch_quote(symbol: str, range_: str, interval: str) -> dict:
+def _is_429(err: Any) -> bool:
+    code = getattr(err, "code", None)
+    return code == 429 or "429" in str(err)
+
+
+def _read_disk_cache(key: str) -> dict | None:
+    if not CACHE_FILE.exists():
+        return None
+    try:
+        disk = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+        val = disk.get(key)
+        return val if isinstance(val, dict) else None
+    except Exception:
+        return None
+
+
+def _fetch_quote(
+    symbol: str,
+    range_: str,
+    interval: str,
+    *,
+    max_attempts: int = 4,
+    timeout: int = 20,
+    fail_fast_429: bool = False,
+) -> dict:
+    """Obtiene histórico/precio de Yahoo Finance respetando caché y 429."""
+    global _yahoo_cooldown_until
     key = f"{symbol}|{range_}|{interval}"
+    now = time.time()
     hit = _cache.get(key)
-    if hit and time.time() - hit[0] < CACHE_TTL:
+    if hit and now - hit[0] < CACHE_TTL:
         return hit[1]
+    if fail_fast_429 and now < _yahoo_cooldown_until:
+        cached = _read_disk_cache(key)
+        if cached is not None:
+            return {**cached, "stale_cache": True}
+        wait_s = max(1, int(_yahoo_cooldown_until - now))
+        raise ValueError(f"Yahoo Finance 429 en cooldown ({wait_s}s restantes); sin caché previa")
     qs = "?" + urllib.parse.urlencode({"range": range_, "interval": interval})
     raw, last_err = None, None
-    for attempt in range(4):
+    attempts = max(1, int(max_attempts))
+    for attempt in range(attempts):
         host = YAHOO_HOSTS[attempt % len(YAHOO_HOSTS)]
         url = host.format(symbol=urllib.parse.quote(symbol)) + qs
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA})
-            with urllib.request.urlopen(req, timeout=20) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
                 raw = json.loads(resp.read().decode("utf-8"))
             break
-        except Exception as e:  # 429 / red: se espera y se reintenta
+        except Exception as e:  # 429 / red: se espera y se reintenta (o sale rápido)
             last_err = e
-            time.sleep(1.5 * (attempt + 1))
+            if _is_429(e):
+                _yahoo_cooldown_until = time.time() + YAHOO_429_COOLDOWN
+                if fail_fast_429:
+                    break
+            if attempt + 1 < attempts:
+                time.sleep(1.5 * (attempt + 1))
     if raw is None:
-        # Yahoo limita: probar el endpoint ligero "spark" (solo cierres)
-        try:
-            spark_url = ("https://query1.finance.yahoo.com/v7/finance/spark?"
-                         + urllib.parse.urlencode({"symbols": symbol, "range": range_, "interval": interval}))
-            req = urllib.request.Request(spark_url, headers={"User-Agent": UA})
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                spark = json.loads(resp.read().decode("utf-8"))
-            res = ((spark.get("spark") or {}).get("result") or [])[0]
-            resp0 = (res.get("response") or [])[0]
-            meta = resp0.get("meta") or {}
-            ts = resp0.get("timestamp") or []
-            closes = resp0.get("indicators", {}).get("quote", [{}])[0].get("close") or []
-            data = {
-                "symbol": meta.get("symbol", symbol), "currency": meta.get("currency", "USD"),
-                "exchange": meta.get("fullExchangeName", ""),
-                "name": meta.get("shortName") or meta.get("symbol") or symbol,
-                "price": meta.get("regularMarketPrice"), "prev": None,
-                "time": ts, "open": closes, "high": closes, "low": closes,
-                "close": closes, "volume": [None] * len(closes), "partial": True,
-            }
-            _cache[key] = (time.time(), data)
-            return data
-        except Exception:
-            pass
-        # Última salida: servir la caché en disco aunque esté vieja
-        if CACHE_FILE.exists():
+        # Yahoo limita: probar el endpoint ligero "spark" (solo si no estamos en fail-fast 429)
+        if not (fail_fast_429 and _is_429(last_err)):
             try:
-                disk = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
-                if key in disk:
-                    return disk[key]
-            except Exception:
-                pass
+                spark_url = ("https://query1.finance.yahoo.com/v7/finance/spark?"
+                             + urllib.parse.urlencode({"symbols": symbol, "range": range_, "interval": interval}))
+                req = urllib.request.Request(spark_url, headers={"User-Agent": UA})
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    spark = json.loads(resp.read().decode("utf-8"))
+                res = ((spark.get("spark") or {}).get("result") or [])[0]
+                resp0 = (res.get("response") or [])[0]
+                meta = resp0.get("meta") or {}
+                ts = resp0.get("timestamp") or []
+                closes = resp0.get("indicators", {}).get("quote", [{}])[0].get("close") or []
+                data = {
+                    "symbol": meta.get("symbol", symbol), "currency": meta.get("currency", "USD"),
+                    "exchange": meta.get("fullExchangeName", ""),
+                    "name": meta.get("shortName") or meta.get("symbol") or symbol,
+                    "price": meta.get("regularMarketPrice"), "prev": None,
+                    "time": ts, "open": closes, "high": closes, "low": closes,
+                    "close": closes, "volume": [None] * len(closes), "partial": True,
+                }
+                _cache[key] = (time.time(), data)
+                return data
+            except Exception as e:
+                if _is_429(e):
+                    _yahoo_cooldown_until = time.time() + YAHOO_429_COOLDOWN
+                    last_err = e
+        # Última salida: servir la caché en disco aunque esté vieja
+        cached = _read_disk_cache(key)
+        if cached is not None:
+            return {**cached, "stale_cache": True}
         raise ValueError(f"Yahoo Finance no responde: {last_err}")
     result = (raw.get("chart") or {}).get("result") or []
     if not result:

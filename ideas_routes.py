@@ -604,6 +604,294 @@ async def constitution_save_handler(request):
                               "source": {k: new_src[k] for k in ("id", "name", "origin_path")}})
 
 
+def _json_err(msg: str, status: int = 400):
+    return web.json_response({"error": msg}, status=status)
+
+
+async def _parse_json_body(request):
+    try:
+        body = await request.json()
+    except Exception:
+        return None, _json_err("Invalid JSON", 400)
+    if not isinstance(body, dict):
+        return None, _json_err("JSON body must be an object", 400)
+    return body, None
+
+
+async def subproject_lifecycle_get_handler(request):
+    """GET .../subprojects/{sub_id}/lifecycle — estado completo del caso."""
+    import ibbex_lifecycle
+    pid = request.match_info.get("project_id", "")
+    sid = request.match_info.get("sub_id", "")
+    try:
+        return web.json_response({"ok": True, **ibbex_lifecycle.get_lifecycle(pid, sid)})
+    except KeyError as e:
+        return _json_err(str(e), 404)
+    except Exception as e:
+        logger.exception("Lifecycle get error")
+        return _json_err(str(e), 500)
+
+
+async def subproject_status_post_handler(request):
+    """POST .../subprojects/{sub_id}/status {status, note?, post_mortem?, dry_run?}."""
+    import ibbex_lifecycle
+    pid = request.match_info.get("project_id", "")
+    sid = request.match_info.get("sub_id", "")
+    body, err = await _parse_json_body(request)
+    if err:
+        return err
+    dry_run = bool(body.get("dry_run", True))
+    try:
+        res = ibbex_lifecycle.set_status(
+            pid, sid, body.get("status"),
+            note=str(body.get("note") or ""),
+            by=str(body.get("by") or "operator"),
+            post_mortem=body.get("post_mortem") if isinstance(body.get("post_mortem"), dict) else None,
+            dry_run=dry_run,
+        )
+        return web.json_response({"ok": True, **res})
+    except KeyError as e:
+        return _json_err(str(e), 404)
+    except ValueError as e:
+        return _json_err(str(e), 400)
+    except Exception as e:
+        return _json_err(str(e), 500)
+
+
+async def subproject_trigger_post_handler(request):
+    """POST .../subprojects/{sub_id}/triggers {text, kind, symbol?, op?, value?, due?}."""
+    import ibbex_lifecycle
+    pid = request.match_info.get("project_id", "")
+    sid = request.match_info.get("sub_id", "")
+    body, err = await _parse_json_body(request)
+    if err:
+        return err
+    try:
+        res = ibbex_lifecycle.add_trigger(pid, sid, body, by=str(body.get("by") or "operator"))
+        return web.json_response({"ok": True, **res}, status=201)
+    except KeyError as e:
+        return _json_err(str(e), 404)
+    except ValueError as e:
+        return _json_err(str(e), 400)
+    except Exception as e:
+        return _json_err(str(e), 500)
+
+
+async def subproject_trigger_patch_handler(request):
+    """PATCH .../subprojects/{sub_id}/triggers/{tid} {status?, note?, text?, dry_run?}."""
+    import ibbex_lifecycle
+    pid = request.match_info.get("project_id", "")
+    sid = request.match_info.get("sub_id", "")
+    tid = request.match_info.get("tid", "")
+    body, err = await _parse_json_body(request)
+    if err:
+        return err
+    try:
+        res = ibbex_lifecycle.update_trigger(
+            pid, sid, tid, body,
+            by=str(body.get("by") or "operator"),
+            dry_run=bool(body.get("dry_run", True)),
+        )
+        return web.json_response({"ok": True, **res})
+    except KeyError as e:
+        return _json_err(str(e), 404)
+    except ValueError as e:
+        return _json_err(str(e), 400)
+    except Exception as e:
+        return _json_err(str(e), 500)
+
+
+async def subproject_trigger_delete_handler(request):
+    """DELETE .../subprojects/{sub_id}/triggers/{tid}."""
+    import ibbex_lifecycle
+    pid = request.match_info.get("project_id", "")
+    sid = request.match_info.get("sub_id", "")
+    tid = request.match_info.get("tid", "")
+    try:
+        if ibbex_lifecycle.delete_trigger(pid, sid, tid):
+            return web.json_response({"ok": True, "deleted": tid})
+        return _json_err("Trigger not found", 404)
+    except KeyError as e:
+        return _json_err(str(e), 404)
+    except Exception as e:
+        return _json_err(str(e), 500)
+
+
+async def subproject_correlation_post_handler(request):
+    """POST .../subprojects/{sub_id}/correlations {with_case, note, source_ids?, dry_run?}."""
+    import ibbex_lifecycle
+    pid = request.match_info.get("project_id", "")
+    sid = request.match_info.get("sub_id", "")
+    body, err = await _parse_json_body(request)
+    if err:
+        return err
+    source_ids = body.get("source_ids")
+    if source_ids is None:
+        source_ids = body.get("sources")
+    if source_ids is not None and not isinstance(source_ids, list):
+        return _json_err("source_ids debe ser una lista", 400)
+    try:
+        res = ibbex_lifecycle.add_correlation(
+            pid, sid, body.get("with_case", ""), body.get("note", ""),
+            source_ids=source_ids,
+            by=str(body.get("by") or "operator"),
+            dry_run=bool(body.get("dry_run", True)),
+        )
+        return web.json_response({"ok": True, **res}, status=201)
+    except KeyError as e:
+        return _json_err(str(e), 404)
+    except ValueError as e:
+        return _json_err(str(e), 400)
+    except Exception as e:
+        return _json_err(str(e), 500)
+
+
+async def subproject_correlation_delete_handler(request):
+    """DELETE .../subprojects/{sub_id}/correlations/{cid}."""
+    import ibbex_lifecycle
+    pid = request.match_info.get("project_id", "")
+    sid = request.match_info.get("sub_id", "")
+    cid = request.match_info.get("cid", "")
+    try:
+        if ibbex_lifecycle.delete_correlation(pid, sid, cid):
+            return web.json_response({"ok": True, "deleted": cid})
+        return _json_err("Correlation not found", 404)
+    except KeyError as e:
+        return _json_err(str(e), 404)
+    except Exception as e:
+        return _json_err(str(e), 500)
+
+
+async def subproject_plan_post_handler(request):
+    """POST .../subprojects/{sub_id}/plan {steps, auto_status?, dry_run?}."""
+    import ibbex_lifecycle
+    pid = request.match_info.get("project_id", "")
+    sid = request.match_info.get("sub_id", "")
+    body, err = await _parse_json_body(request)
+    if err:
+        return err
+    try:
+        res = ibbex_lifecycle.save_plan(
+            pid, sid, body.get("steps"),
+            by=str(body.get("by") or "operator"),
+            auto_status=bool(body.get("auto_status", True)),
+            dry_run=bool(body.get("dry_run", True)),
+        )
+        return web.json_response({"ok": True, **res})
+    except KeyError as e:
+        return _json_err(str(e), 404)
+    except ValueError as e:
+        return _json_err(str(e), 400)
+    except Exception as e:
+        return _json_err(str(e), 500)
+
+
+async def subproject_verdict_post_handler(request):
+    """POST .../subprojects/{sub_id}/verdict {bubble, axis_type, axis_state, evidence, note?}."""
+    import ibbex_lifecycle
+    pid = request.match_info.get("project_id", "")
+    sid = request.match_info.get("sub_id", "")
+    body, err = await _parse_json_body(request)
+    if err:
+        return err
+    try:
+        res = ibbex_lifecycle.sign_verdict(pid, sid, body, dry_run=bool(body.get("dry_run", True)))
+        return web.json_response({"ok": True, **res})
+    except KeyError as e:
+        return _json_err(str(e), 404)
+    except ValueError as e:
+        return _json_err(str(e), 400)
+    except Exception as e:
+        return _json_err(str(e), 500)
+
+
+async def subproject_verdict_override_post_handler(request):
+    """POST .../subprojects/{sub_id}/verdict/override {reason, dry_run?}."""
+    import ibbex_lifecycle
+    pid = request.match_info.get("project_id", "")
+    sid = request.match_info.get("sub_id", "")
+    body, err = await _parse_json_body(request)
+    if err:
+        return err
+    try:
+        res = ibbex_lifecycle.override_verdict(
+            pid, sid, body.get("reason", ""),
+            by=str(body.get("by") or "operador"),
+            dry_run=bool(body.get("dry_run", True)),
+        )
+        return web.json_response({"ok": True, **res})
+    except KeyError as e:
+        return _json_err(str(e), 404)
+    except ValueError as e:
+        return _json_err(str(e), 400)
+    except Exception as e:
+        return _json_err(str(e), 500)
+
+
+async def ibbex_watch_run_handler(request):
+    """POST /api/ibbex/watch/run {dry_run?, project_id?, sub_id?}."""
+    import ibbex_lifecycle
+    body = {}
+    if request.can_read_body:
+        try:
+            parsed = await request.json()
+            if isinstance(parsed, dict):
+                body = parsed
+        except Exception:
+            return _json_err("Invalid JSON", 400)
+    dry_run = bool(body.get("dry_run", True))
+    project_id = body.get("project_id", "ib")
+    sub_id = body.get("sub_id")
+    try:
+        res = ibbex_lifecycle.run_watch(
+            dry_run=dry_run,
+            project_id=str(project_id).strip() if project_id else None,
+            sub_id=str(sub_id).strip() if sub_id else None,
+        )
+        return web.json_response(res)
+    except Exception as e:
+        logger.exception("Watch run error")
+        return _json_err(str(e), 500)
+
+
+async def ibbex_watch_status_handler(request):
+    """GET /api/ibbex/watch/status — estado del último barrido de disparadores."""
+    import ibbex_lifecycle
+    return web.json_response({"ok": True, **ibbex_lifecycle.get_watch_status()})
+
+
+async def ibbex_notices_get_handler(request):
+    """GET /api/ibbex/notices?limit=50 — lista la cola de avisos."""
+    import ibbex_lifecycle
+    try:
+        limit = int(request.query.get("limit", "50"))
+    except ValueError:
+        limit = 50
+    notices = ibbex_lifecycle.list_notices(limit=limit)
+    return web.json_response({"ok": True, "count": len(notices), "notices": notices,
+                              "path": str(ibbex_lifecycle.NOTICES_PATH)})
+
+
+async def ibbex_cases_export_handler(request):
+    """POST /api/ibbex/cases/export {project_id?} — exporta casos a IBBEX docs/cases/."""
+    import ibbex_lifecycle
+    pid = "ib"
+    if request.can_read_body:
+        try:
+            parsed = await request.json()
+            if isinstance(parsed, dict) and parsed.get("project_id"):
+                pid = str(parsed["project_id"]).strip()
+        except Exception:
+            return _json_err("Invalid JSON", 400)
+    try:
+        return web.json_response(ibbex_lifecycle.export_cases_to_ibbex(project_id=pid))
+    except KeyError as e:
+        return _json_err(str(e), 404)
+    except Exception as e:
+        logger.exception("Export cases error")
+        return _json_err(str(e), 500)
+
+
 def register_ideas_routes(app, cors=None):
     routes = [
         app.router.add_get("/ideas", ideas_page_handler),
@@ -614,6 +902,21 @@ def register_ideas_routes(app, cors=None):
         app.router.add_post("/api/ideas/projects/{project_id}/subprojects/{sub_id}/sources/local", subproject_source_local_handler),
         app.router.add_post("/api/ideas/projects/{project_id}/subprojects/{sub_id}/sources/note", subproject_source_note_handler),
         app.router.add_delete("/api/ideas/projects/{project_id}/subprojects/{sub_id}/sources/{source_id}", subproject_source_delete_handler),
+        # Ciclo de vida de subproyectos IBBEX
+        app.router.add_get("/api/ideas/projects/{project_id}/subprojects/{sub_id}/lifecycle", subproject_lifecycle_get_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/subprojects/{sub_id}/status", subproject_status_post_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/subprojects/{sub_id}/triggers", subproject_trigger_post_handler),
+        app.router.add_patch("/api/ideas/projects/{project_id}/subprojects/{sub_id}/triggers/{tid}", subproject_trigger_patch_handler),
+        app.router.add_delete("/api/ideas/projects/{project_id}/subprojects/{sub_id}/triggers/{tid}", subproject_trigger_delete_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/subprojects/{sub_id}/correlations", subproject_correlation_post_handler),
+        app.router.add_delete("/api/ideas/projects/{project_id}/subprojects/{sub_id}/correlations/{cid}", subproject_correlation_delete_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/subprojects/{sub_id}/plan", subproject_plan_post_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/subprojects/{sub_id}/verdict", subproject_verdict_post_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/subprojects/{sub_id}/verdict/override", subproject_verdict_override_post_handler),
+        app.router.add_post("/api/ibbex/watch/run", ibbex_watch_run_handler),
+        app.router.add_get("/api/ibbex/watch/status", ibbex_watch_status_handler),
+        app.router.add_get("/api/ibbex/notices", ibbex_notices_get_handler),
+        app.router.add_post("/api/ibbex/cases/export", ibbex_cases_export_handler),
         app.router.add_get("/api/ideas/projects/{project_id}/constitution", constitution_list_handler),
         app.router.add_post("/api/ideas/projects/{project_id}/constitution/link", constitution_link_handler),
         app.router.add_post("/api/ideas/projects/{project_id}/constitution/refresh", constitution_refresh_handler),

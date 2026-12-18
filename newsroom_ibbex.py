@@ -326,6 +326,15 @@ def markdown(rank: dict) -> str:
     if extra:
         lines.append("---")
         lines.extend(extra)
+    try:
+        import ibbex_lifecycle
+        notices_md = ibbex_lifecycle.format_notices_markdown(limit=10)
+        if notices_md:
+            lines.append("")
+            lines.append("---")
+            lines.append(notices_md.rstrip())
+    except Exception:
+        pass
     return "\n".join(lines).rstrip() + "\n"
 
 

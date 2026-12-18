@@ -122,6 +122,52 @@ def _save_unlocked(data: Dict[str, Any]) -> None:
         raise
 
 
+SUBPROJECT_STATUSES = ("abierta", "en_reunion", "con_plan", "seguimiento", "cerrada")
+DEFAULT_SUBPROJECT_STATUS = "abierta"
+MAX_HISTORY_ITEMS = 500
+
+
+def _ensure_subproject_lifecycle(sub: Dict[str, Any]) -> Dict[str, Any]:
+    """Completa campos del ciclo de vida en subproyectos existentes (compatible atrás)."""
+    sub.setdefault("sources", [])
+    sub.setdefault("chat_history", [])
+    if sub.get("status") not in SUBPROJECT_STATUSES:
+        sub["status"] = DEFAULT_SUBPROJECT_STATUS
+    if not isinstance(sub.get("triggers"), list):
+        sub["triggers"] = []
+    if not isinstance(sub.get("correlations"), list):
+        sub["correlations"] = []
+    if not isinstance(sub.get("plan"), dict):
+        sub["plan"] = {"steps": [], "created_at": None}
+    else:
+        sub["plan"].setdefault("steps", [])
+        sub["plan"].setdefault("created_at", None)
+    if "verdict" not in sub:
+        sub["verdict"] = None
+    if not isinstance(sub.get("meeting"), dict):
+        sub["meeting"] = {"started_at": None, "closed_at": None, "transcript": []}
+    else:
+        sub["meeting"].setdefault("started_at", None)
+        sub["meeting"].setdefault("closed_at", None)
+        if not isinstance(sub["meeting"].get("transcript"), list):
+            sub["meeting"]["transcript"] = []
+    if "post_mortem" not in sub:
+        sub["post_mortem"] = None
+    if not isinstance(sub.get("history"), list):
+        sub["history"] = []
+    return sub
+
+
+def append_subproject_history(sub: Dict[str, Any], what: str, by: str = "operator", at: Optional[str] = None) -> Dict[str, Any]:
+    """Añade una entrada inmutable (con tope) al historial del caso."""
+    _ensure_subproject_lifecycle(sub)
+    entry = {"at": at or _now_iso(), "what": str(what).strip()[:600], "by": str(by or "operator").strip()[:80]}
+    sub["history"].append(entry)
+    if len(sub["history"]) > MAX_HISTORY_ITEMS:
+        sub["history"] = sub["history"][-MAX_HISTORY_ITEMS:]
+    return entry
+
+
 def load_store() -> Dict[str, Any]:
     """Load store from disk, seeding the 7 initial projects if missing or empty."""
     with _store_lock:
@@ -145,13 +191,16 @@ def load_store() -> Dict[str, Any]:
             data["projects"] = _default_store()["projects"]
         data.setdefault("ideas", [])
         data.setdefault("discussions", [])
-        # Asegurar campos drive en proyectos existentes
+        # Asegurar campos drive en proyectos existentes y ciclo de vida en subproyectos
         for proj in data.get("projects", []):
             proj.setdefault("drive_file_id", "")
             proj.setdefault("drive_file_url", "")
             proj.setdefault("drive_file_name", "")
             proj.setdefault("sources", [])
             proj.setdefault("chat_history", [])
+            for sub in proj.get("subprojects", []) or []:
+                if isinstance(sub, dict):
+                    _ensure_subproject_lifecycle(sub)
         return copy.deepcopy(data)
 
 
@@ -271,6 +320,8 @@ def create_subproject(project_id: str, name: str, brand: str = "", repo: str = "
             "chat_history": [],
             "created_at": _now_iso(),
         }
+        _ensure_subproject_lifecycle(sub)
+        append_subproject_history(sub, f"Caso creado: {name}", by="operator", at=sub["created_at"])
         subs.append(sub)
         _save_unlocked(data)
         return sub
@@ -331,6 +382,7 @@ def add_subproject_source(project_id: str, sub_id: str, *, name: str, source_typ
             "created_at": _now_iso(),
         }
         sub.setdefault("sources", []).append(source)
+        append_subproject_history(sub, f"Fuente añadida: {clean_name} ({source_type})", by="operator")
         _save_unlocked(data)
         return source
 
@@ -342,10 +394,13 @@ def remove_subproject_source(project_id: str, sub_id: str, source_id: str) -> bo
         sub = next((s for s in project.get("subprojects", []) if s.get("id") == sub_id), None)
         if not sub:
             return False
+        removed = next((s for s in sub.get("sources", []) if s.get("id") == source_id), None)
         before = len(sub.get("sources", []))
         sub["sources"] = [s for s in sub.get("sources", []) if s.get("id") != source_id]
         if len(sub["sources"]) == before:
             return False
+        if removed:
+            append_subproject_history(sub, f"Fuente eliminada: {removed.get('name', source_id)}", by="operator")
         _save_unlocked(data)
         return True
 
