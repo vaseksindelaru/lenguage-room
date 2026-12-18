@@ -176,6 +176,34 @@ async def briefing_interests_handler(request):
         interests["reco_prompt"] = str(body.get("reco_prompt") or "").strip()[:4000]
     if "reco_prompt_enabled" in body:
         interests["reco_prompt_enabled"] = bool(body.get("reco_prompt_enabled"))
+    if "topic_suggestions" in body:
+        # Temas o fuentes recomendadas para seguir. Con aprobación del usuario
+        # pasan a ser subproyectos de un proyecto (ver approveTopic).
+        items, seen = [], set()
+        for t in body.get("topic_suggestions") or []:
+            if isinstance(t, dict):
+                key = (t.get("kind") or "tema") + ":" + (t.get("value") or "").strip()
+                entry = {"kind": t.get("kind") or "tema", "value": (t.get("value") or "").strip(),
+                         "note": (t.get("note") or "").strip(),
+                         "status": t.get("status") or "propuesto",
+                         "added": t.get("added") or datetime.now().isoformat(timespec="seconds")}
+            else:
+                key = "tema:" + str(t).strip()
+                entry = {"kind": "tema", "value": str(t).strip(), "note": "", "status": "propuesto",
+                         "added": datetime.now().isoformat(timespec="seconds")}
+            if entry["value"] and key not in seen:
+                seen.add(key)
+                items.append(entry)
+        interests["topic_suggestions"] = items
+    if "ibbex_notify" in body:
+        n = body.get("ibbex_notify") or {}
+        interests["ibbex_notify"] = {
+            "enabled": bool(n.get("enabled", True)),
+            "on_advance": bool(n.get("on_advance", True)),
+            "on_correlation": bool(n.get("on_correlation", True)),
+            "channel": (str(n.get("channel") or "telegram")).strip(),
+            "in_briefing": bool(n.get("in_briefing", True)),
+        }
     cfg["briefing_interests"] = interests
     from state_manager import save_news_config
     save_news_config(state, uid, cfg)

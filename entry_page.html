@@ -287,6 +287,11 @@
                         <h3>Ideas</h3>
                         <p>Ideas &amp; collaborative LLM docs</p>
                     </div>
+                    <div class="room-type-card" data-type="charts" data-route="/charts">
+                        <div class="room-type-icon">📈</div>
+                        <h3>Charts</h3>
+                        <p>Gráficos de valores y su relación con IBBEX.</p>
+                    </div>
                     <div class="room-type-card" data-type="projects" data-route="/projects">
                         <div class="emoji">📁</div>
                         <h3>Proyectos</h3>
@@ -310,7 +315,7 @@
 
 <script>
 const USER_ID = 'legacy_vaclav';
-const ROOM_ICONS = { conversation: '💬', chat: '💬', news: '📰', briefing: '📰', assistant: '🤖', dictionary: '📖', ideas: '💡', projects: '📁', story: '📜', custom: '🛠' };
+const ROOM_ICONS = { conversation: '💬', chat: '💬', news: '📰', briefing: '📰', assistant: '🤖', dictionary: '📖', ideas: '💡', projects: '📁', story: '📜', charts: '📈', custom: '🛠' };
 const ROOM_ROUTES = { 
     conversation: '/chat', 
     chat: '/chat',
@@ -321,6 +326,7 @@ const ROOM_ROUTES = {
     story: '/story',
     ideas: '/ideas',
     projects: '/projects',
+    charts: '/charts',
     games: '/games',
     assistant: '/assistant' 
 };

@@ -158,6 +158,15 @@
   }
   .const-item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; font-weight: 600; }
   .const-item .path { font-size: .68rem; color: #7e88a8; font-family: monospace; }
+  .sub-list { display: flex; flex-direction: column; gap: 6px; }
+  .sub-item {
+      display: flex; align-items: center; gap: 8px; background: #0f1326;
+      border: 1px solid #2a2a4a; border-radius: 9px; padding: 8px 10px; cursor: pointer;
+  }
+  .sub-item:hover { border-color: #5865f2; }
+  .sub-item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; font-weight: 600; }
+  .sub-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .sub-form input, #subWorkspace input, #subNoteText { background: #0f0f1a; color: #ddd; border: 1px solid #2a2a4a; border-radius: 8px; padding: 7px 10px; font-size: .8rem; }
   .const-editor-head { display: flex; gap: 6px; align-items: center; margin: 10px 0 6px; }
   #constEditorText {
       width: 100%; background: #0f0f1a; color: #dbe2ff; border: 1px solid #2a2a4a;
@@ -262,6 +271,41 @@
             </div>
             <textarea id="constEditorText" rows="18" spellcheck="false"></textarea>
             <div class="hint-text" id="constEditorHint"></div>
+          </div>
+        </details>
+
+        <details class="const-details" id="subDetails">
+          <summary class="card-title" style="cursor:pointer;margin-top:18px;">
+            <span>🔬 Subproyectos · casos de investigación <span class="badge" id="subCount">0</span></span>
+          </summary>
+          <div class="sub-list" id="subList"></div>
+          <button type="button" class="btn-secondary btn-sm" style="margin-top:8px;" onclick="toggleSubForm()">＋ Nuevo subproyecto</button>
+          <div id="subForm" class="sub-form" hidden>
+            <input type="text" id="subName" placeholder="Nombre del caso (p. ej. Hackeo HashiCorp)">
+            <input type="text" id="subBrand" placeholder="Marca / etiqueta corta (opcional)">
+            <input type="text" id="subRepo" placeholder="Repositorio o enlace (opcional)">
+            <input type="text" id="subDesc" placeholder="Descripción breve">
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn-primary btn-sm" onclick="submitSubproject()">Crear subproyecto</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="toggleSubForm(false)">Cancelar</button>
+            </div>
+          </div>
+
+          <div id="subWorkspace" hidden>
+            <div class="const-editor-head">
+              <input type="text" id="subWorkspaceTitle" readonly style="flex:1;background:transparent;border:none;font-weight:700;">
+              <button type="button" class="btn-secondary btn-sm" onclick="closeSubWorkspace()">✕</button>
+            </div>
+            <p class="hint-text" style="margin:4px 0 8px;">Fuentes de este caso (lista modificable, como en News Room).</p>
+            <label class="btn-secondary btn-sm" style="display:inline-flex;margin-bottom:8px;">
+              ⤴ Cargar archivo <input id="subSourceInput" type="file" accept=".txt,.md,.csv,.json,.html,.htm,.docx,.pdf" hidden onchange="uploadSubSource(this.files[0])">
+            </label>
+            <div style="display:flex;gap:6px;margin-bottom:8px;">
+              <input type="text" id="subNoteName" placeholder="Título de la nota">
+              <button type="button" class="btn-secondary btn-sm" onclick="addSubNote()">📝 Añadir nota</button>
+            </div>
+            <textarea id="subNoteText" rows="4" placeholder="Texto o resumen del documento que quieras guardar como fuente…" style="width:100%;margin-bottom:8px;"></textarea>
+            <div class="source-list" id="subSources"></div>
           </div>
         </details>
 
@@ -451,6 +495,7 @@ function renderProjectWorkspace() {
       <button type="button" class="btn-secondary btn-sm" style="margin-top:7px;" onclick="openIdeaFromProject('${esc(idea.id)}')">💬 Doc &amp; LLM</button>
     </div>`).join('') : '<div class="empty-box" style="padding:16px 8px;">Este proyecto aún no tiene ideas.</div>';
   renderProjectChat(project.chat_history || []);
+  renderSubprojects();
   renderDiscussionAgents();
   renderAgentEditors();
   renderDiscussionStatus();
@@ -604,6 +649,115 @@ async function constUnlink(sourceId) {
   constCloseEditor();
   await refreshProjectWorkspace(); await constLoad();
   showToast('Documento desenlazado');
+}
+
+/* ── Subproyectos (casos de investigación) ─────────── */
+let activeSubId = null;
+
+function activeSub() {
+  const project = activeProject();
+  return (project?.subprojects || []).find(s => s.id === activeSubId) || null;
+}
+
+function renderSubprojects() {
+  const project = activeProject();
+  const subs = project?.subprojects || [];
+  document.getElementById('subCount').textContent = String(subs.length);
+  document.getElementById('subList').innerHTML = subs.length ? subs.map(s => `
+    <div class="sub-item" onclick="openSubWorkspace('${esc(s.id)}')">
+      <span>🔬</span>
+      <span class="name">${esc(s.name)}</span>
+      <span class="hint-text">${(s.sources || []).length} fuentes</span>
+    </div>`).join('') : '<div class="hint-text">Aún no hay subproyectos.</div>';
+  if (activeSubId && !subs.some(s => s.id === activeSubId)) { activeSubId = null; document.getElementById('subWorkspace').hidden = true; }
+  if (activeSubId) renderSubWorkspace();
+}
+
+function toggleSubForm(force) {
+  const f = document.getElementById('subForm');
+  f.hidden = force === undefined ? !f.hidden : !force;
+}
+
+async function submitSubproject() {
+  if (!activeProjectId) return;
+  const payload = {
+    name: document.getElementById('subName').value.trim(),
+    brand: document.getElementById('subBrand').value.trim(),
+    repo: document.getElementById('subRepo').value.trim(),
+    description: document.getElementById('subDesc').value.trim(),
+  };
+  if (!payload.name) { showToast('El nombre es obligatorio', true); return; }
+  const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/subprojects`, {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)
+  });
+  const d = await r.json();
+  if (!r.ok || !d.ok) { showToast('❌ ' + (d.error || 'Error'), true); return; }
+  ['subName','subBrand','subRepo','subDesc'].forEach(id => document.getElementById(id).value = '');
+  toggleSubForm(false);
+  await refreshProjectWorkspace();
+  openSubWorkspace(d.subproject.id);
+  showToast('🔬 Subproyecto creado: ' + d.subproject.name);
+}
+
+function openSubWorkspace(sid) {
+  activeSubId = sid;
+  document.getElementById('subWorkspace').hidden = false;
+  renderSubWorkspace();
+}
+
+function closeSubWorkspace() {
+  activeSubId = null;
+  document.getElementById('subWorkspace').hidden = true;
+}
+
+function renderSubWorkspace() {
+  const sub = activeSub();
+  if (!sub) return;
+  document.getElementById('subWorkspaceTitle').value = `🔬 ${sub.name}`;
+  const sources = sub.sources || [];
+  document.getElementById('subSources').innerHTML = sources.length ? sources.map(s => `
+    <div class="source-item" title="${esc(s.name)}">
+      <span>${s.type === 'note' ? '📝' : s.type === 'drive' ? '☁️' : '📄'}</span>
+      <span class="source-name">${esc(s.name)}</span>
+      <span class="hint-text">${Math.ceil((s.content || '').length / 1000)}k</span>
+      <button type="button" class="btn-danger btn-sm" onclick="removeSubSource('${esc(s.id)}')">×</button>
+    </div>`).join('') : '<div class="empty-box" style="padding:16px 8px;">Este caso aún no tiene fuentes.</div>';
+}
+
+async function uploadSubSource(file) {
+  if (!activeProjectId || !activeSubId || !file) return;
+  const form = new FormData(); form.append('file', file);
+  try {
+    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/subprojects/${encodeURIComponent(activeSubId)}/sources/local`, { method: 'POST', body: form });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || 'No se pudo cargar');
+    await refreshProjectWorkspace(); showToast('✅ Fuente añadida al caso');
+  } catch (e) { showToast('❌ ' + e.message, true); }
+  document.getElementById('subSourceInput').value = '';
+}
+
+async function addSubNote() {
+  if (!activeProjectId || !activeSubId) return;
+  const content = document.getElementById('subNoteText').value.trim();
+  const name = document.getElementById('subNoteName').value.trim() || 'Nota';
+  if (!content) { showToast('La nota está vacía', true); return; }
+  const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/subprojects/${encodeURIComponent(activeSubId)}/sources/note`, {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ name, content })
+  });
+  const d = await r.json();
+  if (!r.ok || !d.ok) { showToast('❌ ' + (d.error || 'Error'), true); return; }
+  document.getElementById('subNoteName').value = '';
+  document.getElementById('subNoteText').value = '';
+  await refreshProjectWorkspace(); showToast('📝 Nota guardada como fuente');
+}
+
+async function removeSubSource(sourceId) {
+  if (!activeProjectId || !activeSubId) return;
+  if (!confirm('¿Quitar esta fuente del caso?')) return;
+  const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/subprojects/${encodeURIComponent(activeSubId)}/sources/${encodeURIComponent(sourceId)}`, { method: 'DELETE' });
+  const d = await r.json();
+  if (!r.ok || !d.ok) { showToast('❌ ' + (d.error || 'Error'), true); return; }
+  await refreshProjectWorkspace(); showToast('Fuente eliminada');
 }
 
 /* ── Expertos ──────────────────────────────────────── */

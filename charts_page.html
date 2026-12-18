@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📈 KRK-9 — Charts</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', sans-serif; background: #1a1a2e; color: #eee; min-height: 100vh; }
+  .container { max-width: 1100px; margin: 20px auto; padding: 0 16px; }
+  h1 { color: #5865f2; font-size: 1.4rem; margin-bottom: 4px; }
+  .subtitle { color: #888; font-size: .8rem; margin-bottom: 18px; }
+
+  .toolbar {
+      display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+      background: #16213e; border: 1px solid #2a2a4a; border-radius: 12px;
+      padding: 10px 14px; margin-bottom: 14px;
+  }
+  .toolbar label { font-size: .72rem; color: #888; display: block; margin-bottom: 3px; }
+  .toolbar select, .toolbar input {
+      background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 8px;
+      padding: 7px 10px; color: #ddd; font-size: .82rem; outline: none;
+  }
+  .seg { display: inline-flex; border: 1px solid #2a2a4a; border-radius: 8px; overflow: hidden; }
+  .seg button {
+      background: #0f0f1a; color: #aaa; border: none; padding: 7px 11px;
+      font-size: .78rem; cursor: pointer; font-weight: 600;
+  }
+  .seg button + button { border-left: 1px solid #2a2a4a; }
+  .seg button.active { background: #5865f2; color: #fff; }
+  .btn { background: #5865f2; color: #fff; border: none; border-radius: 8px; padding: 7px 14px; font-size: .8rem; font-weight: 600; cursor: pointer; }
+  .btn.secondary { background: #0f0f1a; color: #ccc; border: 1px solid #2a2a4a; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  .chart-card { background: #16213e; border: 1px solid #2a2a4a; border-radius: 14px; padding: 16px; }
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .chart-title { font-size: 1rem; font-weight: 700; }
+  .chart-price { font-size: 1.1rem; font-weight: 700; }
+  .chart-price .chg { font-size: .78rem; font-weight: 600; margin-left: 6px; }
+  .up { color: #57f287; } .down { color: #ed4245; }
+  .chart-meta { font-size: .72rem; color: #888; }
+  canvas { width: 100%; height: 380px; display: block; }
+  .chart-foot { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 10px; font-size: .72rem; color: #777; }
+
+  .symbols { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 0; }
+  .chip {
+      background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 20px;
+      padding: 5px 12px; font-size: .78rem; cursor: pointer; display: inline-flex; gap: 6px; align-items: center;
+  }
+  .chip.active { border-color: #5865f2; color: #7983f5; }
+  .chip .x { color: #666; font-weight: 700; }
+  .chip .x:hover { color: #ed4245; }
+
+  .ibbex-box { margin-top: 14px; background: #16213e; border: 1px solid #2a2a4a; border-radius: 12px; padding: 14px; }
+  .ibbex-box h2 { font-size: .9rem; color: #7983f5; margin-bottom: 6px; }
+  .ibbex-box p { font-size: .76rem; color: #999; line-height: 1.5; margin-bottom: 10px; }
+  .ibbex-box .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .ibbex-box select, .ibbex-box textarea {
+      background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 8px;
+      padding: 7px 10px; color: #ddd; font-size: .8rem; outline: none;
+  }
+  .ibbex-box textarea { width: 100%; resize: vertical; margin-top: 8px; }
+  .toast {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      background: #26264a; color: #fff; border: 1px solid #5865f2; border-radius: 10px;
+      padding: 9px 16px; font-size: .82rem; opacity: 0; pointer-events: none; transition: opacity .2s;
+      z-index: 2000;
+  }
+  .toast.show { opacity: 1; }
+  .toast.error { border-color: #ed4245; }
+</style>
+</head>
+<body>
+<div id="top-nav" class="top-nav" data-active="charts"></div>
+<div class="container">
+  <h1>📈 Charts</h1>
+  <p class="subtitle">Cotizaciones de valores · el gráfico puede enviarse a IBBEX como fuente de un caso</p>
+
+  <div class="toolbar">
+    <div>
+      <label>Valor</label>
+      <select id="symbolSelect"></select>
+    </div>
+    <div>
+      <label>Temporalidad</label>
+      <div class="seg" id="rangeSeg">
+        <button data-range="5d" data-interval="60m">5D</button>
+        <button data-range="1mo" data-interval="1d" class="active">1M</button>
+        <button data-range="3mo" data-interval="1d">3M</button>
+        <button data-range="6mo" data-interval="1d">6M</button>
+        <button data-range="1y" data-interval="1d">1A</button>
+        <button data-range="5y" data-interval="1wk">5A</button>
+      </div>
+    </div>
+    <div>
+      <label>Tipo</label>
+      <div class="seg" id="typeSeg">
+        <button data-type="candles" class="active">Velas</button>
+        <button data-type="line">Línea</button>
+      </div>
+    </div>
+    <div style="margin-left:auto;display:flex;gap:6px;align-items:flex-end;">
+      <input id="newSymbol" placeholder="Añadir valor (p. ej. NVDA)" style="width:170px;">
+      <button class="btn secondary" onclick="addSymbol()">＋ Añadir</button>
+      <button class="btn" onclick="loadChart()">↻ Actualizar</button>
+    </div>
+  </div>
+
+  <div class="chart-card">
+    <div class="chart-head">
+      <div>
+        <div class="chart-title" id="chartTitle">IBM</div>
+        <div class="chart-meta" id="chartMeta"></div>
+      </div>
+      <div class="chart-price" id="chartPrice"></div>
+    </div>
+    <canvas id="chartCanvas"></canvas>
+    <div class="chart-foot">
+      <span id="chartRangeText"></span>
+      <span>Fuente: Yahoo Finance · datos con 5 min de caché</span>
+    </div>
+    <div class="symbols" id="symbolChips"></div>
+  </div>
+
+  <div class="ibbex-box">
+    <h2>🔬 Enviar a IBBEX</h2>
+    <p>El gráfico visible se convierte en una fuente de un caso (subproyecto) del proyecto IBBEX, para discutirlo en la reunión de expertos. No es una señal de compra: es material para el análisis.</p>
+    <div class="row">
+      <label style="font-size:.78rem;color:#aaa;">Caso:</label>
+      <select id="ibbexSubproject" style="min-width:240px;"></select>
+      <button class="btn" onclick="sendToIbbex()">→ Enviar gráfico al caso</button>
+    </div>
+    <textarea id="ibbexNote" rows="2" placeholder="Nota del Operador para este caso (opcional)…"></textarea>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="/static/nav.js"></script>
+<script>
+const USER_ID = 'legacy_vaclav';
+const PROJECT_ID = 'ib';
+let symbols = [];
+let current = { symbol: 'IBM', range: '1mo', interval: '1d', type: 'candles' };
+let lastData = null;
+
+function toast(msg, isError = false) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.toggle('error', isError);
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+async function loadSymbols() {
+    try {
+        const r = await fetch('/api/charts/symbols');
+        const d = await r.json();
+        symbols = d.symbols || [];
+    } catch (e) { symbols = [{ symbol: 'IBM', name: 'IBM' }]; }
+    if (!symbols.length) symbols = [{ symbol: 'IBM', name: 'IBM' }];
+    const sel = document.getElementById('symbolSelect');
+    sel.innerHTML = symbols.map(s => `<option value="${s.symbol}">${s.symbol} · ${s.name}</option>`).join('');
+    sel.value = current.symbol;
+    document.getElementById('symbolChips').innerHTML = symbols.map(s => `
+        <span class="chip ${s.symbol === current.symbol ? 'active' : ''}" onclick="selectSymbol('${s.symbol}')">
+            ${s.symbol} <span class="x" onclick="event.stopPropagation();removeSymbol('${s.symbol}')">×</span>
+        </span>`).join('');
+}
+
+function selectSymbol(sym) {
+    current.symbol = sym;
+    document.getElementById('symbolSelect').value = sym;
+    loadSymbols();
+    loadChart();
+    loadSubprojects();
+}
+
+async function addSymbol() {
+    const inp = document.getElementById('newSymbol');
+    const sym = (inp.value || '').trim().toUpperCase();
+    if (!sym) return;
+    const r = await fetch('/api/charts/symbols', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ symbol: sym }) });
+    const d = await r.json();
+    if (!r.ok || !d.ok) { toast(d.error || 'No se pudo añadir', true); return; }
+    inp.value = '';
+    symbols = d.symbols;
+    selectSymbol(sym);
+    toast('Valor añadido: ' + sym);
+}
+
+async function removeSymbol(sym) {
+    if (symbols.length <= 1) { toast('Debe quedar al menos un valor', true); return; }
+    const r = await fetch('/api/charts/symbols', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ symbol: sym, delete: true }) });
+    const d = await r.json();
+    if (!r.ok || !d.ok) { toast(d.error || 'No se pudo quitar', true); return; }
+    symbols = d.symbols;
+    if (current.symbol === sym) current.symbol = symbols[0].symbol;
+    await loadSymbols();
+    loadChart();
+}
+
+async function loadChart() {
+    const canvas = document.getElementById('chartCanvas');
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    document.getElementById('chartMeta').textContent = 'cargando…';
+    try {
+        const q = `symbol=${encodeURIComponent(current.symbol)}&range=${current.range}&interval=${current.interval}`;
+        const r = await fetch('/api/charts/quote?' + q);
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || 'No se pudo cargar');
+        lastData = d.data;
+        renderChart(lastData);
+    } catch (e) {
+        document.getElementById('chartMeta').textContent = '❌ ' + e.message;
+    }
+}
+
+function renderChart(d) {
+    const closes = d.close.map((c, i) => ({ c, i })).filter(x => x.c !== null);
+    if (!closes.length) return;
+    const vals = closes.map(x => x.c);
+    const first = vals[0], last = vals[vals.length - 1];
+    const pct = first ? (last - first) / first * 100 : 0;
+    document.getElementById('chartTitle').textContent = `${d.symbol} · ${d.name}`;
+    document.getElementById('chartMeta').textContent = `${d.exchange} · ${d.currency} · ${symbols.find(s => s.symbol === d.symbol)?.name || ''}`;
+    const chg = `<span class="chg ${pct >= 0 ? 'up' : 'down'}">${pct >= 0 ? '▲' : '▼'} ${pct.toFixed(2)} %</span>`;
+    document.getElementById('chartPrice').innerHTML = `${last.toFixed(2)} ${d.currency} ${chg}`;
+    document.getElementById('chartRangeText').textContent =
+        `${current.range} · ${closes.length} puntos · máx ${Math.max(...vals).toFixed(2)} · mín ${Math.min(...vals).toFixed(2)}`;
+
+    const canvas = document.getElementById('chartCanvas');
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const W = rect.width, H = rect.height;
+    const padL = 8, padR = 62, padT = 12, padB = 26;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+
+    const highs = d.high.map((h, i) => h !== null ? h : d.close[i]).filter(v => v !== null);
+    const lows = d.low.map((l, i) => l !== null ? l : d.close[i]).filter(v => v !== null);
+    const maxV = Math.max(...highs), minV = Math.min(...lows);
+    const span = (maxV - minV) || 1;
+    const y = v => padT + plotH - ((v - minV) / span) * plotH;
+    const n = d.time.length;
+    const x = i => padL + (i / Math.max(1, n - 1)) * plotW;
+
+    // rejilla y etiquetas
+    ctx.font = '10px Inter, sans-serif';
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+    ctx.fillStyle = '#777';
+    for (let k = 0; k <= 4; k++) {
+        const v = minV + (span * k) / 4;
+        const yy = y(v);
+        ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(W - padR, yy); ctx.stroke();
+        ctx.fillText(v.toFixed(v < 10 ? 3 : 2), W - padR + 6, yy + 3);
+    }
+
+    // fechas
+    const fmt = ts => {
+        const dt = new Date(ts * 1000);
+        return current.range === '5d'
+            ? dt.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })
+            : dt.toLocaleDateString('es', { day: '2-digit', month: 'short' });
+    };
+    ctx.fillStyle = '#666';
+    [0, Math.floor(n / 2), n - 1].forEach(i => {
+        const label = fmt(d.time[i]);
+        const xx = x(i);
+        ctx.fillText(label, Math.min(Math.max(xx - 14, padL), W - padR - 40), H - 8);
+    });
+
+    if (current.type === 'line') {
+        const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+        const up = pct >= 0;
+        grad.addColorStop(0, up ? 'rgba(87,242,135,0.25)' : 'rgba(237,66,69,0.25)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.beginPath();
+        let started = false;
+        d.close.forEach((c, i) => {
+            if (c === null) return;
+            if (!started) { ctx.moveTo(x(i), y(c)); started = true; } else ctx.lineTo(x(i), y(c));
+        });
+        const strokePath = ctx;
+        ctx.lineTo(x(n - 1), padT + plotH); ctx.lineTo(x(0), padT + plotH); ctx.closePath();
+        ctx.fillStyle = grad; ctx.fill();
+        ctx.beginPath(); started = false;
+        d.close.forEach((c, i) => {
+            if (c === null) return;
+            if (!started) { ctx.moveTo(x(i), y(c)); started = true; } else ctx.lineTo(x(i), y(c));
+        });
+        ctx.strokeStyle = up ? '#57f287' : '#ed4245'; ctx.lineWidth = 2; ctx.stroke();
+    } else {
+        const bw = Math.max(1.5, (plotW / n) * 0.6);
+        d.close.forEach((c, i) => {
+            if (c === null) return;
+            const o = d.open[i] ?? c, h = d.high[i] ?? c, l = d.low[i] ?? c;
+            const up = c >= o;
+            const color = up ? '#57f287' : '#ed4245';
+            ctx.strokeStyle = color; ctx.fillStyle = color;
+            ctx.beginPath(); ctx.moveTo(x(i), y(h)); ctx.lineTo(x(i), y(l)); ctx.lineWidth = 1; ctx.stroke();
+            const top = y(Math.max(o, c)), bot = y(Math.min(o, c));
+            if (up) { ctx.fillRect(x(i) - bw / 2, top, bw, Math.max(1, bot - top)); }
+            else {
+                ctx.fillRect(x(i) - bw / 2, top, bw, Math.max(1, bot - top));
+            }
+        });
+    }
+}
+
+async function loadSubprojects() {
+    const sel = document.getElementById('ibbexSubproject');
+    try {
+        const r = await fetch('/api/ideas/data');
+        const d = await r.json();
+        const p = (d.projects || []).find(x => x.id === PROJECT_ID);
+        const subs = p?.subprojects || [];
+        sel.innerHTML = subs.length
+            ? subs.map(s => `<option value="${s.id}">${s.name}</option>`).join('')
+            : '<option value="">(el proyecto no tiene subproyectos)</option>';
+    } catch (e) { sel.innerHTML = '<option value="">(sin conexión al proyecto)</option>'; }
+}
+
+async function sendToIbbex() {
+    const subId = document.getElementById('ibbexSubproject').value;
+    const note = document.getElementById('ibbexNote').value.trim();
+    if (!subId) { toast('Crea primero un subproyecto en /projects', true); return; }
+    const r = await fetch('/api/charts/to-ibbex', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ project_id: PROJECT_ID, sub_id: subId, symbol: current.symbol, range: current.range, note })
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) { toast(d.error || 'No se pudo enviar', true); return; }
+    document.getElementById('ibbexNote').value = '';
+    toast('📤 Gráfico guardado en el caso como fuente');
+}
+
+document.getElementById('rangeSeg').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    document.querySelectorAll('#rangeSeg button').forEach(x => x.classList.toggle('active', x === b));
+    current.range = b.dataset.range; current.interval = b.dataset.interval;
+    loadChart();
+});
+document.getElementById('typeSeg').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    document.querySelectorAll('#typeSeg button').forEach(x => x.classList.toggle('active', x === b));
+    current.type = b.dataset.type;
+    if (lastData) renderChart(lastData);
+});
+document.getElementById('symbolSelect').addEventListener('change', e => selectSymbol(e.target.value));
+window.addEventListener('resize', () => { if (lastData) renderChart(lastData); });
+
+loadSymbols().then(() => { loadChart(); loadSubprojects(); });
+</script>
+</body>
+</html>

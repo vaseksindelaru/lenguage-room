@@ -242,6 +242,114 @@ def update_project(project_id: str, fields: Dict[str, Any]) -> Optional[Dict[str
         return proj
 
 
+def create_subproject(project_id: str, name: str, brand: str = "", repo: str = "", description: str = "") -> Dict[str, Any]:
+    """Subcategoría de un proyecto: mismo formulario que un proyecto, anidada.
+
+    Cada subproyecto tiene su propia lista de fuentes (caso de investigación).
+    """
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("Subproject name is required")
+    with _store_lock:
+        data = load_store()
+        project = _project_or_raise(data, project_id)
+        subs = project.setdefault("subprojects", [])
+        existing = {s.get("id") for s in subs}
+        base = _slugify(brand or name)
+        sid = base
+        n = 2
+        while sid in existing:
+            sid = f"{base}-{n}"
+            n += 1
+        sub = {
+            "id": sid,
+            "name": name,
+            "brand": (brand or "").strip() or sid,
+            "repo": (repo or "").strip(),
+            "description": (description or "").strip(),
+            "sources": [],
+            "chat_history": [],
+            "created_at": _now_iso(),
+        }
+        subs.append(sub)
+        _save_unlocked(data)
+        return sub
+
+
+def update_subproject(project_id: str, sub_id: str, fields: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    with _store_lock:
+        data = load_store()
+        project = _project_or_raise(data, project_id)
+        sub = next((s for s in project.get("subprojects", []) if s.get("id") == sub_id), None)
+        if not sub:
+            return None
+        for k in ("name", "brand", "repo", "description"):
+            if k in fields and fields[k] is not None:
+                val = str(fields[k]).strip()
+                if k == "name" and not val:
+                    raise ValueError("Subproject name cannot be empty")
+                sub[k] = val
+        _save_unlocked(data)
+        return sub
+
+
+def delete_subproject(project_id: str, sub_id: str) -> bool:
+    with _store_lock:
+        data = load_store()
+        project = _project_or_raise(data, project_id)
+        subs = project.get("subprojects", [])
+        before = len(subs)
+        project["subprojects"] = [s for s in subs if s.get("id") != sub_id]
+        if len(project["subprojects"]) == before:
+            return False
+        _save_unlocked(data)
+        return True
+
+
+def add_subproject_source(project_id: str, sub_id: str, *, name: str, source_type: str,
+                          content: str, url: str = "") -> Dict[str, Any]:
+    """Fuente de un caso de investigación (subproyecto), igual que las del proyecto."""
+    clean_name = (name or "Documento").strip()[:160]
+    clean_content = (content or "").strip()
+    if not clean_content:
+        raise ValueError("The document did not contain readable text")
+    clean_content = clean_content[:120_000]
+    if source_type not in {"local", "drive", "constitution", "note"}:
+        raise ValueError("Unsupported source type")
+    with _store_lock:
+        data = load_store()
+        project = _project_or_raise(data, project_id)
+        sub = next((s for s in project.get("subprojects", []) if s.get("id") == sub_id), None)
+        if not sub:
+            raise KeyError(f"Subproject {sub_id} not found")
+        source = {
+            "id": f"src-{uuid.uuid4().hex[:10]}",
+            "name": clean_name,
+            "type": source_type,
+            "url": (url or "").strip(),
+            "content": clean_content,
+            "created_at": _now_iso(),
+        }
+        sub.setdefault("sources", []).append(source)
+        _save_unlocked(data)
+        return source
+
+
+def remove_subproject_source(project_id: str, sub_id: str, source_id: str) -> bool:
+    with _store_lock:
+        data = load_store()
+        project = _project_or_raise(data, project_id)
+        sub = next((s for s in project.get("subprojects", []) if s.get("id") == sub_id), None)
+        if not sub:
+            return False
+        before = len(sub.get("sources", []))
+        sub["sources"] = [s for s in sub.get("sources", []) if s.get("id") != source_id]
+        if len(sub["sources"]) == before:
+            return False
+        _save_unlocked(data)
+        return True
+
+
 def _project_or_raise(data: Dict[str, Any], project_id: str) -> Dict[str, Any]:
     project = next((p for p in data.get("projects", []) if p.get("id") == project_id), None)
     if not project:

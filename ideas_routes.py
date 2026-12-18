@@ -82,6 +82,112 @@ async def ideas_project_delete_handler(request):
     return web.json_response({"error": "Project not found"}, status=404)
 
 
+async def subproject_create_handler(request):
+    import ideas_store
+    pid = request.match_info.get("project_id", "")
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"error": "Invalid JSON"}, status=400)
+    try:
+        sub = ideas_store.create_subproject(pid, body.get("name", ""), body.get("brand", ""),
+                                            body.get("repo", ""), body.get("description", ""))
+        return web.json_response({"ok": True, "subproject": sub}, status=201)
+    except KeyError as e:
+        return web.json_response({"error": str(e)}, status=404)
+    except ValueError as e:
+        return web.json_response({"error": str(e)}, status=400)
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+
+async def subproject_patch_handler(request):
+    import ideas_store
+    pid = request.match_info.get("project_id", "")
+    sid = request.match_info.get("sub_id", "")
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"error": "Invalid JSON"}, status=400)
+    try:
+        sub = ideas_store.update_subproject(pid, sid, body)
+        if not sub:
+            return web.json_response({"error": "Subproject not found"}, status=404)
+        return web.json_response({"ok": True, "subproject": sub})
+    except ValueError as e:
+        return web.json_response({"error": str(e)}, status=400)
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+
+async def subproject_delete_handler(request):
+    import ideas_store
+    pid = request.match_info.get("project_id", "")
+    sid = request.match_info.get("sub_id", "")
+    if ideas_store.delete_subproject(pid, sid):
+        return web.json_response({"ok": True, "deleted": sid})
+    return web.json_response({"error": "Subproject not found"}, status=404)
+
+
+async def subproject_source_local_handler(request):
+    import ideas_store
+    pid = request.match_info.get("project_id", "")
+    sid = request.match_info.get("sub_id", "")
+    try:
+        reader = await request.multipart()
+    except Exception:
+        return web.json_response({"error": "Se esperaba multipart/form-data"}, status=400)
+    field = await reader.next()
+    while field is not None and field.name != "file":
+        field = await reader.next()
+    if field is None:
+        return web.json_response({"error": "Falta el campo file"}, status=400)
+    raw = await field.read()
+    filename = field.filename or "documento"
+    try:
+        text = _extract_document_text(filename, raw)
+        source = ideas_store.add_subproject_source(pid, sid, name=filename, source_type="local", content=text)
+        return web.json_response({"ok": True, "source": source})
+    except KeyError as e:
+        return web.json_response({"error": str(e)}, status=404)
+    except ValueError as e:
+        return web.json_response({"error": str(e)}, status=400)
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+
+async def subproject_source_note_handler(request):
+    """Añade una nota escrita a mano (texto o markdown) como fuente del caso."""
+    import ideas_store
+    pid = request.match_info.get("project_id", "")
+    sid = request.match_info.get("sub_id", "")
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"error": "Invalid JSON"}, status=400)
+    try:
+        source = ideas_store.add_subproject_source(
+            pid, sid, name=body.get("name") or "Nota", source_type="note",
+            content=body.get("content", ""), url=body.get("url", ""))
+        return web.json_response({"ok": True, "source": source})
+    except KeyError as e:
+        return web.json_response({"error": str(e)}, status=404)
+    except ValueError as e:
+        return web.json_response({"error": str(e)}, status=400)
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+
+async def subproject_source_delete_handler(request):
+    import ideas_store
+    pid = request.match_info.get("project_id", "")
+    sid = request.match_info.get("sub_id", "")
+    src = request.match_info.get("source_id", "")
+    if ideas_store.remove_subproject_source(pid, sid, src):
+        return web.json_response({"ok": True})
+    return web.json_response({"error": "Source not found"}, status=404)
+
+
 async def ideas_item_create_handler(request):
     import ideas_store
     try:
@@ -502,6 +608,12 @@ def register_ideas_routes(app, cors=None):
     routes = [
         app.router.add_get("/ideas", ideas_page_handler),
         app.router.add_get("/projects", projects_page_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/subprojects", subproject_create_handler),
+        app.router.add_patch("/api/ideas/projects/{project_id}/subprojects/{sub_id}", subproject_patch_handler),
+        app.router.add_delete("/api/ideas/projects/{project_id}/subprojects/{sub_id}", subproject_delete_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/subprojects/{sub_id}/sources/local", subproject_source_local_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/subprojects/{sub_id}/sources/note", subproject_source_note_handler),
+        app.router.add_delete("/api/ideas/projects/{project_id}/subprojects/{sub_id}/sources/{source_id}", subproject_source_delete_handler),
         app.router.add_get("/api/ideas/projects/{project_id}/constitution", constitution_list_handler),
         app.router.add_post("/api/ideas/projects/{project_id}/constitution/link", constitution_link_handler),
         app.router.add_post("/api/ideas/projects/{project_id}/constitution/refresh", constitution_refresh_handler),

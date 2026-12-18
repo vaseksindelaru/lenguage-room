@@ -347,6 +347,48 @@
                 <button class="btn btn-secondary" style="padding:5px 12px;font-size:.75rem;" onclick="saveRecoPrompt()">💾 Guardar prompt</button>
                 <button class="btn btn-secondary" style="padding:5px 12px;font-size:.75rem;" onclick="resetRecoPrompt()">↺ Volver al por defecto</button>
             </div>
+
+            <hr class="sub-divider">
+
+            <div class="sources-card-title"><span>🧭 Temas y fuentes recomendados para seguir</span></div>
+            <p class="sources-hint">
+                Lista modificable. Con tu aprobación cada tema pasa a ser un subproyecto de un proyecto
+                (por defecto, IBBEX). Los que no apruebes quedan como propuestos.
+            </p>
+            <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+                <select id="topicKind" style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 10px;color:#ddd;font-size:.8rem;">
+                    <option value="tema">Tema</option>
+                    <option value="fuente">Fuente</option>
+                </select>
+                <input type="text" id="topicValue" placeholder="Nombre del tema o de la fuente…"
+                    style="flex:1;min-width:180px;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;color:#ddd;font-size:.8rem;">
+                <select id="topicProject" style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 10px;color:#ddd;font-size:.8rem;">
+                    <option value="ib">IBBEX (ib)</option>
+                </select>
+                <button class="btn btn-secondary" style="padding:5px 12px;font-size:.75rem;" onclick="addTopicSuggestion()">＋ Añadir</button>
+            </div>
+            <div id="topicSuggestionList" style="display:flex;flex-direction:column;gap:6px;"></div>
+
+            <hr class="sub-divider">
+
+            <div class="sources-card-title"><span>🔔 Avisos IBBEX</span></div>
+            <p class="sources-hint">Qué avances o correlaciones se anuncian y si entran en el resumen de noticias.</p>
+            <label style="display:flex;align-items:center;gap:8px;font-size:.82rem;color:#ddd;cursor:pointer;margin-bottom:6px;">
+                <input type="checkbox" id="ibbexNotifyEnabled" checked onchange="saveIbbexNotify()"> Activar avisos de avances y correlaciones
+            </label>
+            <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:.8rem;color:#bbb;margin-bottom:8px;">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="ibbexNotifyAdvance" checked onchange="saveIbbexNotify()"> Avances de un caso</label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="ibbexNotifyCorrelation" checked onchange="saveIbbexNotify()"> Correlaciones entre casos</label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="ibbexNotifyBriefing" checked onchange="saveIbbexNotify()"> Incluir en el resumen de noticias IBBEX</label>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;">
+                <span style="font-size:.8rem;color:#888;">Canal:</span>
+                <select id="ibbexNotifyChannel" onchange="saveIbbexNotify()" style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:6px 10px;color:#ddd;font-size:.8rem;">
+                    <option value="telegram">Telegram</option>
+                    <option value="email">Correo</option>
+                    <option value="none">Solo en el resumen</option>
+                </select>
+            </div>
             </div>
         </details>
 
@@ -1366,7 +1408,8 @@ async function saveBriefingInterests() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ user_id: USER_ID, youtube_channels: ytChannels, interesting_videos: interestingVideos,
                                    source_order: sourceOrder, order_mode: orderMode, llm_prefs: llmPrefs,
-                                   reco_prompt: recoPrompt, reco_prompt_enabled: recoPromptEnabled }),
+                                   reco_prompt: recoPrompt, reco_prompt_enabled: recoPromptEnabled,
+                                   topic_suggestions: topicSuggestions, ibbex_notify: ibbexNotify }),
         });
         const d = await r.json();
         if (d.ok) showToast('✅ Intereses del briefing guardados', 'success');
@@ -1389,6 +1432,8 @@ async function loadBriefingInterests() {
         llmPrefs = bi.llm_prefs || '';
         recoPrompt = bi.reco_prompt || '';
         recoPromptEnabled = bi.reco_prompt_enabled !== false;
+        topicSuggestions = bi.topic_suggestions || [];
+        ibbexNotify = Object.assign({ enabled: true, on_advance: true, on_correlation: true, channel: 'telegram', in_briefing: true }, bi.ibbex_notify || {});
     } catch (e) {
         ytChannels = []; interestingVideos = []; currentSourcePack = 'default'; sourceOrder = {};
         orderMode = 'random'; llmPrefs = ''; recoPrompt = ''; recoPromptEnabled = true;
@@ -1396,6 +1441,8 @@ async function loadBriefingInterests() {
     renderYtChannels();
     renderInterestingVideos();
     renderSourceOrder();
+    renderTopicSuggestions();
+    renderIbbexNotify();
     // Ayuda de recomendaciones: prompt por defecto visible + el personalizado
     const defEl = document.getElementById('recoPromptDefault');
     if (defEl) defEl.textContent = DEFAULT_RECO_PROMPT;
@@ -1422,6 +1469,8 @@ let orderMode = 'random';   // random | llm | user
 let llmPrefs = '';
 let recoPrompt = '';            // prompt de recomendaciones corregido por el usuario
 let recoPromptEnabled = true;   // false = usa el prompt por defecto
+let topicSuggestions = [];      // temas/fuentes recomendados: {kind, value, note, status, added}
+let ibbexNotify = { enabled: true, on_advance: true, on_correlation: true, channel: 'telegram', in_briefing: true };
 
 function setOrderMode(mode) {
     orderMode = mode;
@@ -1509,6 +1558,78 @@ function saveRecoPrompt() {
     recoPrompt = (document.getElementById('recoPromptInput').value || '').trim();
     if (recoPrompt) recoPromptEnabled = true;
     saveBriefingInterests();
+}
+
+function renderTopicSuggestions() {
+    const box = document.getElementById('topicSuggestionList');
+    if (!box) return;
+    box.innerHTML = topicSuggestions.length ? topicSuggestions.map((t, i) => {
+        const approved = t.status === 'aprobado';
+        return `<div style="display:flex;align-items:center;gap:8px;background:#0f1326;border:1px solid #2a2a4a;border-radius:9px;padding:7px 10px;">
+            <span>${t.kind === 'fuente' ? '🔗' : '🧭'}</span>
+            <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem;font-weight:600;">${escHtml(t.value)}</span>
+            <span style="font-size:.7rem;color:${approved ? '#57f287' : '#888'};">${approved ? '✓ subproyecto' : 'propuesto'}</span>
+            ${approved ? '' : `<button class="btn btn-secondary" style="padding:3px 9px;font-size:.7rem;" onclick="approveTopic(${i})">Aprobar → proyecto</button>`}
+            <button class="btn btn-secondary" style="padding:3px 9px;font-size:.7rem;" onclick="removeTopic(${i})">×</button>
+        </div>`;
+    }).join('') : '<p class="sources-hint">Sin temas propuestos todavía.</p>';
+}
+
+function escHtml(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
+
+function addTopicSuggestion() {
+    const kind = document.getElementById('topicKind').value;
+    const value = (document.getElementById('topicValue').value || '').trim();
+    if (!value) { showToast('Escribe un tema o una fuente', 'error'); return; }
+    if (topicSuggestions.some(t => t.kind === kind && t.value.toLowerCase() === value.toLowerCase())) {
+        showToast('Ya está en la lista', 'error'); return;
+    }
+    topicSuggestions.push({ kind, value, note: '', status: 'propuesto', added: new Date().toISOString() });
+    document.getElementById('topicValue').value = '';
+    renderTopicSuggestions();
+    saveBriefingInterests();
+}
+
+function removeTopic(i) {
+    topicSuggestions.splice(i, 1);
+    renderTopicSuggestions();
+    saveBriefingInterests();
+}
+
+async function approveTopic(i) {
+    const t = topicSuggestions[i];
+    if (!t) return;
+    const pid = document.getElementById('topicProject').value || 'ib';
+    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(pid)}/subprojects`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: t.value, brand: '', repo: t.kind === 'fuente' ? t.value : '', description: t.note || '' }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) { showToast(d.error || 'No se pudo crear el subproyecto', 'error'); return; }
+    t.status = 'aprobado';
+    renderTopicSuggestions();
+    saveBriefingInterests();
+    showToast('Subproyecto creado en el proyecto', 'success');
+}
+
+function saveIbbexNotify() {
+    ibbexNotify = {
+        enabled: document.getElementById('ibbexNotifyEnabled').checked,
+        on_advance: document.getElementById('ibbexNotifyAdvance').checked,
+        on_correlation: document.getElementById('ibbexNotifyCorrelation').checked,
+        in_briefing: document.getElementById('ibbexNotifyBriefing').checked,
+        channel: document.getElementById('ibbexNotifyChannel').value,
+    };
+    saveBriefingInterests();
+}
+
+function renderIbbexNotify() {
+    const e = document.getElementById('ibbexNotifyEnabled'); if (!e) return;
+    e.checked = ibbexNotify.enabled !== false;
+    document.getElementById('ibbexNotifyAdvance').checked = ibbexNotify.on_advance !== false;
+    document.getElementById('ibbexNotifyCorrelation').checked = ibbexNotify.on_correlation !== false;
+    document.getElementById('ibbexNotifyBriefing').checked = ibbexNotify.in_briefing !== false;
+    document.getElementById('ibbexNotifyChannel').value = ibbexNotify.channel || 'telegram';
 }
 
 function resetRecoPrompt() {

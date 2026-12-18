@@ -1041,6 +1041,9 @@ async def start_audio_server():
     from ideas_routes import register_ideas_routes
     register_ideas_routes(app, cors=cors)
 
+    from charts_routes import register_charts_routes
+    register_charts_routes(app, cors=cors)
+
     from iex_routes import register_iex_routes
     register_iex_routes(app, cors=cors)
 
