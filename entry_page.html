@@ -606,11 +606,7 @@ async function load() {
     grid.innerHTML = `
       <div class="rooms-empty">
         <div style="font-size:2.4rem;">🏠</div>
-        <div>«${wsName}» está vacío: elige desde 0 qué funciones tendrá.</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
-          <button class="btn-create-room" type="button" onclick="chooseHomeWorkspaceRooms()"><span>⚙</span> Elegir salas</button>
-          <button class="btn-create-room" type="button" onclick="chooseHomeWorkspaceRooms()"><span>➕</span> New Room</button>
-        </div>
+        <button class="btn-create-room" type="button" onclick="toggleHomeRoomsPanel('add')"><span>➕</span> Add rooms</button>
       </div>
     `;
     return;
