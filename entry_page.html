@@ -304,6 +304,10 @@
       <button class="modal-close" onclick="document.getElementById('modal-ws-rooms').classList.remove('open')">&times;</button>
     </div>
     <p style="color:#888;font-size:.84rem;margin-bottom:14px;">Marca qué salas aparecen en este espacio de inicio. Sin marcar ninguna, se muestran todas.</p>
+    <details id="wsNewRoomBox" style="margin-bottom:12px;">
+      <summary style="cursor:pointer;color:#7983f5;font-weight:700;font-size:.84rem;">＋ New room</summary>
+      <div id="wsNewRoomFan" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;"></div>
+    </details>
     <div id="wsRoomsList" style="display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto;"></div>
     <div style="display:flex;gap:8px;margin-top:14px;">
       <button class="btn-create-room" onclick="saveHomeWorkspaceRooms()">💾 Guardar</button>
@@ -531,10 +535,10 @@ function markHomeWorkspaceUsed(id) {
 function activeHomeWorkspace() {
   const list = getHomeWorkspaces();
   const map = getRecentMap();
-  // Por defecto: la última usada (la más reciente de todas).
-  const last = list.slice().sort((a, b) => (map[b.id] || 0) - (map[a.id] || 0))[0];
+  // Por defecto: el último usado (HOME_WS_ACTIVE, o el más reciente de todos).
   const saved = localStorage.getItem(HOME_WS_ACTIVE);
-  return list.find(w => w.id === (document.getElementById('homeWsSelect')?.value || last?.id || saved)) || last || list[0];
+  const last = list.slice().sort((a, b) => (map[b.id] || 0) - (map[a.id] || 0))[0];
+  return list.find(w => w.id === saved) || last || list[0];
 }
 
 function renderHomeWorkspaceSelect() {
@@ -604,10 +608,45 @@ async function chooseHomeWorkspaceRooms() {
   document.getElementById('wsRoomsList').innerHTML = (d.rooms || []).map(rm => `
     <label style="display:flex;gap:10px;align-items:center;padding:8px 10px;background:#0a0e1d;border:1px solid #2a2a4a;border-radius:8px;cursor:pointer;">
       <input type="checkbox" data-room="${rm.id}" ${chosen.has(rm.id) ? 'checked' : ''}>
-      <span>${ROOM_ICONS[rm.type] || '🛠'} <b style="color:#e5e7eb;">${rm.name}</b>
+      <span style="flex:1;">${ROOM_ICONS[rm.type] || '🛠'} <b style="color:#e5e7eb;">${rm.name}</b>
       <span style="color:#777;font-size:.72rem;">· ${rm.type}</span></span>
+      <button type="button" class="ws-room-del" data-room-del="${rm.id}" data-room-name="${rm.name.replace(/"/g, '&quot;')}"
+              title="Borrar esta sala" style="background:none;border:none;color:#e74c3c;cursor:pointer;font-size:1rem;">🗑</button>
     </label>`).join('') || '<div style="color:#777;">No hay salas creadas.</div>';
+  // ＋ New room: el abanico de todos los tipos de sala (mismo del dashboard)
+  const fan = document.getElementById('wsNewRoomFan');
+  fan.innerHTML = Object.keys(ROOM_ROUTES).map(t =>
+    `<button type="button" class="btn-create-room ws-mini" data-new-type="${t}">${ROOM_ICONS[t] || '🛠'} ${t}</button>`).join('');
+  fan.querySelectorAll('button[data-new-type]').forEach(b => b.addEventListener('click', () => createRoomFromWs(b.dataset.newType)));
+  document.querySelectorAll('#wsRoomsList .ws-room-del').forEach(b => b.addEventListener('click', async (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (!confirm(`¿Borrar la sala «${b.dataset.roomName}»?`)) return;
+    const resp = await fetch(`/api/rooms/${b.dataset.roomDel}`, {
+      method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: USER_ID })
+    });
+    const res = await resp.json();
+    if (res.success) chooseHomeWorkspaceRooms(); else alert('❌ ' + (res.error || 'No se pudo borrar'));
+  }));
   document.getElementById('modal-ws-rooms').classList.add('open');
+}
+
+async function createRoomFromWs(type) {
+  const name = prompt(`Nombre de la nueva sala (${type}):`, `Nueva ${type}`);
+  if (!name) return;
+  const resp = await fetch('/api/rooms', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_id: USER_ID, room_type: type, name: name.trim() })
+  });
+  const d = await resp.json();
+  if (!d.success) { alert('❌ ' + (d.error || 'No se pudo crear')); return; }
+  // Añadirla al espacio activo y refrescar la lista
+  const active = activeHomeWorkspace();
+  const list = getHomeWorkspaces();
+  const w = list.find(x => x.id === active.id);
+  if (w) w.rooms = Array.from(new Set([...(w.rooms || []), d.room.id]));
+  saveHomeWorkspaces(list);
+  chooseHomeWorkspaceRooms();
 }
 function markAllWsRooms(v) {
   document.querySelectorAll('#wsRoomsList input[data-room]').forEach(i => { i.checked = v; });
@@ -628,18 +667,23 @@ async function load() {
   const data = await r.json();
   // Filtrar las salas por el espacio activo (rooms null = todas las salas)
   const activeWsCfg = activeHomeWorkspace();
-  if (activeWsCfg && Array.isArray(activeWsCfg.rooms) && activeWsCfg.rooms.length) {
+  // rooms === null → todas las salas; un array (aunque esté vacío) → solo esas
+  if (activeWsCfg && Array.isArray(activeWsCfg.rooms)) {
     const wanted = new Set(activeWsCfg.rooms);
-    data.rooms = (data.rooms || []).filter(rm => wanted.has(rm.id) || wanted.has(rm.type));
+    data.rooms = (data.rooms || []).filter(rm => wanted.has(rm.id));
   }
   const grid = document.getElementById('rooms');
   grid.innerHTML = '';
   if (!data.rooms || data.rooms.length === 0) {
+    const wsName = activeWsCfg?.name || 'este espacio';
     grid.innerHTML = `
       <div class="rooms-empty">
         <div style="font-size:2.4rem;">🏠</div>
-        <div>Todavía no tienes salas fijadas en tu inicio.</div>
-        <button class="btn-create-room" type="button" onclick="openModal()"><span>➕</span> New Room</button>
+        <div>«${wsName}» está vacío: elige desde 0 qué funciones tendrá.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+          <button class="btn-create-room" type="button" onclick="chooseHomeWorkspaceRooms()"><span>⚙</span> Elegir salas</button>
+          <button class="btn-create-room" type="button" onclick="openModal()"><span>➕</span> New Room</button>
+        </div>
       </div>
     `;
     return;
@@ -649,68 +693,20 @@ async function load() {
     div.className = 'card' + (room.enabled === false ? ' disabled' : '');
     const desc = (room.type === 'news' || room.type === 'briefing') ? (room.config?.sources?.map(s=>s.name).join(', ') || 'RSS') : room.type;
     
-    // Room actions: Play (enter) and Delete (trash)
-    const actionsHtml = room.enabled !== false ? `
-      <div class="room-actions">
-        <button class="room-action-btn play" data-room-id="${room.id}" title="Enter room">▶</button>
-        <button class="room-action-btn delete" data-room-id="${room.id}" title="Delete room">🗑</button>
-      </div>
-    ` : '';
-    
+    // Sin botones: clic en la tarjeta entra en la sala.
     div.innerHTML = `
       <div class="emoji">${ROOM_ICONS[room.type] || '🛠'}</div>
       <h2>${room.name}</h2>
       <p>${desc}</p>
-      ${actionsHtml}
     `;
     
     if (room.enabled !== false && ROOM_ROUTES[room.type]) {
-      div.onclick = (e) => {
-        // Don't navigate if clicking on action buttons
-        if (!e.target.closest('.room-action-btn')) {
-          location.href = roomUrl(room);
-        }
-      };
+      div.onclick = () => { location.href = roomUrl(room); };
     }
     
     document.getElementById('rooms').appendChild(div);
   }
   
-  // Add event listeners for action buttons
-  document.querySelectorAll('.room-action-btn.play').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const roomId = btn.dataset.roomId;
-      const room = data.rooms.find(r => r.id === roomId);
-      if (room && ROOM_ROUTES[room.type]) {
-        location.href = roomUrl(room);
-      }
-    });
-  });
-  
-  document.querySelectorAll('.room-action-btn.delete').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const roomId = btn.dataset.roomId;
-      if (confirm('Delete this room?')) {
-        try {
-          const resp = await fetch(`/api/rooms/${roomId}`, {
-            method: 'DELETE',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ user_id: USER_ID })
-          });
-          const data = await resp.json();
-          if (data.success) {
-            load(); // Refresh
-          } else {
-            alert('Error: ' + (data.error || 'Failed to delete room'));
-          }
-        } catch (err) {
-          alert('Error: ' + err.message);
-        }
-      }
-    });
-  });
 }
 renderHomeWorkspaceSelect();
 load();
