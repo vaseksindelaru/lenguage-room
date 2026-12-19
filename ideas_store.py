@@ -265,6 +265,7 @@ def create_project(name: str, brand: str = "", repo: str = "", description: str 
             "sources": [],
             "chat_history": [],
             "created_at": _now_iso(),
+            "priority": 0,
         }
         data.setdefault("projects", []).append(project)
         _save_unlocked(data)
@@ -281,6 +282,11 @@ def update_project(project_id: str, fields: Dict[str, Any]) -> Optional[Dict[str
         proj = next((p for p in data.get("projects", []) if p.get("id") == project_id), None)
         if not proj:
             return None
+        if "priority" in fields and fields["priority"] is not None:
+            try:
+                proj["priority"] = int(fields["priority"])
+            except (TypeError, ValueError):
+                raise ValueError("La prioridad debe ser un número entero")
         for k in ("name", "brand", "repo", "description", "drive_file_id", "drive_file_url", "drive_file_name"):
             if k in fields and fields[k] is not None:
                 val = str(fields[k]).strip()

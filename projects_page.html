@@ -90,6 +90,12 @@
   .proj-form-grid {
       display: grid; grid-template-columns: 1.2fr .7fr 1.5fr; gap: 8px; margin-bottom: 8px;
   }
+  .prio-chip {
+      background: rgba(227,179,65,0.14); border: 1px solid rgba(227,179,65,0.4);
+      color: #e3b341; padding: 3px 8px; border-radius: 7px; font-size: .72rem; font-weight: 700;
+      cursor: pointer; user-select: none;
+  }
+  .prio-chip:hover { background: rgba(227,179,65,0.26); }
   .pin-btn {
       background: rgba(88,101,242,0.14); border: 1px solid rgba(88,101,242,0.35);
       color: #c8d0ff; padding: 3px 8px; border-radius: 7px; font-size: .74rem; font-weight: 700;
@@ -234,10 +240,16 @@
   <header class="page-header">
     <div>
       <h1>📁 Proyectos</h1>
-      <p>Cada proyecto con su pinche 📌 para llevarlo al inicio, su documentación y su equipo de expertos</p>
     </div>
     <div class="header-right">
-      <a class="btn-secondary btn-sm" href="/ideas" style="text-decoration:none;padding:6px 12px;border-radius:7px;font-weight:600;">💡 Ir a Ideas</a>
+      <input type="search" id="projectSearch" placeholder="🔎 Buscar proyecto…" oninput="renderProjects()" style="width:210px;">
+      <select id="projectSort" onchange="renderProjects()" title="Ordenar proyectos">
+        <option value="priority">Prioridad</option>
+        <option value="created">Fecha de creación</option>
+        <option value="recent">Recientes</option>
+        <option value="az">A – Z</option>
+        <option value="za">Z – A</option>
+      </select>
     </div>
   </header>
 
@@ -589,7 +601,24 @@ async function renderProjects() {
     (data.rooms || []).forEach(rm => { if (rm.type === 'projects' && rm.config?.project_id) pinned.add(rm.config.project_id); });
   } catch (e) {}
   const grid = document.getElementById('projectsGrid');
-  grid.innerHTML = projs.map(p => {
+  // buscador + orden
+  const q = (document.getElementById('projectSearch')?.value || '').trim().toLowerCase();
+  const sortBy = document.getElementById('projectSort')?.value || 'priority';
+  const prio = p => Number(p.priority ?? 0) || 0;
+  const created = p => Date.parse(p.created_at || '') || 0;
+  const cmp = {
+    priority: (a, b) => prio(b) - prio(a) || created(b) - created(a),
+    created: (a, b) => created(a) - created(b) || a.name.localeCompare(b.name),
+    recent: (a, b) => created(b) - created(a),
+    az: (a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }),
+    za: (a, b) => b.name.localeCompare(a.name, 'es', { sensitivity: 'base' }),
+  }[sortBy] || ((a, b) => prio(b) - prio(a));
+  const shown = projs
+    .filter(p => !q || [p.name, p.id, p.brand, p.description, p.repo].some(v => String(v || '').toLowerCase().includes(q)))
+    .slice()
+    .sort(cmp);
+  if (q) document.getElementById('projectsCountBadge').textContent = `${shown.length}/${projs.length}`;
+  grid.innerHTML = shown.map(p => {
     const count = storeData.ideas.filter(i => i.project_id === p.id).length;
     const isPinned = pinned.has(p.id);
     return `
@@ -597,6 +626,7 @@ async function renderProjects() {
         <div class="proj-card-head">
           <span class="proj-name">${esc(p.name)}</span>
           <span style="display:flex;gap:5px;align-items:center;">
+            <span class="prio-chip" title="Prioridad (clic para subir, Alt+clic para bajar)" onclick="event.stopPropagation();changePriority('${esc(p.id)}', event.altKey ? -1 : 1)">★ ${prio(p)}</span>
             <button type="button" class="pin-btn ${isPinned ? 'pinned' : ''}" title="${isPinned ? 'Ya está en el inicio' : 'Añadir al inicio (rooms)'}" onclick="event.stopPropagation();pinProjectToRooms('${esc(p.id)}')">📌</button>
             <span class="badge badge-proj">${esc(p.brand || p.id)}</span>
           </span>
@@ -609,7 +639,25 @@ async function renderProjects() {
         </div>
       </div>
     `;
-  }).join('') || '<div class="empty-box">Todavía no hay proyectos.</div>';
+  }).join('') || (q
+    ? `<div class="empty-box">Ningún proyecto coincide con «${esc(q)}».</div>`
+    : '<div class="empty-box">Todavía no hay proyectos.</div>');
+}
+
+async function changePriority(pid, delta) {
+  const project = storeData.projects.find(p => p.id === pid);
+  if (!project) return;
+  const next = Math.max(0, (Number(project.priority ?? 0) || 0) + delta);
+  try {
+    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(pid)}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ priority: next }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) { showToast('❌ ' + (d.error || 'Error'), true); return; }
+    project.priority = d.project.priority;
+    renderProjects();
+  } catch (e) { showToast('❌ ' + e.message, true); }
 }
 
 async function pinProjectToRooms(pid) {
