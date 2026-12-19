@@ -246,8 +246,8 @@
       <button class="modal-close" onclick="document.getElementById('modal-ws-rooms').classList.remove('open')">&times;</button>
     </div>
     <p style="color:#888;font-size:.84rem;margin-bottom:14px;">Marca qué salas aparecen en este espacio de inicio. Sin marcar ninguna, se muestran todas.</p>
-    <div class="ws-new-list">
-      <div class="new-room-menu-title">Crear sala</div>
+    <details class="ws-new-list" id="wsAddRoom">
+      <summary class="new-room-menu-title" style="cursor:pointer;">Add room</summary>
       <a data-route="/news" data-room-type="news">📰 Briefing <span>resumen de noticias</span></a>
       <a data-route="/chat" data-room-type="chat">💬 Chat <span>práctica de inglés</span></a>
       <a data-route="/dictionary" data-room-type="dictionary">📖 Dictionary <span>vocabulario</span></a>
@@ -260,7 +260,7 @@
       <a class="disabled">📚 Library <span>próximamente</span></a>
       <a class="disabled">❤️ Health <span>próximamente</span></a>
       <a class="disabled">🎮 Games <span>próximamente</span></a>
-    </div>
+    </details>
     <div id="wsRoomsList" style="display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto;"></div>
     <div style="display:flex;gap:8px;margin-top:14px;">
       <button class="btn-create-room" onclick="saveHomeWorkspaceRooms()">💾 Guardar</button>
