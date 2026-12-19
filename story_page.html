@@ -67,7 +67,8 @@
 </head>
 <body>
   <nav class="top-nav" id="top-nav" data-active="story"></nav>
-  <script src="/static/nav.js"></script>
+  <script src="/static/nav_submenu.js"></script>
+<script src="/static/nav.js"></script>
 
   <div id="story-overlay-host">
     <div id="story-boot">⏳ Cargando SCENEBUILDER.EXE…</div>
@@ -143,13 +144,16 @@
 
 <script type="module">
   import { SceneBuilderUI } from '/static/story/SceneBuilderUI.js';
+  // ?new=1 (desde el submenú de Story): abre directamente «Crear nueva escena».
+  window.__krk9WantNewScene = new URLSearchParams(location.search).get('new') === '1';
 
   (async () => {
     const boot = document.getElementById('story-boot');
     try {
       const builder = new SceneBuilderUI();
       window.__sceneBuilder = builder;
-      builder.open({ hostScene: { input: { keyboard: { enabled: true } } }, source: 'krk9-story' });
+      builder.open({ hostScene: { input: { keyboard: { enabled: true } } }, source: 'krk9-story',
+                     initialTab: window.__krk9WantNewScene ? 'new' : null });
       boot?.classList.add('hidden');
     } catch (e) {
       console.error(e);

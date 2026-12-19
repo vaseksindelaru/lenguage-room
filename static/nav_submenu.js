@@ -1,0 +1,91 @@
+/**
+ * Submenú de hover para la barra KRK-9 (se usa desde nav.js).
+ * Cada módulo con variedad muestra, al pasar el cursor, la lista de sus
+ * elementos reales y una entrada «＋ Crear …» que lleva a la página con el
+ * formulario ya abierto.
+ */
+(function () {
+    const USER_ID = 'legacy_vaclav';
+    const CACHE_TTL = 20000;
+    const cache = {}; // id -> {at, items}
+
+    const HUB = {
+        projects: { title: 'Proyectos', route: '/projects', create: 'Crear proyecto', api: '/api/ideas/data', pick: d => (d.projects || []).map(p => ({ name: p.name, href: `/projects?project=${encodeURIComponent(p.id)}` })) },
+        ideas:    { title: 'Ideas',    route: '/ideas',    create: 'Crear idea',     api: '/api/ideas/data', pick: d => (d.ideas || []).map(i => ({ name: i.title || i.id, href: `/ideas?idea=${encodeURIComponent(i.id)}` })) },
+        news:     { title: 'Noticias', route: '/news',     create: 'Crear canal',    api: '/api/news/config?user_id=' + USER_ID, pick: d => ((d.config || d).sources || []).filter(s => s.enabled !== false).map(s => ({ name: s.name, href: '/news-config' })) },
+        story:    { title: 'Story',    route: '/story',    create: 'Crear historia', local: 'rw_scene_builder_custom_scenes', pickRaw: raw => { try { const a = JSON.parse(raw); return (Array.isArray(a) ? a : Object.values(a || {})).map(s => ({ name: s.title || s.name || s.id, href: '/story' })); } catch (e) { return []; } } },
+        chat:     { title: 'Chat',     route: '/chat',     create: 'Nueva sala',     api: '/api/rooms?user_id=' + USER_ID, pick: d => (d.rooms || []).filter(r => r.type === 'chat' || r.type === 'conversation').map(r => ({ name: r.name, href: '/chat' })) },
+        charts:   { title: 'Charts',   route: '/charts',   create: 'Añadir valor',   api: '/api/charts/symbols', pick: d => (d.symbols || []).map(s => ({ name: `${s.symbol}${s.name && s.name !== s.symbol ? ' · ' + s.name : ''}`, href: `/charts?symbol=${encodeURIComponent(s.symbol)}` })) },
+        dictionary: { title: 'Dictionary', route: '/dictionary', create: 'Crear lista', local: 'dictionaryLists', pickRaw: raw => { try { const d = JSON.parse(raw); return ['default', ...((d.lists || []).map(l => l.name))].map(n => ({ name: n, href: '/dictionary' })); } catch (e) { return []; } } },
+        calendar: { title: 'Calendar', route: '/calendar', create: 'Nuevo evento', api: '/api/calendar/events?user_id=' + USER_ID, pick: d => (d.events || []).slice(0, 6).map(e => ({ name: e.summary || e.title, href: '/calendar' })) },
+        mail:     { title: 'Correos',  route: '/mail',     create: 'Escribir / enviar', api: '/api/mail/mailboxes', pick: d => (Array.isArray(d) ? d : d.mailboxes || []).slice(0, 6).map(m => ({ name: String(m.name || m).replace(/^raw_/, ''), href: '/mail' })) },
+    };
+
+    // La barra llama «Briefing» a /news: mismo grupo.
+    HUB.briefing = HUB.news;
+
+    async function fetchItems(id) {
+        const hub = HUB[id];
+        if (!hub) return [];
+        if (hub.local) return hub.pickRaw(localStorage.getItem(hub.local) || '');
+        const hit = cache[id];
+        if (hit && Date.now() - hit.at < CACHE_TTL) return hit.items;
+        try {
+            const r = await fetch(hub.api);
+            const d = await r.json();
+            const items = hub.pick(d).slice(0, 12);
+            cache[id] = { at: Date.now(), items };
+            return items;
+        } catch (e) {
+            return (hit && hit.items) || [];
+        }
+    }
+
+    function buildPanel(hub, items) {
+        const rows = items.length
+            ? items.map(it => `<a href="${it.href}" class="krk9-sub-item">${escapeHtml(it.name)}</a>`).join('')
+            : '<span class="krk9-sub-empty">Aún no hay elementos</span>';
+        return `
+            <div class="krk9-sub-head">${hub.title} <span class="krk9-sub-count">${items.length}</span></div>
+            <div class="krk9-sub-list">${rows}</div>
+            <a href="${hub.route}" class="krk9-sub-create">＋ ${hub.create}</a>
+        `;
+    }
+
+    function escapeHtml(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function attach(link, id, panel) {
+        const hub = HUB[id];
+        if (!hub) return;
+        let hideTimer = null;
+        let built = false;
+
+        const show = () => {
+            clearTimeout(hideTimer);
+            // Solo un submenú abierto a la vez.
+            document.querySelectorAll('.krk9-submenu.open').forEach(p => { if (p !== panel) p.classList.remove('open'); });
+            if (!built) {
+                built = true;
+                panel.innerHTML = '<div class="krk9-sub-loading">Cargando…</div>';
+                fetchItems(id).then(items => { panel.innerHTML = buildPanel(hub, items); });
+            }
+            const rect = link.getBoundingClientRect();
+            panel.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 260)) + 'px';
+            panel.style.top = (rect.bottom + 4) + 'px';
+            panel.classList.add('open');
+        };
+        const hide = () => { hideTimer = setTimeout(() => panel.classList.remove('open'), 180); };
+
+        link.classList.add('has-sub');
+        link.addEventListener('mouseenter', show);
+        link.addEventListener('focus', show);
+        link.addEventListener('mouseleave', hide);
+        panel.addEventListener('mouseenter', () => clearTimeout(hideTimer));
+        panel.addEventListener('mouseleave', hide);
+        // Clic corto en el módulo sigue abriendo la página completa.
+    }
+
+    window.KRK9_SUBMENU = { HUB, attach, fetchItems, buildPanel };
+})();

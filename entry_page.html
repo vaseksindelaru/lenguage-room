@@ -226,11 +226,28 @@
       .room-type-grid { grid-template-columns: 1fr; }
       .modal-card { width: 95%; padding: 16px; }
   }
+  /* ── New Room desplegable ─────────────── */
+  .new-room-wrap { position: relative; }
+  .new-room-menu {
+      position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; width: 250px;
+      background: #10152b; border: 1px solid #3b4275; border-radius: 10px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.5); padding: 6px; max-height: 380px; overflow-y: auto;
+  }
+  .new-room-menu-title { color: #9aa4c0; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 5px 8px 7px; }
+  .new-room-menu a {
+      display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+      color: #dbe2ff; text-decoration: none; padding: 7px 8px; border-radius: 6px; font-size: .84rem; cursor: pointer;
+  }
+  .new-room-menu a span { color: #777; font-size: .7rem; white-space: nowrap; }
+  .new-room-menu a:hover { background: rgba(88,101,242,.22); color: #fff; }
+  .new-room-menu a.disabled { opacity: .45; cursor: not-allowed; }
+  .new-room-menu a.disabled:hover { background: none; }
 </style>
 </head>
 <body>
 <!-- ─── Top Navigation Bar ─────────────────────── -->
 <nav class="top-nav" id="top-nav" data-active="rooms" data-hide-rooms="true"></nav>
+<script src="/static/nav_submenu.js"></script>
 <script src="/static/nav.js"></script>
 
 <header class="home-header">
@@ -238,7 +255,24 @@
     <h1 id="page-title">🎧 KRK-9 · Rooms</h1>
     <p>Tus salas de práctica y aprendizaje</p>
   </div>
-  <button class="btn-create-room" id="btn-new-room"><span>➕</span> New Room</button>
+  <div class="new-room-wrap" id="new-room-wrap">
+    <button class="btn-create-room" id="btn-new-room" aria-expanded="false"><span>➕</span> New Room <span style="font-size:.7rem;opacity:.8">▾</span></button>
+    <div class="new-room-menu" id="new-room-menu" hidden>
+      <div class="new-room-menu-title">Crear sala</div>
+      <a data-route="/news">📰 Briefing <span>resumen de noticias</span></a>
+      <a data-route="/chat">💬 Chat <span>práctica de inglés</span></a>
+      <a data-route="/dictionary">📖 Dictionary <span>vocabulario</span></a>
+      <a data-route="/story">📜 Story <span>SCENEBUILDER</span></a>
+      <a data-route="/ideas">💡 Ideas <span>ideas y LLM</span></a>
+      <a data-route="/projects">📁 Proyectos <span>docs y expertos</span></a>
+      <a data-route="/charts">📈 Charts <span>gráficos</span></a>
+      <a data-route="/calendar">📅 Calendar <span>Google Calendar</span></a>
+      <a data-route="/mail">📧 Correos <span>Gmail</span></a>
+      <a class="disabled">📚 Library <span>próximamente</span></a>
+      <a class="disabled">❤️ Health <span>próximamente</span></a>
+      <a class="disabled">🎮 Games <span>próximamente</span></a>
+    </div>
+  </div>
 </header>
 
 <div class="rooms" id="rooms"></div>
@@ -359,7 +393,22 @@ function closeModal() {
     document.querySelectorAll('.room-type-card').forEach(c => c.classList.remove('selected'));
 }
 
-btnNewRoom.addEventListener('click', openModal);
+// New Room = lista desplegable con todas las opciones (el modal queda como respaldo).
+const newRoomMenu = document.getElementById('new-room-menu');
+function toggleNewRoomMenu(force) {
+    const open = force !== undefined ? force : newRoomMenu.hidden;
+    newRoomMenu.hidden = !open;
+    btnNewRoom.setAttribute('aria-expanded', String(open));
+}
+btnNewRoom.addEventListener('click', (e) => { e.stopPropagation(); toggleNewRoomMenu(); });
+document.addEventListener('click', (e) => {
+    if (!document.getElementById('new-room-wrap').contains(e.target)) toggleNewRoomMenu(false);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleNewRoomMenu(false); });
+newRoomMenu.querySelectorAll('a[data-route]').forEach(a => {
+    a.addEventListener('click', () => { location.href = a.dataset.route; });
+});
+if (new URLSearchParams(location.search).get('new') === 'room') toggleNewRoomMenu(true);
 modalClose.addEventListener('click', closeModal);
 
 document.querySelectorAll('.room-type-card').forEach(card => {

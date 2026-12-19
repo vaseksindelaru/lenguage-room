@@ -23,6 +23,9 @@
         { id: 'games',      label: '🎮 Games',      href: '#', disabled: true },
     ];
 
+    // Módulos con variedad: al pasar el cursor despliegan su lista real + «Crear».
+    const WITH_SUBMENU = new Set(['projects', 'ideas', 'news', 'briefing', 'story', 'chat', 'charts', 'dictionary', 'calendar', 'mail']);
+
     function injectStyles() {
         if (document.getElementById('krk9-nav-styles')) return;
         const style = document.createElement('style');
@@ -97,6 +100,33 @@
             }
             .krk9-nav-show:hover { background: #5865f2; color: #fff; border-color: #5865f2; }
             .krk9-nav-show.visible { display: inline-flex; }
+            .top-nav .nav-links a.has-sub::after { content: '▾'; margin-left: 4px; font-size: .62rem; opacity: .7; }
+            .krk9-submenu {
+                position: fixed; z-index: 1002; width: 250px; max-height: 340px; overflow-y: auto;
+                background: #10152b; border: 1px solid #3b4275; border-radius: 10px;
+                box-shadow: 0 10px 30px rgba(0,0,0,.5); padding: 6px;
+                display: none; font-size: .8rem;
+            }
+            .krk9-submenu.open { display: block; }
+            .krk9-sub-head {
+                display: flex; justify-content: space-between; align-items: center;
+                color: #9aa4c0; font-size: .68rem; font-weight: 700; text-transform: uppercase;
+                letter-spacing: .05em; padding: 5px 8px 7px;
+            }
+            .krk9-sub-count { background: #2a2a4a; color: #cfd6ff; border-radius: 999px; padding: 1px 7px; }
+            .krk9-sub-list { display: flex; flex-direction: column; }
+            .krk9-sub-item {
+                color: #dbe2ff; text-decoration: none; padding: 6px 8px; border-radius: 6px;
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+            }
+            .krk9-sub-item:hover { background: rgba(88,101,242,.22); color: #fff; }
+            .krk9-sub-empty, .krk9-sub-loading { color: #777; padding: 6px 8px; }
+            .krk9-sub-create {
+                display: block; margin-top: 4px; padding: 7px 8px; border-radius: 6px;
+                color: #7983f5; font-weight: 600; text-decoration: none;
+                border-top: 1px solid #2a2a4a;
+            }
+            .krk9-sub-create:hover { background: rgba(88,101,242,.18); color: #fff; }
             @media (max-width: 760px) {
                 .top-nav { padding: 6px 10px; gap: 6px; }
                 .top-nav .nav-links {
@@ -149,6 +179,22 @@
                 <button type="button" class="krk9-nav-toggle" id="krk9-nav-hide" title="Ocultar barra">▲ Ocultar</button>
             </div>
         `;
+
+        // Submenús de hover (si nav_submenu.js está cargado)
+        if (window.KRK9_SUBMENU) {
+            host.querySelectorAll('.module-btn[data-section]').forEach(link => {
+                const id = link.dataset.section;
+                if (!WITH_SUBMENU.has(id)) return;
+                let panel = document.getElementById('krk9-submenu-' + id);
+                if (!panel) {
+                    panel = document.createElement('div');
+                    panel.id = 'krk9-submenu-' + id;
+                    panel.className = 'krk9-submenu';
+                    document.body.appendChild(panel);
+                }
+                window.KRK9_SUBMENU.attach(link, id, panel);
+            });
+        }
 
         let showBtn = document.getElementById('krk9-nav-show');
         if (!showBtn) {

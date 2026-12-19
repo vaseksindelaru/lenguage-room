@@ -197,6 +197,7 @@
 </div>
 <div class="toast" id="toast"></div>
 
+<script src="/static/nav_submenu.js"></script>
 <script src="/static/nav.js"></script>
 <script>
 const USER_ID = 'legacy_vaclav';
@@ -613,7 +614,17 @@ bindSeg('limitSeg', b => { chartOpts.limit = parseInt(b.dataset.limit, 10); if (
     });
 })();
 
-loadSymbols().then(() => { loadChart(); loadSubprojects(); });
+loadSymbols().then(() => {
+    const q = new URLSearchParams(location.search);
+    const sym = (q.get('symbol') || '').toUpperCase();
+    if (sym && symbols.some(s => s.symbol === sym)) {
+        current.symbol = sym;
+        document.getElementById('symbolSelect').value = sym;
+    }
+    loadChart();
+    loadSubprojects();
+    if (q.get('new') === '1') setTimeout(() => document.getElementById('newSymbol')?.focus(), 600);
+});
 </script>
 </body>
 </html>

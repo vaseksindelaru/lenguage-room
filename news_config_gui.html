@@ -179,9 +179,19 @@
 <body>
 <!-- ─── Top Nav ─────────────────────── -->
 <nav class="top-nav" id="top-nav" data-active="briefing"></nav>
+<script>
+  // ?tab=sources (desde el submenú de Noticias): abre la pestaña de fuentes.
+  document.addEventListener('DOMContentLoaded', () => {
+    const t = new URLSearchParams(location.search).get('tab');
+    if (!t) return;
+    const btn = document.querySelector(`.tab[data-tab="${t}"]`);
+    if (btn) { btn.click(); btn.scrollIntoView({ block: 'center' }); }
+  });
+</script>
 <template id="nav-extra-template">
     <a href="/news-config" class="active">⚙️ Config</a>
 </template>
+<script src="/static/nav_submenu.js"></script>
 <script src="/static/nav.js"></script>
 
 <div class="container">
