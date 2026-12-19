@@ -25,6 +25,7 @@
             { id: 'mail',       label: '📧 Correos',    href: '/mail' },
         ],
         [
+            { id: 'assistant',  label: '🦜 Puente',     href: '/assistant' },
             { id: 'library',    label: '📚 Library',    href: '#', disabled: true },
             { id: 'games',      label: '🎮 Games',      href: '#', disabled: true },
         ],

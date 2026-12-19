@@ -326,7 +326,8 @@
       <button class="modal-close" onclick="document.getElementById('modal-ws-rooms').classList.remove('open')">&times;</button>
     </div>
     <div class="ws-new-list" id="wsAddRoom">
-      <div id="wsGroupList"></div>
+      <a data-route="/assistant" style="border-color:#facc15;">🦜 Puente de mando <span>asistente KRK-9</span></a>
+      <div id="wsGroupList" style="margin-top:6px;"></div>
       <button type="button" class="btn-create-room ws-mini" id="wsAddSelected" style="margin-top:8px;">➕ Añadir al espacio</button>
     </div>
   </div>
@@ -338,7 +339,7 @@
 
 <script>
 const USER_ID = 'legacy_vaclav';
-const ROOM_ICONS = { conversation: '💬', chat: '💬', news: '📰', briefing: '📰', assistant: '🤖', dictionary: '📖', ideas: '💡', projects: '📁', story: '📜', charts: '📈', calendar: '📅', mail: '📧', custom: '🛠' };
+const ROOM_ICONS = { conversation: '💬', chat: '💬', news: '📰', briefing: '📰', assistant: '🦜', dictionary: '📖', ideas: '💡', projects: '📁', story: '📜', charts: '📈', calendar: '📅', mail: '📧', custom: '🛠' };
 const ROOM_ROUTES = { 
     conversation: '/chat', 
     chat: '/chat',
@@ -355,6 +356,11 @@ const ROOM_ROUTES = {
     games: '/games',
     assistant: '/assistant' 
 };
+
+// Enlaces directos del panel Add (p.ej. 🦜 Puente de mando): solo navegan.
+document.querySelectorAll('#wsAddRoom a[data-route]:not([data-room-type])').forEach(a => {
+    a.addEventListener('click', () => { location.href = a.dataset.route; });
+});
 
 // ─── Add room: el abanico completo de subsalas de todos los módulos ──────────
 const WS_GROUPS = [
