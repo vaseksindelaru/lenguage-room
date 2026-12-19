@@ -95,27 +95,22 @@
       <select id="symbolSelect"></select>
     </div>
     <div>
-      <label>Temporalidad</label>
+      <label>Periodo</label>
       <div class="seg" id="rangeSeg">
         <button data-range="1d">1D</button>
         <button data-range="5d">5D</button>
         <button data-range="1mo" class="active">1M</button>
         <button data-range="1y">1A</button>
       </div>
-      <div class="seg" id="intervalSeg" style="margin-top:8px">
-        <span style="color:#888;font-size:.7rem;align-self:center;margin-right:4px">Temporalidad</span>
+    </div>
+    <div>
+      <label>Temporalidad</label>
+      <div class="seg" id="intervalSeg">
         <button data-interval="60m" class="active">1h</button>
         <button data-interval="4h">4h</button>
         <button data-interval="1d">1 día</button>
         <button data-interval="1wk">1 semana</button>
         <button data-interval="1mo">1 mes</button>
-      </div>
-    </div>
-    <div>
-      <label>Tipo</label>
-      <div class="seg" id="typeSeg">
-        <button data-type="candles" class="active">Velas</button>
-        <button data-type="line">Línea</button>
       </div>
     </div>
     <div style="margin-left:auto;display:flex;gap:6px;align-items:flex-end;">
@@ -175,8 +170,8 @@
         <label>Nº de puntos</label>
         <div class="seg" id="limitSeg">
           <button data-limit="40">40</button>
-          <button data-limit="80" class="active">80</button>
-          <button data-limit="0">Todos</button>
+          <button data-limit="80">80</button>
+          <button data-limit="0" class="active">Todos</button>
         </div>
       </div>
     </div>
@@ -284,7 +279,7 @@ async function loadChart() {
     }
 }
 
-let chartOpts = { style: 'candles', indicator: '', volume: false, candleWidth: 0.6, height: 380, limit: 80 };
+let chartOpts = { style: 'candles', indicator: '', volume: false, candleWidth: 0.6, height: 380, limit: 0 };
 
 function setCandleWidth(v) { chartOpts.candleWidth = parseFloat(v); if (lastData) renderChart(lastData); }
 
@@ -565,6 +560,9 @@ document.getElementById('rangeSeg').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     document.querySelectorAll('#rangeSeg button').forEach(x => x.classList.toggle('active', x === b));
     current.range = b.dataset.range;
+    const best = current.range === '1y' ? '1d' : '60m';
+    current.interval = best;
+    document.querySelectorAll('#intervalSeg button').forEach(x => x.classList.toggle('active', x.dataset.interval === best));
     loadChart();
 });
 document.getElementById('intervalSeg').addEventListener('click', e => {
