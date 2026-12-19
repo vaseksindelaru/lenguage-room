@@ -240,6 +240,7 @@
         <button class="tab" data-tab="agent"><span class="tab-icon">🧠</span> Agent</button>
         <button class="tab" data-tab="output"><span class="tab-icon">📋</span> Output</button>
         <button class="tab" data-tab="advanced"><span class="tab-icon">⚙️</span> Advanced</button>
+        <button class="tab" data-tab="functions"><span class="tab-icon">🧩</span> Funciones</button>
     </div>
 
     <!-- ════════ Sources Panel (unified) ════════ -->
@@ -569,6 +570,20 @@
     </div>
 
     <!-- ════════ Advanced Panel ════════ -->
+    <div class="panel" id="panel-functions">
+        <div class="sources-card">
+            <div class="sources-card-title">🧩 Funciones de este espacio</div>
+            <p class="sources-hint">Elige qué partes del panel principal se muestran en este espacio de noticias. Cada espacio guarda su propia combinación.</p>
+            <div id="functionsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+            <div style="margin-top:14px;display:flex;gap:8px;">
+                <button class="btn btn-primary" onclick="saveFunctions()">💾 Guardar funciones</button>
+                <button class="btn btn-secondary" onclick="selectAllFunctions(true)">Todas</button>
+                <button class="btn btn-secondary" onclick="selectAllFunctions(false)">Ninguna</button>
+            </div>
+            <p class="sources-hint" id="functionsStatus" style="margin-top:10px;"></p>
+        </div>
+    </div>
+
     <div class="panel" id="panel-advanced">
         <div class="section">
             <div class="section-title">Scheduling</div>
@@ -1003,6 +1018,7 @@ function populateForm(cfg) {
 
     // Sources
     renderSourceList(cfg.sources || []);
+    renderFunctions(cfg);
     renderSourceOrder();
 }
 
@@ -1394,6 +1410,47 @@ async function loadInterests() {
 
 // ─── Helpers ─────────────────────────
 function esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+
+// ─── Funciones del espacio: cada una se puede activar o no ───
+const SPACE_FUNCTIONS = [
+    { id: 'editorial',   label: '📰 Resumen editorial', hint: 'La edición de noticias con ranking de IBBEX.' },
+    { id: 'discovery',   label: '🎥💡🤖 Descubrimiento', hint: 'Secciones de videos, repos, modelos y tus referencias.' },
+    { id: 'player',      label: '🔊 Lectura en voz alta', hint: 'Reproductor para escuchar el resumen.' },
+    { id: 'feedback',    label: '👍👎 Feedback', hint: 'Valorar noticias para ajustar el perfil del espacio.' },
+    { id: 'chat',        label: '💬 Chat de seguimiento', hint: 'Preguntar al agente sobre la última edición.' },
+    { id: 'profile',     label: '📊 Perfil de preferencias', hint: 'Línea con los temas que más pesan.' },
+    { id: 'pin',         label: '📌 Añadir al inicio', hint: 'Colgar este espacio como sala en el inicio.' },
+];
+
+function renderFunctions(cfg) {
+    const on = new Set((cfg?.ui?.functions) || SPACE_FUNCTIONS.map(f => f.id));
+    const box = document.getElementById('functionsList');
+    if (!box) return;
+    box.innerHTML = SPACE_FUNCTIONS.map(f => `
+        <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;padding:8px 10px;background:#0a0e1d;border:1px solid #2a2a4a;border-radius:8px;">
+          <input type="checkbox" data-fn="${f.id}" ${on.has(f.id) ? 'checked' : ''} style="margin-top:3px;">
+          <span><b style="color:#e5e7eb;font-size:.85rem;">${f.label}</b><br>
+          <span style="color:#888;font-size:.75rem;">${f.hint}</span></span>
+        </label>`).join('');
+}
+
+function selectAllFunctions(v) {
+    document.querySelectorAll('#functionsList input[data-fn]').forEach(i => { i.checked = v; });
+}
+
+async function saveFunctions() {
+    const fns = Array.from(document.querySelectorAll('#functionsList input[data-fn]')).filter(i => i.checked).map(i => i.dataset.fn);
+    currentConfig = currentConfig || {};
+    currentConfig.ui = { ...(currentConfig.ui || {}), functions: fns };
+    const r = await fetch('/api/news/config', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: USER_ID, room_id: activeWorkspaceId, config: currentConfig }),
+    });
+    const d = await r.json();
+    document.getElementById('functionsStatus').textContent = d.ok
+        ? `✅ Guardado en este espacio: ${fns.length} funciones activas.`
+        : `❌ ${d.error || 'No se pudo guardar'}`;
+}
 
 // Init
 loadWorkspaces().then(() => loadConfig());

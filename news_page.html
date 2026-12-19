@@ -256,9 +256,32 @@ async function loadWorkspaces() {
 
 function openWorkspaceConfig() { location.href = `/news-config?ws=${encodeURIComponent(activeWs)}`; }
 
+// Cada espacio decide qué funciones del panel se ven (pestaña Funciones en Configuración).
+const ALL_FUNCTIONS = ['editorial', 'discovery', 'player', 'feedback', 'chat', 'profile', 'pin'];
+async function applyWorkspaceFunctions() {
+    let fns = ALL_FUNCTIONS;
+    try {
+        const r = await fetch(`/api/news/config?user_id=${USER_ID}&room_id=${encodeURIComponent(activeWs)}`);
+        const cfg = (await r.json()).config || {};
+        if (Array.isArray(cfg.ui?.functions)) fns = cfg.ui.functions;
+    } catch (e) { /* si falla, se muestran todas */ }
+    const on = new Set(fns);
+    const show = (id, visible) => { const el = document.getElementById(id); if (el) el.style.display = visible ? '' : 'none'; };
+    show('ibbexItems', on.has('editorial'));
+    show('ibbexExtra', on.has('discovery'));
+    show('btnIbbexDiscover', on.has('discovery'));
+    show('ibbexPlayer', on.has('player'));
+    show('btnPin', on.has('pin'));
+    show('ibbexProfile', on.has('profile'));
+    show('ibbexChatBox', on.has('chat'));
+    // El feedback vive en cada noticia: se oculta al renderizar.
+    window.__wsFeedback = on.has('feedback');
+}
+
 async function switchWorkspace(id) {
     activeWs = id;
     history.replaceState(null, '', `/news?ws=${encodeURIComponent(id)}`);
+    await applyWorkspaceFunctions();
     ibbexLoadLatest();
 }
 
@@ -777,7 +800,7 @@ window.addEventListener('resize', syncStickyPanelOffset);
 document.addEventListener('krk9:navchange', syncStickyPanelOffset);
 syncStickyPanelOffset();
 
-loadWorkspaces().then(() => ibbexLoadLatest());
+loadWorkspaces().then(async () => { await applyWorkspaceFunctions(); ibbexLoadLatest(); });
 ibbexLoadProfile();
 </script>
 
