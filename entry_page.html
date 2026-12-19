@@ -192,6 +192,8 @@
       .modal-card { width: 95%; padding: 16px; }
   }
   /* ── New Room desplegable ─────────────── */
+  .ws-group { background: #0d1224; border: 1px solid #232a4d; border-radius: 8px; padding: 4px 6px; margin-bottom: 5px; }
+  .ws-group summary { cursor: pointer; color: #c9d2f0; font-size: .82rem; font-weight: 700; padding: 5px 4px; }
   .ws-sub-picker { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; padding: 10px; background: #0d1224; border: 1px solid #3b4275; border-radius: 8px; }
   .ws-sub-head { display: flex; justify-content: space-between; align-items: center; color: #e5e7eb; font-size: .84rem; font-weight: 700; }
   .ws-sub-close { background: none; border: none; color: #888; cursor: pointer; font-size: .9rem; }
@@ -274,18 +276,8 @@
       <button class="modal-close" onclick="document.getElementById('modal-ws-rooms').classList.remove('open')">&times;</button>
     </div>
     <div class="ws-new-list" id="wsAddRoom">
-      <a data-route="/news" data-room-type="news">📰 Briefing <span>resumen de noticias</span></a>
-      <a data-route="/chat" data-room-type="chat">💬 Chat <span>práctica de inglés</span></a>
-      <a data-route="/dictionary" data-room-type="dictionary">📖 Dictionary <span>vocabulario</span></a>
-      <a data-route="/story" data-room-type="story">📜 Story <span>SCENEBUILDER</span></a>
-      <a data-route="/ideas" data-room-type="ideas">💡 Ideas <span>ideas y LLM</span></a>
-      <a data-route="/projects" data-room-type="projects">📁 Proyectos <span>docs y expertos</span></a>
-      <a data-route="/charts" data-room-type="charts">📈 Charts <span>gráficos</span></a>
-      <a data-route="/calendar" data-room-type="calendar">📅 Calendar <span>Google Calendar</span></a>
-      <a data-route="/mail" data-room-type="mail">📧 Correos <span>Gmail</span></a>
-      <a class="disabled">📚 Library <span>próximamente</span></a>
-      <a class="disabled">❤️ Health <span>próximamente</span></a>
-      <a class="disabled">🎮 Games <span>próximamente</span></a>
+      <div id="wsGroupList"></div>
+      <button type="button" class="btn-create-room ws-mini" id="wsAddSelected" style="margin-top:8px;">➕ Añadir al espacio</button>
     </div>
     <div class="ws-new-list" id="wsDelRoom" hidden>
       <div id="wsDelFan"></div>
@@ -319,84 +311,71 @@ const ROOM_ROUTES = {
     assistant: '/assistant' 
 };
 
-// ─── Add room: elegir tipo y marcar sus subsalas ──────────
-document.querySelectorAll('#wsAddRoom a[data-room-type]').forEach(a => {
-    a.addEventListener('click', async (e) => {
-        e.preventDefault();
-        const type = a.dataset.roomType;
-        // Si ya hay salas de ese tipo, se elige entre ellas; si no, se crea una.
-        const d = await (await fetch(`/api/rooms?user_id=${USER_ID}`)).json();
-        let room = (d.rooms || []).find(r => r.type === type);
-        if (!room) {
-            const name = prompt(`Nombre de la nueva sala (${type}):`, a.textContent.trim().split(' ').slice(1).join(' ').split('  ')[0] || 'Nueva sala');
-            if (!name) return;
-            const resp = await fetch('/api/rooms', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ user_id: USER_ID, room_type: type, name: name.trim() }),
-            });
-            const res = await resp.json();
-            if (!res.success) { alert('❌ ' + (res.error || 'No se pudo crear')); return; }
-            room = res.room;
-        }
-        await openSubPicker(a, room);
-    });
-});
+// ─── Add room: el abanico completo de subsalas de todos los módulos ──────────
+const WS_GROUPS = [
+    { type: 'news',       label: '📰 Noticias' },
+    { type: 'chat',       label: '💬 Chat' },
+    { type: 'dictionary', label: '📖 Dictionary' },
+    { type: 'story',      label: '📜 Story' },
+    { type: 'ideas',      label: '💡 Ideas' },
+    { type: 'projects',   label: '📁 Proyectos' },
+    { type: 'charts',     label: '📈 Charts' },
+    { type: 'calendar',   label: '📅 Calendar' },
+    { type: 'mail',       label: '📧 Correos' },
+];
 
-// Panel de subsalas de una sala: se marcan y se añaden al espacio con «Añadir».
-// Elegir subsalas de una sala: panel cómodo con casillas, Todas/Ninguna y contador.
-async function openSubPicker(anchor, room) {
-    document.getElementById('wsSubPanel')?.remove();
-    const panel = document.createElement('div');
-    panel.id = 'wsSubPanel';
-    panel.className = 'ws-sub-picker';
-    panel.innerHTML = '<div style="color:#777;font-size:.75rem;">Cargando subsalas de ' + room.name + '…</div>';
-    document.getElementById('wsAddRoom').after(panel);
-
-    let items = [];
-    try { items = await window.KRK9_SUBMENU.fetchItems(room.type); } catch (err) { items = []; }
-    items = items.filter(it => it.name !== room.name);
-    if (room.type === 'news' || room.type === 'briefing') {
-        (room.config?.sources || []).forEach(s => items.push({ name: '📰 ' + s.name, href: `/news-config?ws=${encodeURIComponent(room.id)}&src=${encodeURIComponent(s.name)}` }));
-    }
+// Pinta cada módulo como un grupo desplegable con todas sus subsalas (igual que
+// el dashboard: Dictionary → default, python course…; Proyectos → IBBEX, CGAlpha…).
+async function renderAddGroups() {
+    const host = document.getElementById('wsGroupList');
+    host.innerHTML = '<div style="color:#777;font-size:.75rem;">Cargando subsalas…</div>';
     const active = activeHomeWorkspace();
-    const already = new Set((Array.isArray(active.subs) ? active.subs : []).filter(s => s.room === room.id).map(s => s.name));
-
-    panel.innerHTML = `
-      <div class="ws-sub-head">
-        <span>${ROOM_ICONS[room.type] || '🛠'} ${room.name}</span>
-        <button type="button" class="ws-sub-close" title="Cerrar">✕</button>
-      </div>
-      <div class="ws-sub-tools">
-        <span style="color:#777;font-size:.72rem;">Subsalas</span>
-        <button type="button" class="ws-sub-mini" data-all="1">Todas</button>
-        <button type="button" class="ws-sub-mini" data-all="0">Ninguna</button>
-      </div>
-      <div class="ws-sub-items">
-        ${items.length ? items.map(it => `
-          <label class="ws-sub-row">
-            <input type="checkbox" data-sub-name="${String(it.name).replace(/"/g, '&quot;')}" data-sub-href="${String(it.href).replace(/"/g, '&quot;')}" ${already.has(it.name) ? 'checked' : ''}>
-            <span>${it.name}</span>
-          </label>`).join('') : '<div style="color:#666;font-size:.72rem;">Esta sala no tiene subsalas.</div>'}
-      </div>
-      <div class="ws-sub-foot">
-        <button type="button" class="btn-create-room ws-mini" data-add>➕ Añadir al espacio</button>
-        <span class="ws-sub-count" style="color:#777;font-size:.72rem;"></span>
-      </div>`;
-    const box = panel;
-    const updateCount = () => {
-      const n = box.querySelectorAll('input[data-sub-name]:checked').length;
-      box.querySelector('.ws-sub-count').textContent = `${n} marcada${n === 1 ? '' : 's'}`;
-      box.querySelector('[data-add]').textContent = `➕ Añadir ${n || ''} al espacio`.replace('  ', ' ');
+    const chosen = new Set((Array.isArray(active.subs) ? active.subs : []).map(s => s.room + '::' + s.name));
+    const rooms = (await (await fetch(`/api/rooms?user_id=${USER_ID}`)).json()).rooms || [];
+    const blocks = [];
+    for (const g of WS_GROUPS) {
+        let items = [];
+        try { items = await window.KRK9_SUBMENU.fetchItems(g.type); } catch (err) { items = []; }
+        const room = rooms.find(r => r.type === g.type);
+        if (room) items = items.filter(it => it.name !== room.name);
+        if (room && (g.type === 'news' || g.type === 'briefing')) {
+            (room.config?.sources || []).forEach(s => items.push({ name: '📰 ' + s.name, href: `/news-config?ws=${encodeURIComponent(room.id)}&src=${encodeURIComponent(s.name)}` }));
+        }
+        const roomId = room?.id || g.type;
+        blocks.push(`
+          <details class="ws-group" open>
+            <summary>${g.label} <span style="color:#777;font-size:.72rem;">${items.length}</span></summary>
+            ${items.length ? items.map(it => `
+              <label class="ws-sub-row">
+                <input type="checkbox" data-sub-room="${roomId}" data-sub-name="${String(it.name).replace(/"/g, '&quot;')}" data-sub-href="${String(it.href).replace(/"/g, '&quot;')}" ${chosen.has(roomId + '::' + it.name) ? 'checked' : ''}>
+                <span>${it.name}</span>
+              </label>`).join('') : '<div style="color:#666;font-size:.72rem;padding:2px 8px;">Sin subsalas</div>'}
+          </details>`);
+    }
+    host.innerHTML = blocks.join('');
+    const update = () => {
+        const n = host.querySelectorAll('input[data-sub-name]:checked').length;
+        document.getElementById('wsAddSelected').textContent = `➕ Añadir ${n || ''} al espacio`.replace('  ', ' ');
     };
-    box.querySelectorAll('input[data-sub-name]').forEach(i => i.addEventListener('change', updateCount));
-    box.querySelectorAll('.ws-sub-mini').forEach(b => b.addEventListener('click', () => {
-      box.querySelectorAll('input[data-sub-name]').forEach(i => { i.checked = b.dataset.all === '1'; });
-      updateCount();
-    }));
-    box.querySelector('.ws-sub-close').addEventListener('click', () => box.remove());
-    box.querySelector('[data-add]').addEventListener('click', () => addSubsToWorkspace(room.id));
-    updateCount();
-    panel.scrollIntoView({ block: 'nearest' });
+    host.querySelectorAll('input[data-sub-name]').forEach(i => i.addEventListener('change', update));
+    update();
+}
+
+document.getElementById('wsAddSelected').addEventListener('click', () => addSelectedSubsToWorkspace());
+
+function addSelectedSubsToWorkspace() {
+    const picked = Array.from(document.querySelectorAll('#wsGroupList input[data-sub-name]:checked'))
+        .map(i => ({ room: i.dataset.subRoom, name: i.dataset.subName, href: i.dataset.subHref }));
+    const active = activeHomeWorkspace();
+    const list = getHomeWorkspaces();
+    const w = list.find(x => x.id === active.id);
+    if (!w) return;
+    w.subs = picked;
+    w.rooms = Array.from(new Set([...(Array.isArray(w.rooms) ? w.rooms : []), ...picked.map(s => s.room)]));
+    saveHomeWorkspaces(list);
+    renderHomeWorkspaceSelect();
+    load();
+    document.getElementById('modal-ws-rooms').classList.remove('open');
 }
 
 function addSubsToWorkspace(roomId) {
@@ -533,8 +512,8 @@ async function toggleHomeRoomsPanel(which) {
   document.getElementById('wsRoomsTitle').textContent = add ? '＋ Añadir sala' : '🗑 Borrar sala';
   document.getElementById('wsAddRoom').hidden = !add;
   document.getElementById('wsDelRoom').hidden = add;
-  document.getElementById('wsSubPicker')?.remove();
-  if (!add) await fillDeleteFan();
+  document.getElementById('wsSubPanel')?.remove();
+  if (add) await renderAddGroups(); else await fillDeleteFan();
   document.getElementById('modal-ws-rooms').classList.add('open');
 }
 
@@ -574,13 +553,25 @@ async function load() {
   // Filtrar las salas por el espacio activo (rooms null = todas las salas)
   const activeWsCfg = activeHomeWorkspace();
   // rooms === null → todas las salas; un array (aunque esté vacío) → solo esas
+  // (acepta id de sala o tipo de módulo).
   if (activeWsCfg && Array.isArray(activeWsCfg.rooms)) {
     const wanted = new Set(activeWsCfg.rooms);
-    data.rooms = (data.rooms || []).filter(rm => wanted.has(rm.id));
+    data.rooms = (data.rooms || []).filter(rm => wanted.has(rm.id) || wanted.has(rm.type));
   }
   const grid = document.getElementById('rooms');
   grid.innerHTML = '';
-  if (!data.rooms || data.rooms.length === 0) {
+  // Subsalas elegidas cuyo módulo no tiene sala en el dashboard: tarjeta propia.
+  const shownIds = new Set((data.rooms || []).map(rm => rm.id));
+  const shownTypes = new Set((data.rooms || []).map(rm => rm.type));
+  const orphanSubs = (Array.isArray(activeWsCfg?.subs) ? activeWsCfg.subs : []).filter(s => !shownIds.has(s.room) && !shownTypes.has(s.room));
+  if (orphanSubs.length) {
+    const div = document.createElement('div');
+    div.className = 'card';
+    div.innerHTML = `<div class="emoji">🧩</div><h2>Subsalas</h2><p>elegidas en este espacio</p>
+      <div class="card-subs">${orphanSubs.map(s => `<a class="card-sub" href="${s.href}" onclick="event.stopPropagation()">↳ ${s.name}</a>`).join('')}</div>`;
+    document.getElementById('rooms').appendChild(div);
+  }
+  if ((!data.rooms || data.rooms.length === 0) && !orphanSubs.length) {
     const wsName = activeWsCfg?.name || 'este espacio';
     grid.innerHTML = `
       <div class="rooms-empty">
@@ -600,7 +591,7 @@ async function load() {
     const desc = (room.type === 'news' || room.type === 'briefing') ? (room.config?.sources?.map(s=>s.name).join(', ') || 'RSS') : room.type;
     
     // Sin botones: clic en la tarjeta entra en la sala.
-    const subList = (Array.isArray(activeWsCfg?.subs) ? activeWsCfg.subs : []).filter(s => s.room === room.id);
+    const subList = (Array.isArray(activeWsCfg?.subs) ? activeWsCfg.subs : []).filter(s => s.room === room.id || s.room === room.type);
     div.innerHTML = `
       <div class="emoji">${ROOM_ICONS[room.type] || '🛠'}</div>
       <h2>${room.name}</h2>
