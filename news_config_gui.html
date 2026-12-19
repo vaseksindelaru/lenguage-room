@@ -182,10 +182,24 @@
 <script>
   // ?tab=sources (desde el submenú de Noticias): abre la pestaña de fuentes.
   document.addEventListener('DOMContentLoaded', () => {
-    const t = new URLSearchParams(location.search).get('tab');
-    if (!t) return;
-    const btn = document.querySelector(`.tab[data-tab="${t}"]`);
-    if (btn) { btn.click(); btn.scrollIntoView({ block: 'center' }); }
+    const q = new URLSearchParams(location.search);
+    const t = q.get('tab');
+    if (t) {
+      const btn = document.querySelector(`.tab[data-tab="${t}"]`);
+      if (btn) { btn.click(); btn.scrollIntoView({ block: 'center' }); }
+    }
+    const src = q.get('src');
+    if (src) {
+      // La lista se redibuja al cargar la configuración: reintentar hasta encontrarla.
+      let tries = 0;
+      const mark = () => {
+        const row = Array.from(document.querySelectorAll('#sourceList .source-row'))
+          .find(r => r.querySelector('input[data-f="id"]')?.value === src);
+        if (row) { row.style.outline = '2px solid #5865f2'; row.scrollIntoView({ block: 'center' }); return; }
+        if (tries++ < 25) setTimeout(mark, 300);
+      };
+      setTimeout(mark, 300);
+    }
   });
 </script>
 <template id="nav-extra-template">

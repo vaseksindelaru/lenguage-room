@@ -433,6 +433,17 @@
   </header>
 
   <!-- Special Section: New Idea -->
+  <script>
+    // ?idea=ID (desde el submenú): al cargar, resalta y muestra esa idea.
+    window.addEventListener('load', () => setTimeout(() => {
+      const id = new URLSearchParams(location.search).get('idea');
+      if (!id) return;
+      const el = document.querySelector(`[data-idea-id="${CSS.escape(id)}"]`) ||
+                 Array.from(document.querySelectorAll('.idea-card, .idea-row')).find(e => e.textContent.includes(id));
+      if (el) { el.style.outline = '2px solid #5865f2'; el.scrollIntoView({ block: 'center' }); }
+    }, 1200));
+  </script>
+
   <section class="card new-idea-card" id="newIdeaSection">
     <div class="card-title">
       <span id="lblNewIdeaTitle">✨ Nueva Idea</span>

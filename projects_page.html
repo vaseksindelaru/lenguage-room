@@ -185,6 +185,8 @@
   }
   .sub-item:hover { border-color: #5865f2; }
   .sub-item.active { border-color: #5865f2; background: #171c33; }
+  .source-viewer { margin-top: 10px; background: #0b0f1f; border: 1px solid #3b4275; border-radius: 9px; padding: 10px; }
+  .source-text { max-height: 260px; overflow: auto; white-space: pre-wrap; font-size: .74rem; color: #cbd5e1; margin: 0; font-family: monospace; }
   .source-item.clickable { cursor: pointer; }
   .source-item.clickable:hover { border-color: #5865f2; background: #171c33; }
   .sub-item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; font-weight: 600; }
@@ -314,6 +316,13 @@
           <button type="button" class="btn-secondary btn-sm" onclick="importDriveSource()">☁️ Drive</button>
         </div>
         <div class="source-list" id="projectSources"></div>
+        <div id="projSourceViewer" class="source-viewer" hidden>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+            <strong id="projSourceViewerTitle" style="font-size:.8rem;color:#fff;"></strong>
+            <button type="button" class="btn-secondary btn-sm" onclick="closeProjectSourceViewer()">✕</button>
+          </div>
+          <pre id="projSourceViewerBody" class="source-text"></pre>
+        </div>
 
         <details class="const-details" id="constDetails">
           <summary class="card-title" style="cursor:pointer;margin-top:18px;">
@@ -757,11 +766,14 @@ function renderProjectWorkspace() {
   const sources = project.sources || [];
   document.getElementById('sourceCount').textContent = String(sources.length);
   document.getElementById('projectSources').innerHTML = sources.length ? sources.map(source => `
-    <div class="source-item" title="${esc(source.name)}">
+    <div class="source-item clickable" data-source-id="${esc(source.id)}" title="Abrir ${esc(source.name)}" role="button" tabindex="0"
+         onclick="viewProjectSource('${esc(source.id)}')"
+         onkeydown="if(event.key==='Enter'){event.preventDefault();viewProjectSource('${esc(source.id)}')}">
       <span>${source.type === 'drive' ? '☁️' : '📄'}</span>
       <span class="source-name">${esc(source.name)}</span>
       <span class="hint-text">${Math.ceil((source.content || '').length / 1000)}k</span>
-      <button type="button" class="btn-danger btn-sm" onclick="removeProjectSource('${esc(source.id)}')">×</button>
+      <span class="hint-text">👁</span>
+      <button type="button" class="btn-danger btn-sm" onclick="event.stopPropagation();removeProjectSource('${esc(source.id)}')">×</button>
     </div>`).join('') : '<div class="empty-box" style="padding:16px 8px;">Aún no hay fuentes.</div>';
   const ideas = storeData.ideas.filter(i => i.project_id === project.id);
   document.getElementById('projectIdeas').innerHTML = ideas.length ? ideas.map(idea => `
@@ -1013,6 +1025,23 @@ function renderSubWorkspace() {
   if (subSourceViewerId && sources.some(s => s.id === subSourceViewerId)) viewSubSource(subSourceViewerId);
   else closeSubSourceViewer();
   lcLoad();
+}
+
+let projSourceViewerId = null;
+function viewProjectSource(srcId) {
+  const project = activeProject();
+  const src = (project?.sources || []).find(s => s.id === srcId);
+  if (!src) return;
+  projSourceViewerId = srcId;
+  const box = document.getElementById('projSourceViewer');
+  document.getElementById('projSourceViewerTitle').textContent = src.name;
+  document.getElementById('projSourceViewerBody').textContent = src.content || '(vacío)';
+  box.hidden = false;
+  box.scrollIntoView({ block: 'center' });
+}
+function closeProjectSourceViewer() {
+  projSourceViewerId = null;
+  document.getElementById('projSourceViewer').hidden = true;
 }
 
 /* ── Ciclo de vida del caso IBBEX ──────────────────── */
@@ -1643,9 +1672,25 @@ document.getElementById('sortSeg')?.addEventListener('click', e => {
   renderProjects();
 });
 
+function openSourceViewerById(srcId) {
+  const el = document.querySelector(`.source-item.clickable[data-source-id="${CSS.escape(srcId)}"]`);
+  if (el) { el.click(); el.scrollIntoView({ block: 'center' }); return true; }
+  return false;
+}
+
 loadAllData().then(() => {
-  const projectId = new URLSearchParams(location.search).get('project');
-  if (projectId && storeData.projects.some(p => p.id === projectId)) openProjectWorkspace(projectId);
+  const params = new URLSearchParams(location.search);
+  const projectId = params.get('project');
+  const sourceId = params.get('source');
+  const subId = params.get('sub');
+  if (projectId && storeData.projects.some(p => p.id === projectId)) {
+    openProjectWorkspace(projectId).then(() => {
+      if (subId && document.querySelector(`[data-sub-id="${CSS.escape(subId)}"]`)) {
+        document.querySelector(`[data-sub-id="${CSS.escape(subId)}"]`).click();
+      }
+      if (sourceId) setTimeout(() => openSourceViewerById(sourceId), 700);
+    });
+  }
 });
 </script>
 <script type="module" src="/static/dict/parrot.js"></script>

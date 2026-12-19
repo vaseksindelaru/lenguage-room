@@ -71,6 +71,13 @@
       await page.mount();
       boot?.classList.add('hidden');
       window.__dictPage = page;
+      // ?list=<nombre> (desde el submenú): activa esa lista.
+      const wanted = new URLSearchParams(location.search).get('list');
+      if (wanted && page.dictionary) {
+        page.dictionary.setActiveList(wanted);
+        page._renderListsBar && page._renderListsBar();
+        page.render && page.render();
+      }
     } catch (e) {
       console.error(e);
       if (boot) boot.innerHTML = '<div class="err">⚠️ No se pudo cargar el diccionario</div><div>' + (e?.message || e) + '</div>';

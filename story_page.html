@@ -155,6 +155,9 @@
       builder.open({ hostScene: { input: { keyboard: { enabled: true } } }, source: 'krk9-story',
                      initialTab: window.__krk9WantNewScene ? 'new' : null });
       boot?.classList.add('hidden');
+      // ?scene=<id> (desde el submenú): abre esa escena concreta.
+      const sceneId = new URLSearchParams(location.search).get('scene');
+      if (sceneId) setTimeout(() => builder.selectScene(sceneId), 600);
     } catch (e) {
       console.error(e);
       if (boot) boot.innerHTML = '<div class="err">⚠️ No se pudo cargar SCENEBUILDER.EXE</div><div>' + (e?.message || e) + '</div>';

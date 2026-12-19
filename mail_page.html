@@ -89,6 +89,12 @@ function toast(msg, err=false) {
 }
 function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
 
+(function applyMailParams() {
+  const q = new URLSearchParams(location.search);
+  window.__mailQ = q.get('q') || '';
+  window.__mailBox = q.get('mailbox') || '';
+})();
+
 async function loadMailboxes() {
   const sel = document.getElementById('mailboxSelect');
   try {
@@ -100,6 +106,8 @@ async function loadMailboxes() {
     currentMailbox = 'inbox';
     if (boxes.includes('inbox')) sel.value = 'inbox';
     else currentMailbox = sel.value || 'inbox';
+    if (window.__mailBox && boxes.includes(window.__mailBox)) { sel.value = window.__mailBox; currentMailbox = window.__mailBox; }
+    if (window.__mailQ) { document.getElementById('searchInput').value = window.__mailQ; window.__mailQ = ''; }
   } catch (e) {
     sel.innerHTML = '<option value="inbox">inbox</option>';
     toast('❌ ' + e.message, true);

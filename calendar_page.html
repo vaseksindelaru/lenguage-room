@@ -137,6 +137,14 @@ async function loadCalendars() {
   sel.innerHTML = d.calendars.map(c => `<option value="${c.id}">${c.name}${c.primary ? ' (principal)' : ''}</option>`).join('');
 }
 
+window.addEventListener('load', () => setTimeout(() => {
+  const idx = parseInt(new URLSearchParams(location.search).get('event') || '', 10);
+  if (Number.isNaN(idx)) return;
+  const items = document.querySelectorAll('#eventList .event, #eventList > div:not(.day-head)');
+  const el = items[idx];
+  if (el) { el.style.outline = '2px solid #5865f2'; el.scrollIntoView({ block: 'center' }); }
+}, 1500));
+
 async function reload() {
   const card = document.getElementById('eventsCard');
   if (card.hidden) return;
