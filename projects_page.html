@@ -23,6 +23,20 @@
   .page-header h1 { font-size: 1.5rem; color: #fff; font-weight: 700; }
   .page-header p { font-size: .84rem; color: #8b95b5; margin-top: 2px; }
   .header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .page-header .header-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .header-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  #projectSearch {
+      background: #0f1326; border: 1px solid #2a2a4a; color: #e5e7eb;
+      border-radius: 8px; padding: 6px 10px; font-size: .8rem; width: 180px; outline: none;
+  }
+  #projectSearch:focus { border-color: #5865f2; }
+  .seg { display: inline-flex; background: #0f1326; border: 1px solid #2a2a4a; border-radius: 8px; padding: 2px; gap: 2px; }
+  .seg button {
+      background: transparent; border: 0; color: #9aa4c0; font-size: .76rem; font-weight: 600;
+      padding: 5px 10px; border-radius: 6px; cursor: pointer;
+  }
+  .seg button:hover { color: #fff; }
+  .seg button.active { background: #5865f2; color: #fff; }
   .card {
       background: rgba(22, 33, 62, 0.72); backdrop-filter: blur(8px);
       border: 1px solid #2a2a4a; border-radius: 14px; padding: 16px 18px;
@@ -238,18 +252,18 @@
 
 <main class="ideas-shell">
   <header class="page-header">
-    <div>
+    <div class="header-row">
       <h1>📁 Proyectos</h1>
-    </div>
-    <div class="header-right">
-      <input type="search" id="projectSearch" placeholder="🔎 Buscar proyecto…" oninput="renderProjects()" style="width:210px;">
-      <select id="projectSort" onchange="renderProjects()" title="Ordenar proyectos">
-        <option value="priority">Prioridad</option>
-        <option value="created">Fecha de creación</option>
-        <option value="recent">Recientes</option>
-        <option value="az">A – Z</option>
-        <option value="za">Z – A</option>
-      </select>
+      <div class="header-tools">
+        <input type="search" id="projectSearch" placeholder="Buscar proyecto…" oninput="renderProjects()">
+        <div class="seg" id="sortSeg" title="Ordenar proyectos">
+          <button data-sort="priority" class="active">Prioridad</button>
+          <button data-sort="created">Creación</button>
+          <button data-sort="recent">Recientes</button>
+          <button data-sort="az">A–Z</button>
+          <button data-sort="za">Z–A</button>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -603,7 +617,7 @@ async function renderProjects() {
   const grid = document.getElementById('projectsGrid');
   // buscador + orden
   const q = (document.getElementById('projectSearch')?.value || '').trim().toLowerCase();
-  const sortBy = document.getElementById('projectSort')?.value || 'priority';
+  const sortBy = document.querySelector('#sortSeg button.active')?.dataset.sort || 'priority';
   const prio = p => Number(p.priority ?? 0) || 0;
   const created = p => Date.parse(p.created_at || '') || 0;
   const cmp = {
@@ -1620,6 +1634,12 @@ document.getElementById('projectWorkspaceModal').addEventListener('click', (e) =
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && document.getElementById('projectWorkspaceModal').classList.contains('open')) closeProjectWorkspace();
+});
+
+document.getElementById('sortSeg')?.addEventListener('click', e => {
+  const b = e.target.closest('button[data-sort]'); if (!b) return;
+  document.querySelectorAll('#sortSeg button').forEach(x => x.classList.toggle('active', x === b));
+  renderProjects();
 });
 
 loadAllData().then(() => {
