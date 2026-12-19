@@ -55,6 +55,7 @@
   }
   .chart-tools label { font-size: .68rem; color: #888; display: block; margin-bottom: 4px; }
   .chart-tools input[type=range] { width: 120px; accent-color: #5865f2; }
+  #intervalSeg { border-left: 1px solid #2a2a4a; padding-left: 14px; }
   .symbols { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 0; }
   .chip {
       background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 20px;
@@ -95,22 +96,22 @@
       <select id="symbolSelect"></select>
     </div>
     <div>
-      <label>Periodo</label>
+      <label>Periodo (tramo que se ve)</label>
       <div class="seg" id="rangeSeg">
-        <button data-range="1d">1D</button>
-        <button data-range="5d">5D</button>
-        <button data-range="1mo" class="active">1M</button>
-        <button data-range="1y">1A</button>
+        <button data-range="1d">Hoy</button>
+        <button data-range="5d">5 días</button>
+        <button data-range="1mo" class="active">1 mes</button>
+        <button data-range="1y">1 año</button>
       </div>
     </div>
     <div>
-      <label>Temporalidad</label>
+      <label>Temporalidad (cada vela)</label>
       <div class="seg" id="intervalSeg">
-        <button data-interval="60m" class="active">1h</button>
-        <button data-interval="4h">4h</button>
-        <button data-interval="1d">1 día</button>
-        <button data-interval="1wk">1 semana</button>
-        <button data-interval="1mo">1 mes</button>
+        <button data-interval="60m" class="active">1 hora</button>
+        <button data-interval="4h">4 horas</button>
+        <button data-interval="1d">Diaria</button>
+        <button data-interval="1wk">Semanal</button>
+        <button data-interval="1mo">Mensual</button>
       </div>
     </div>
     <div style="margin-left:auto;display:flex;gap:6px;align-items:flex-end;">
