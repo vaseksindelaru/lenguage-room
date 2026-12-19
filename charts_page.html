@@ -225,7 +225,10 @@ function renderChart(d) {
     const first = vals[0], last = vals[vals.length - 1];
     const pct = first ? (last - first) / first * 100 : 0;
     document.getElementById('chartTitle').textContent = `${d.symbol} · ${d.name}`;
-    document.getElementById('chartMeta').textContent = `${d.exchange} · ${d.currency} · ${symbols.find(s => s.symbol === d.symbol)?.name || ''}`;
+    const stale = d.stale_cache
+        ? ` · <span style="color:#e3b341;">⚠ caché${d.approx_range ? ` (${d.cached_range} aproximado)` : ' antigua'}</span>`
+        : '';
+    document.getElementById('chartMeta').innerHTML = `${d.exchange} · ${d.currency} · ${symbols.find(s => s.symbol === d.symbol)?.name || ''}${stale}`;
     const chg = `<span class="chg ${pct >= 0 ? 'up' : 'down'}">${pct >= 0 ? '▲' : '▼'} ${pct.toFixed(2)} %</span>`;
     document.getElementById('chartPrice').innerHTML = `${last.toFixed(2)} ${d.currency} ${chg}`;
     document.getElementById('chartRangeText').textContent =

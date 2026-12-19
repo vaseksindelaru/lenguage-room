@@ -22,7 +22,9 @@ YAHOO_HOSTS = (
     "https://query2.finance.yahoo.com/v8/finance/chart/{symbol}",
     "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}",
 )
-UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
+UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+HEADERS = {"User-Agent": UA, "Accept": "application/json, text/plain, */*",
+           "Accept-Language": "en-US,en;q=0.9"}
 CACHE_TTL = 300  # segundos
 CACHE_FILE = Path.home() / ".english-bot" / "charts_cache.json"
 YAHOO_429_COOLDOWN = 90  # segundos sin reintentar si Yahoo responde 429
@@ -67,6 +69,40 @@ def _read_disk_cache(key: str) -> dict | None:
         return None
 
 
+def _fallback_from_cache(symbol: str, range_: str, interval: str) -> dict | None:
+    """Si Yahoo limita, sirve lo que haya en caché para ese valor.
+
+    Primero la clave exacta; si no, otra temporalidad del mismo símbolo
+    (se recorta a la ventana pedida). Se marca stale_cache/approx_range.
+    """
+    exact = _read_disk_cache(f"{symbol}|{range_}|{interval}")
+    if exact is not None:
+        return {**exact, "stale_cache": True}
+    if not CACHE_FILE.exists():
+        return None
+    try:
+        disk = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    candidates = {k: v for k, v in disk.items()
+                  if k.startswith(f"{symbol}|") and isinstance(v, dict) and v.get("close")}
+    if not candidates:
+        return None
+    # Preferir la temporalidad más larga (más datos) y recortar a la ventana
+    key = max(candidates, key=lambda k: len(candidates[k].get("close") or []))
+    data = dict(candidates[key])
+    want = {"5d": 5, "1mo": 22, "3mo": 64, "6mo": 128, "1y": 252, "5y": 260, "max": 10**9}.get(range_, 22)
+    n = len(data.get("close") or [])
+    if n > want:
+        for f in ("time", "open", "high", "low", "close", "volume"):
+            if isinstance(data.get(f), list):
+                data[f] = data[f][-want:]
+    data["stale_cache"] = True
+    data["approx_range"] = True
+    data["cached_range"] = key.split("|", 1)[1]
+    return data
+
+
 def _fetch_quote(
     symbol: str,
     range_: str,
@@ -96,7 +132,7 @@ def _fetch_quote(
         host = YAHOO_HOSTS[attempt % len(YAHOO_HOSTS)]
         url = host.format(symbol=urllib.parse.quote(symbol)) + qs
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            req = urllib.request.Request(url, headers=HEADERS)
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 raw = json.loads(resp.read().decode("utf-8"))
             break
@@ -114,7 +150,7 @@ def _fetch_quote(
             try:
                 spark_url = ("https://query1.finance.yahoo.com/v7/finance/spark?"
                              + urllib.parse.urlencode({"symbols": symbol, "range": range_, "interval": interval}))
-                req = urllib.request.Request(spark_url, headers={"User-Agent": UA})
+                req = urllib.request.Request(spark_url, headers=HEADERS)
                 with urllib.request.urlopen(req, timeout=timeout) as resp:
                     spark = json.loads(resp.read().decode("utf-8"))
                 res = ((spark.get("spark") or {}).get("result") or [])[0]
@@ -136,11 +172,14 @@ def _fetch_quote(
                 if _is_429(e):
                     _yahoo_cooldown_until = time.time() + YAHOO_429_COOLDOWN
                     last_err = e
-        # Última salida: servir la caché en disco aunque esté vieja
-        cached = _read_disk_cache(key)
+        # Última salida: servir la caché en disco aunque esté vieja o de otra
+        # temporalidad (Yahoo limita con frecuencia las descargas en vivo).
+        cached = _fallback_from_cache(symbol, range_, interval)
         if cached is not None:
-            return {**cached, "stale_cache": True}
-        raise ValueError(f"Yahoo Finance no responde: {last_err}")
+            return cached
+        wait_s = max(1, int(_yahoo_cooldown_until - time.time())) if _yahoo_cooldown_until else 0
+        extra = f" (reintenta en {wait_s}s)" if wait_s > 0 else ""
+        raise ValueError(f"Yahoo Finance no responde: {last_err}{extra}")
     result = (raw.get("chart") or {}).get("result") or []
     if not result:
         raise ValueError((raw.get("chart") or {}).get("error") or "sin datos")
