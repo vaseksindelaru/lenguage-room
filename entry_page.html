@@ -215,6 +215,8 @@
   /* ── New Room desplegable ─────────────── */
   .ws-group { background: #0d1224; border: 1px solid #232a4d; border-radius: 8px; padding: 4px 6px; margin-bottom: 5px; }
   .ws-group summary { cursor: pointer; color: #c9d2f0; font-size: .82rem; font-weight: 700; padding: 5px 4px; }
+  .ws-group .ws-whole { float: right; font-weight: 500; font-size: .7rem; color: #9aa4c0; display: flex; gap: 4px; align-items: center; cursor: pointer; }
+  .ws-group .ws-whole:hover { color: #fff; }
   .ws-sub-picker { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; padding: 10px; background: #0d1224; border: 1px solid #3b4275; border-radius: 8px; }
   .ws-sub-head { display: flex; justify-content: space-between; align-items: center; color: #e5e7eb; font-size: .84rem; font-weight: 700; }
   .ws-sub-close { background: none; border: none; color: #888; cursor: pointer; font-size: .9rem; }
@@ -377,9 +379,14 @@ async function renderAddGroups() {
             (room.config?.sources || []).forEach(s => items.push({ name: '📰 ' + s.name, href: `/news-config?ws=${encodeURIComponent(room.id)}&src=${encodeURIComponent(s.name)}` }));
         }
         const roomId = room?.id || g.type;
+        const whole = Array.isArray(active.rooms) && active.rooms.includes(roomId);
         blocks.push(`
           <details class="ws-group" open>
-            <summary>${g.label} <span style="color:#777;font-size:.72rem;">${items.length}</span></summary>
+            <summary>${g.label} <span style="color:#777;font-size:.72rem;">${items.length}</span>
+              <label class="ws-whole" onclick="event.stopPropagation()">
+                <input type="checkbox" data-whole="${roomId}" ${whole ? 'checked' : ''}> Sala completa
+              </label>
+            </summary>
             ${items.length ? items.map(it => `
               <label class="ws-sub-row">
                 <input type="checkbox" data-sub-room="${roomId}" data-sub-name="${String(it.name).replace(/"/g, '&quot;')}" data-sub-href="${String(it.href).replace(/"/g, '&quot;')}" ${chosen.has(roomId + '::' + it.name) ? 'checked' : ''}>
@@ -389,24 +396,33 @@ async function renderAddGroups() {
     }
     host.innerHTML = blocks.join('');
     const update = () => {
-        const n = host.querySelectorAll('input[data-sub-name]:checked').length;
+        const n = host.querySelectorAll('input[data-sub-name]:checked').length
+                + host.querySelectorAll('input[data-whole]:checked').length;
         document.getElementById('wsAddSelected').textContent = `➕ Añadir ${n || ''} al espacio`.replace('  ', ' ');
     };
-    host.querySelectorAll('input[data-sub-name]').forEach(i => i.addEventListener('change', update));
+    host.querySelectorAll('input[data-sub-name], input[data-whole]').forEach(i => i.addEventListener('change', update));
     update();
 }
 
 document.getElementById('wsAddSelected').addEventListener('click', () => addSelectedSubsToWorkspace());
 
 function addSelectedSubsToWorkspace() {
+    // Se pueden añadir salas completas, subsalas sueltas o ambas: se mezclan.
     const picked = Array.from(document.querySelectorAll('#wsGroupList input[data-sub-name]:checked'))
         .map(i => ({ room: i.dataset.subRoom, name: i.dataset.subName, href: i.dataset.subHref }));
+    const wholeRooms = Array.from(document.querySelectorAll('#wsGroupList input[data-whole]:checked'))
+        .map(i => i.dataset.whole);
     const active = activeHomeWorkspace();
     const list = getHomeWorkspaces();
     const w = list.find(x => x.id === active.id);
     if (!w) return;
-    w.subs = picked;
-    w.rooms = Array.from(new Set([...(Array.isArray(w.rooms) ? w.rooms : []), ...picked.map(s => s.room)]));
+    // Salas: las completas + las que tengan alguna subsala elegida
+    w.rooms = Array.from(new Set([...(Array.isArray(w.rooms) ? w.rooms : []), ...wholeRooms, ...picked.map(s => s.room)]));
+    // Subsalas: se conservan las que ya había y se suman las nuevas
+    const key = s => s.room + '::' + s.name;
+    const merged = new Map((Array.isArray(w.subs) ? w.subs : []).map(s => [key(s), s]));
+    picked.forEach(s => merged.set(key(s), s));
+    w.subs = Array.from(merged.values());
     saveHomeWorkspaces(list);
     renderHomeWorkspaceSelect();
     load();
