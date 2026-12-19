@@ -189,6 +189,18 @@
   .lc-hist { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; }
   .lc-hist-row { font-size: .72rem; color: #cbd5e1; border-left: 2px solid #353b6e; padding: 2px 0 2px 8px; }
   .lc-hist-row .ts { color: #7e88a8; font-family: monospace; font-size: .66rem; }
+  .drive-modal { background: #16213e; border: 1px solid #353b6e; border-radius: 14px; width: 100%; max-width: 760px; max-height: 86vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.65); }
+  .drive-body { padding: 14px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .drive-cmd { background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 8px; padding: 9px 10px; font-family: monospace; font-size: .74rem; color: #9cf5b8; white-space: pre-wrap; word-break: break-all; }
+  .drive-list { display: flex; flex-direction: column; gap: 5px; max-height: 330px; overflow-y: auto; }
+  .drive-row { display: flex; align-items: center; gap: 8px; background: #0f1326; border: 1px solid #2a2a4a; border-radius: 8px; padding: 7px 10px; font-size: .78rem; }
+  .drive-row:hover { border-color: #5865f2; }
+  .drive-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .drive-row.folder { cursor: pointer; }
+  .drive-crumb { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: .74rem; color: #95a4ff; }
+  .drive-crumb button { padding: 2px 6px; font-size: .72rem; }
+  .drive-filter-chip { background: #0f1326; border: 1px solid #2a2a4a; color: #cbd5e1; padding: 3px 8px; border-radius: 999px; font-size: .7rem; cursor: pointer; }
+  .drive-filter-chip.active { background: rgba(88,101,242,.25); border-color: #5865f2; color: #fff; }
   .const-editor-head { display: flex; gap: 6px; align-items: center; margin: 10px 0 6px; }
   #constEditorText {
       width: 100%; background: #0f0f1a; color: #dbe2ff; border: 1px solid #2a2a4a;
@@ -264,9 +276,12 @@
       <section class="project-pane">
         <div class="card-title"><span>📚 Fuentes de contexto</span><span class="badge" id="sourceCount">0</span></div>
         <p class="hint-text" style="margin-bottom:10px;">Los documentos cargados se entregan al LLM de este proyecto y a cada idea.</p>
-        <label class="btn-secondary btn-sm" style="display:inline-flex;align-items:center;justify-content:center;margin-bottom:8px;">
-          ⤴ Cargar archivo local <input id="localSourceInput" type="file" accept=".txt,.md,.csv,.json,.html,.htm,.docx,.pdf" hidden onchange="uploadLocalSource(this.files[0])">
-        </label>
+        <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+          <label class="btn-secondary btn-sm" style="display:inline-flex;align-items:center;justify-content:center;">
+            ⤴ Cargar archivo local <input id="localSourceInput" type="file" accept=".txt,.md,.csv,.json,.html,.htm,.docx,.pdf" hidden onchange="uploadLocalSource(this.files[0])">
+          </label>
+          <button type="button" class="btn-secondary btn-sm" onclick="openDriveBrowser('project')">☁️ Explorar Drive</button>
+        </div>
         <div style="display:flex;gap:6px;margin-bottom:10px;">
           <input type="text" id="driveSourceUrl" placeholder="Enlace público de Google Drive o Docs">
           <button type="button" class="btn-secondary btn-sm" onclick="importDriveSource()">☁️ Drive</button>
@@ -340,9 +355,12 @@
               <button type="button" class="btn-secondary btn-sm" onclick="lcSavePostMortem()">💾 Guardar cierre + post-mortem</button>
             </div>
             <p class="hint-text" style="margin:6px 0 6px;">Fuentes de este caso (lista modificable, como en News Room).</p>
-            <label class="btn-secondary btn-sm" style="display:inline-flex;margin-bottom:8px;">
-              ⤴ Cargar archivo <input id="subSourceInput" type="file" accept=".txt,.md,.csv,.json,.html,.htm,.docx,.pdf" hidden onchange="uploadSubSource(this.files[0])">
-            </label>
+            <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+              <label class="btn-secondary btn-sm" style="display:inline-flex;">
+                ⤴ Cargar archivo <input id="subSourceInput" type="file" accept=".txt,.md,.csv,.json,.html,.htm,.docx,.pdf" hidden onchange="uploadSubSource(this.files[0])">
+              </label>
+              <button type="button" class="btn-secondary btn-sm" onclick="openDriveBrowser('subproject')">☁️ Explorar Drive</button>
+            </div>
             <div style="display:flex;gap:6px;margin-bottom:8px;">
               <input type="text" id="subNoteName" placeholder="Título de la nota">
               <button type="button" class="btn-secondary btn-sm" onclick="addSubNote()">📝 Añadir nota</button>
@@ -471,6 +489,64 @@
         </div>
         <div class="agent-list" id="projectAgents"></div>
       </section>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="driveBrowserModal">
+  <div class="drive-modal" role="dialog" aria-modal="true" aria-labelledby="driveModalTitle">
+    <div class="workspace-head">
+      <div>
+        <strong id="driveModalTitle" style="color:#fff;font-size:.96rem;">☁️ Google Drive (rclone)</strong>
+        <div id="driveModalMeta" class="hint-text" style="margin-top:2px;">Comprobando estado…</div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <span class="lc-pill" id="driveStatusPill">…</span>
+        <button type="button" class="btn-secondary btn-sm" onclick="closeDriveBrowser()">✕</button>
+      </div>
+    </div>
+    <div class="drive-body">
+      <div id="driveAuthPanel" hidden style="display:flex;flex-direction:column;gap:8px;">
+        <div id="driveAuthMsg" class="hint-text"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn-primary btn-sm" onclick="driveStartAuth()">🔐 Conectar Drive (OAuth)</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="driveRefreshStatus()">↻ Comprobar conexión</button>
+        </div>
+        <div id="driveAuthInstructions" hidden style="display:flex;flex-direction:column;gap:6px;">
+          <div id="driveAuthSteps" class="hint-text" style="line-height:1.5;"></div>
+          <pre class="drive-cmd" id="driveAuthCmd"></pre>
+          <div>
+            <button type="button" class="btn-secondary btn-sm" onclick="driveCopyCmd()">⧉ Copiar comando</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="driveExplorerPanel" hidden style="display:flex;flex-direction:column;gap:8px;">
+        <div class="lc-row" style="justify-content:space-between;">
+          <div class="drive-crumb" id="driveBreadcrumb"></div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn-secondary btn-sm" onclick="driveLoadList()">↻</button>
+            <button type="button" class="btn-danger btn-sm" onclick="driveDisconnect()">Desconectar</button>
+          </div>
+        </div>
+        <div class="lc-row">
+          <input type="text" id="driveSearchInput" placeholder="Filtrar por nombre…" style="flex:1;min-width:160px;" onkeydown="if(event.key==='Enter'){driveLoadList();}">
+          <button type="button" class="btn-secondary btn-sm" onclick="driveLoadList()">Buscar</button>
+        </div>
+        <div class="lc-row" id="driveTypeFilters">
+          <button type="button" class="drive-filter-chip active" data-type="" onclick="driveSetType('')">Todos</button>
+          <button type="button" class="drive-filter-chip" data-type="pdf" onclick="driveSetType('pdf')">PDF</button>
+          <button type="button" class="drive-filter-chip" data-type="docx" onclick="driveSetType('docx')">DOCX</button>
+          <button type="button" class="drive-filter-chip" data-type="txt" onclick="driveSetType('txt')">TXT</button>
+          <button type="button" class="drive-filter-chip" data-type="md" onclick="driveSetType('md')">MD</button>
+          <button type="button" class="drive-filter-chip" data-type="gdoc" onclick="driveSetType('gdoc')">Google Docs</button>
+        </div>
+        <div class="drive-list" id="driveFileList"></div>
+        <div class="lc-row" style="justify-content:space-between;padding-top:4px;border-top:1px solid #2a2a4a;">
+          <span class="hint-text" id="driveSelectionHint">0 seleccionados · máx. 20 MB/archivo</span>
+          <button type="button" class="btn-primary btn-sm" id="driveImportBtn" onclick="driveImportSelected()" disabled>⤵ Cargar seleccionados</button>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -1294,7 +1370,203 @@ async function saveAgent(name) {
   await loadPersonas(); renderProjectWorkspace(); showToast(`✅ ${name} actualizado`);
 }
 
+/* ── Google Drive Browser (rclone) ─────────────────── */
+let driveTargetMode = 'project'; // 'project' | 'subproject'
+let drivePath = '';
+let driveTypeFilter = '';
+let driveItems = [];
+let driveSelected = new Map();
+
+function driveFmtSize(bytes) {
+  if (bytes === undefined || bytes === null || bytes < 0) return 'Google Doc';
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+async function openDriveBrowser(mode) {
+  if (!activeProjectId) return;
+  if (mode === 'subproject' && !activeSubId) { showToast('Abre primero un subproyecto', true); return; }
+  driveTargetMode = mode;
+  driveSelected.clear();
+  document.getElementById('driveModalMeta').textContent = mode === 'subproject'
+    ? `Destino: caso ${activeSubId}`
+    : `Destino: proyecto ${activeProjectId}`;
+  document.getElementById('driveBrowserModal').classList.add('open');
+  await driveRefreshStatus();
+}
+
+function closeDriveBrowser() {
+  document.getElementById('driveBrowserModal').classList.remove('open');
+}
+
+async function driveRefreshStatus() {
+  const pill = document.getElementById('driveStatusPill');
+  const authPanel = document.getElementById('driveAuthPanel');
+  const expPanel = document.getElementById('driveExplorerPanel');
+  pill.textContent = '…'; pill.className = 'lc-pill';
+  try {
+    const r = await fetch('/api/drive/status');
+    const d = await r.json();
+    if (d.connected) {
+      pill.textContent = 'Conectado'; pill.className = 'lc-pill ok';
+      const used = d.quota?.used ? ` · usado ${driveFmtSize(d.quota.used)}` : '';
+      document.getElementById('driveModalMeta').textContent =
+        `${d.account || 'gdrive:'}${used} → ${driveTargetMode === 'subproject' ? 'caso ' + activeSubId : 'proyecto ' + activeProjectId}`;
+      authPanel.hidden = true; expPanel.hidden = false;
+      await driveLoadList();
+    } else {
+      pill.textContent = d.needs_reconnect ? 'Token caducado' : 'No conectado';
+      pill.className = 'lc-pill ' + (d.needs_reconnect ? 'warn' : 'bad');
+      document.getElementById('driveAuthMsg').textContent = d.error || 'Google Drive no está conectado.';
+      authPanel.hidden = false; expPanel.hidden = true;
+    }
+  } catch (e) {
+    pill.textContent = 'Error'; pill.className = 'lc-pill bad';
+    document.getElementById('driveAuthMsg').textContent = 'No se pudo consultar /api/drive/status: ' + e.message;
+    authPanel.hidden = false; expPanel.hidden = true;
+  }
+}
+
+async function driveStartAuth() {
+  try {
+    const r = await fetch('/api/drive/auth/start', { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || 'Error');
+    document.getElementById('driveAuthInstructions').hidden = false;
+    document.getElementById('driveAuthSteps').innerHTML = (d.instructions || []).map(x => `<div>${esc(x)}</div>`).join('');
+    document.getElementById('driveAuthCmd').textContent = d.command || '';
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+async function driveCopyCmd() {
+  const txt = document.getElementById('driveAuthCmd').textContent;
+  try { await navigator.clipboard.writeText(txt); showToast('⧉ Comando copiado'); }
+  catch (e) { showToast('No se pudo copiar', true); }
+}
+
+async function driveDisconnect() {
+  if (!confirm('¿Desconectar Google Drive? Se borrará el token de gdrive (no afecta a cgalpha-r2).')) return;
+  try {
+    const r = await fetch('/api/drive/auth', { method: 'DELETE' });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || 'Error');
+    driveSelected.clear(); drivePath = '';
+    showToast('Google Drive desconectado');
+    await driveRefreshStatus();
+  } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+function driveSetType(t) {
+  driveTypeFilter = t;
+  document.querySelectorAll('#driveTypeFilters .drive-filter-chip').forEach(el => {
+    el.classList.toggle('active', el.dataset.type === t);
+  });
+  driveLoadList();
+}
+
+function driveRenderBreadcrumb() {
+  const parts = drivePath ? drivePath.split('/').filter(Boolean) : [];
+  let acc = '';
+  const crumbs = [`<button type="button" class="btn-secondary btn-sm" onclick="driveGo('')">Mi Drive</button>`];
+  parts.forEach(p => {
+    acc = acc ? acc + '/' + p : p;
+    const target = acc;
+    crumbs.push(`<span>/</span><button type="button" class="btn-secondary btn-sm" onclick="driveGo('${esc(target)}')">${esc(p)}</button>`);
+  });
+  document.getElementById('driveBreadcrumb').innerHTML = crumbs.join('');
+}
+
+function driveGo(path) {
+  drivePath = path;
+  driveLoadList();
+}
+
+async function driveLoadList() {
+  driveRenderBreadcrumb();
+  const box = document.getElementById('driveFileList');
+  box.innerHTML = '<div class="hint-text">Cargando…</div>';
+  const q = document.getElementById('driveSearchInput').value.trim();
+  const params = new URLSearchParams({ path: drivePath, q, types: driveTypeFilter });
+  try {
+    const r = await fetch('/api/drive/list?' + params.toString());
+    const d = await r.json();
+    if (!r.ok || !d.ok) {
+      if (r.status === 401 || r.status === 400) { await driveRefreshStatus(); return; }
+      throw new Error(d.error || 'Error al listar Drive');
+    }
+    driveItems = d.items || [];
+    if (!driveItems.length) {
+      box.innerHTML = '<div class="empty-box" style="padding:18px;">No hay elementos con este filtro.</div>';
+      return;
+    }
+    box.innerHTML = driveItems.map((it, idx) => {
+      if (it.is_dir) {
+        return `<div class="drive-row folder" onclick="driveGo('${esc(it.path)}')">
+          <span>📁</span><span class="grow">${esc(it.name)}</span><span class="hint-text">carpeta ›</span>
+        </div>`;
+      }
+      const checked = driveSelected.has(it.id || it.path) ? 'checked' : '';
+      const tag = it.export_as ? `→ .${it.export_as}` : (it.supported ? '' : 'no sop.');
+      const disabled = it.supported ? '' : 'disabled';
+      return `<div class="drive-row" style="opacity:${it.supported ? '1' : '.55'}">
+        <input type="checkbox" ${checked} ${disabled} style="width:auto;" onchange="driveToggleSelect(${idx}, this.checked)">
+        <span>${it.export_as ? '📝' : '📄'}</span>
+        <span class="grow" title="${esc(it.name)}">${esc(it.name)}</span>
+        <span class="hint-text">${esc(tag)}</span>
+        <span class="hint-text">${esc(driveFmtSize(it.size))}</span>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    box.innerHTML = `<div class="hint-text" style="color:#ff8e90;">${esc(e.message)}</div>`;
+  }
+}
+
+function driveToggleSelect(idx, checked) {
+  const it = driveItems[idx];
+  if (!it) return;
+  const key = it.id || it.path;
+  if (checked) driveSelected.set(key, it);
+  else driveSelected.delete(key);
+  document.getElementById('driveSelectionHint').textContent = `${driveSelected.size} seleccionados · máx. 20 MB/archivo`;
+  document.getElementById('driveImportBtn').disabled = driveSelected.size === 0;
+}
+
+async function driveImportSelected() {
+  if (!driveSelected.size) return;
+  const btn = document.getElementById('driveImportBtn');
+  btn.disabled = true; btn.textContent = 'Importando…';
+  const files = [...driveSelected.values()].map(it => ({
+    id: it.id, path: it.path, name: it.name, mime_type: it.mime_type, size: it.size,
+  }));
+  const url = driveTargetMode === 'subproject'
+    ? `/api/ideas/projects/${encodeURIComponent(activeProjectId)}/subprojects/${encodeURIComponent(activeSubId)}/sources/drive-import`
+    : `/api/ideas/projects/${encodeURIComponent(activeProjectId)}/sources/drive-import`;
+  try {
+    const r = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || 'Error importando');
+    driveSelected.clear();
+    document.getElementById('driveSelectionHint').textContent = '0 seleccionados · máx. 20 MB/archivo';
+    await refreshProjectWorkspace();
+    const nOk = (d.imported || []).length;
+    const nErr = (d.errors || []).length;
+    showToast(`✅ ${nOk} importado(s)${nErr ? `, ${nErr} con error` : ''}`);
+    if (!nErr) closeDriveBrowser();
+  } catch (e) {
+    showToast('❌ ' + e.message, true);
+  } finally {
+    btn.textContent = '⤵ Cargar seleccionados';
+    btn.disabled = driveSelected.size === 0;
+  }
+}
+
 /* ── Eventos ───────────────────────────────────────── */
+document.getElementById('driveBrowserModal').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeDriveBrowser();
+});
 document.getElementById('projectWorkspaceModal').addEventListener('click', (e) => {
   if (e.target === e.currentTarget) closeProjectWorkspace();
 });

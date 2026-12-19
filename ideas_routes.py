@@ -892,6 +892,124 @@ async def ibbex_cases_export_handler(request):
         return _json_err(str(e), 500)
 
 
+async def drive_status_handler(request):
+    """GET /api/drive/status — estado de conexión rclone/Google Drive (sin tokens)."""
+    import gdrive_rclone
+    try:
+        return web.json_response(gdrive_rclone.get_status())
+    except gdrive_rclone.DriveError as e:
+        return _json_err(str(e), e.status)
+    except Exception as e:
+        logger.warning("Drive status error: %s", gdrive_rclone._sanitize(str(e)))
+        return _json_err(gdrive_rclone._sanitize(str(e)), 502)
+
+
+async def drive_auth_start_handler(request):
+    """POST /api/drive/auth/start — prepara directorio 700 y devuelve comando OAuth."""
+    import gdrive_rclone
+    try:
+        return web.json_response(gdrive_rclone.start_auth())
+    except gdrive_rclone.DriveError as e:
+        return _json_err(str(e), e.status)
+    except Exception as e:
+        return _json_err(gdrive_rclone._sanitize(str(e)), 500)
+
+
+async def drive_auth_delete_handler(request):
+    """DELETE /api/drive/auth — desconecta el remoto gdrive (no toca cgalpha-r2)."""
+    import gdrive_rclone
+    try:
+        return web.json_response(gdrive_rclone.disconnect_auth())
+    except gdrive_rclone.DriveError as e:
+        return _json_err(str(e), e.status)
+    except Exception as e:
+        return _json_err(gdrive_rclone._sanitize(str(e)), 500)
+
+
+async def drive_list_handler(request):
+    """GET /api/drive/list?path=&q=&types= — explora archivos y carpetas en Drive."""
+    import gdrive_rclone
+    path = request.query.get("path", "")
+    q = request.query.get("q", "")
+    types = request.query.get("types", "")
+    try:
+        return web.json_response(gdrive_rclone.list_files(path=path, q=q, types=types))
+    except gdrive_rclone.DriveError as e:
+        return _json_err(str(e), e.status)
+    except Exception as e:
+        logger.warning("Drive list error: %s", gdrive_rclone._sanitize(str(e)))
+        return _json_err(gdrive_rclone._sanitize(str(e)), 502)
+
+
+def _normalize_drive_specs(body: dict) -> list:
+    specs = []
+    if isinstance(body.get("files"), list):
+        specs.extend(body["files"])
+    elif isinstance(body.get("file_ids"), list):
+        specs.extend(body["file_ids"])
+    elif body.get("file_id"):
+        specs.append(body["file_id"])
+    elif body.get("path"):
+        specs.append({"path": body["path"], "name": body.get("name", ""), "mime_type": body.get("mime_type", "")})
+    return specs
+
+
+async def _drive_import_common(request, *, subproject_mode: bool):
+    import gdrive_rclone
+    import ideas_store
+    pid = request.match_info.get("project_id", "")
+    sid = request.match_info.get("sub_id", "") if subproject_mode else ""
+    body, err = await _parse_json_body(request)
+    if err:
+        return err
+    specs = _normalize_drive_specs(body)
+    if not specs:
+        return _json_err("Indica file_id, file_ids o files para importar desde Drive", 400)
+    if len(specs) > 10:
+        return _json_err("Máximo 10 archivos por importación", 400)
+
+    imported = []
+    errors = []
+    for spec in specs:
+        try:
+            item = gdrive_rclone.import_file(spec, _extract_document_text)
+            if subproject_mode:
+                source = ideas_store.add_subproject_source(
+                    pid, sid, name=item["name"], source_type="drive",
+                    content=item["content"], url=item["url"],
+                )
+            else:
+                source = ideas_store.add_project_source(
+                    pid, name=item["name"], source_type="drive",
+                    content=item["content"], url=item["url"],
+                )
+            imported.append({"source": source, "size": item["size"], "file_id": item["file_id"]})
+        except gdrive_rclone.DriveNotConfiguredError as e:
+            return _json_err(str(e), e.status)
+        except gdrive_rclone.DriveAuthError as e:
+            return _json_err(str(e), e.status)
+        except KeyError as e:
+            return _json_err(str(e), 404)
+        except gdrive_rclone.DriveError as e:
+            errors.append({"spec": spec if isinstance(spec, str) else spec.get("name") or spec.get("id"), "error": str(e)})
+        except ValueError as e:
+            errors.append({"spec": spec if isinstance(spec, str) else spec.get("name") or spec.get("id"), "error": str(e)})
+
+    if not imported and errors:
+        return web.json_response({"ok": False, "error": errors[0]["error"], "errors": errors}, status=400)
+    return web.json_response({"ok": True, "imported": imported, "errors": errors}, status=201)
+
+
+async def project_drive_import_handler(request):
+    """POST /api/ideas/projects/{project_id}/sources/drive-import."""
+    return await _drive_import_common(request, subproject_mode=False)
+
+
+async def subproject_drive_import_handler(request):
+    """POST /api/ideas/projects/{project_id}/subprojects/{sub_id}/sources/drive-import."""
+    return await _drive_import_common(request, subproject_mode=True)
+
+
 def register_ideas_routes(app, cors=None):
     routes = [
         app.router.add_get("/ideas", ideas_page_handler),
@@ -929,6 +1047,12 @@ def register_ideas_routes(app, cors=None):
         app.router.add_delete("/api/ideas/projects/{project_id}/drive", ideas_drive_disconnect_handler),
         app.router.add_post("/api/ideas/projects/{project_id}/sources/local", ideas_local_source_handler),
         app.router.add_post("/api/ideas/projects/{project_id}/sources/drive", ideas_drive_source_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/sources/drive-import", project_drive_import_handler),
+        app.router.add_post("/api/ideas/projects/{project_id}/subprojects/{sub_id}/sources/drive-import", subproject_drive_import_handler),
+        app.router.add_get("/api/drive/status", drive_status_handler),
+        app.router.add_post("/api/drive/auth/start", drive_auth_start_handler),
+        app.router.add_delete("/api/drive/auth", drive_auth_delete_handler),
+        app.router.add_get("/api/drive/list", drive_list_handler),
         app.router.add_delete("/api/ideas/projects/{project_id}/sources/{source_id}", ideas_source_delete_handler),
         app.router.add_post("/api/ideas/projects/{project_id}/chat", ideas_project_chat_handler),
         app.router.add_post("/api/ideas/projects/{project_id}/discussions", ideas_discussion_handler),
