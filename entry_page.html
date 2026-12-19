@@ -85,10 +85,27 @@
   .home-ws-bar .home-ws-label { color: #9aa4c0; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
   .home-ws-bar select { background: #0a0e1d; color: #e5e7eb; border: 1px solid #3b4275; border-radius: 7px; padding: 6px 10px; font-size: .82rem; min-width: 200px; }
   .home-ws-bar .ws-mini { padding: 6px 11px; font-size: .76rem; }
-  /* Separadores: a la izquierda el espacio de inicio, a la derecha sus salas */
-  .home-ws-bar .ws-sep { width: 1px; height: 22px; background: #2a2a4a; margin: 0 4px; }
-  /* Las salas van en una fila inferior, bajo los botones del espacio */
-  .home-ws-bar .ws-break { flex-basis: 100%; height: 0; }
+  /* Dos desplegables: Panel (el espacio) y Rooms (sus salas) */
+  .home-ws-bar { position: relative; }
+  .ws-drop { position: relative; }
+  .ws-drop summary {
+      list-style: none; cursor: pointer; color: #dbe2ff; background: #182042;
+      border: 1px solid #3b4275; border-radius: 7px; padding: 6px 12px;
+      font-size: .78rem; font-weight: 600; user-select: none;
+  }
+  .ws-drop summary::-webkit-details-marker { display: none; }
+  .ws-drop[open] summary { border-color: #5865f2; background: #1f2a55; }
+  .ws-drop-body {
+      position: absolute; left: 0; top: calc(100% + 6px); z-index: 60; min-width: 170px;
+      display: flex; flex-direction: column; gap: 4px; padding: 6px;
+      background: #10152b; border: 1px solid #3b4275; border-radius: 10px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.5);
+  }
+  .ws-drop-body button {
+      text-align: left; background: #0a0e1d; color: #dbe2ff; border: 1px solid transparent;
+      border-radius: 6px; padding: 7px 10px; font-size: .8rem; cursor: pointer;
+  }
+  .ws-drop-body button:hover { background: rgba(88,101,242,.25); border-color: #5865f2; color: #fff; }
   #assistant-fab { position: fixed; bottom: 20px; right: 20px; width: 56px; height: 56px; border-radius: 50%;
     background: #5865f2; border: none; font-size: 1.6rem; cursor: pointer; z-index: 999; box-shadow: 0 4px 12px rgba(88,101,242,.4); }
   #assistant-fab:hover { background: #4752c4; }
@@ -263,16 +280,23 @@
 </header>
 
 <div class="home-ws-bar" id="homeWsBar">
-  <span class="home-ws-label">Espacio de inicio</span>
   <select id="homeWsSelect" onchange="switchHomeWorkspace(this.value)"></select>
-  <span class="ws-sep" title="Espacio de inicio"></span>
-  <button class="btn-create-room ws-mini" onclick="createHomeWorkspace()">＋ Nuevo espacio</button>
-  <button class="btn-create-room ws-mini" onclick="duplicateHomeWorkspace()">⧉ Duplicar</button>
-  <button class="btn-create-room ws-mini" onclick="renameHomeWorkspace()">✎ Renombrar</button>
-  <button class="btn-create-room ws-mini" onclick="deleteHomeWorkspace()">🗑 Borrar espacio</button>
-  <div class="ws-break"></div>
-  <button class="btn-create-room ws-mini" onclick="toggleHomeRoomsPanel('add')"> ＋ Add room</button>
-  <button class="btn-create-room ws-mini" onclick="toggleHomeRoomsPanel('del')">🗑 Borrar sala</button>
+  <details class="ws-drop" id="wsDropPanel">
+    <summary>▾ Panel</summary>
+    <div class="ws-drop-body">
+      <button onclick="createHomeWorkspace()">＋ Nuevo espacio</button>
+      <button onclick="duplicateHomeWorkspace()">⧉ Duplicar</button>
+      <button onclick="renameHomeWorkspace()">✎ Renombrar</button>
+      <button onclick="deleteHomeWorkspace()">🗑 Borrar espacio</button>
+    </div>
+  </details>
+  <details class="ws-drop" id="wsDropRooms">
+    <summary>▾ Rooms</summary>
+    <div class="ws-drop-body">
+      <button onclick="toggleHomeRoomsPanel('add')">＋ Add room</button>
+      <button onclick="toggleHomeRoomsPanel('del')">🗑 Borrar sala</button>
+    </div>
+  </details>
 </div>
 
 <div class="modal-overlay" id="modal-ws-rooms">
@@ -614,6 +638,13 @@ async function load() {
   }
   
 }
+// Solo un desplegable abierto a la vez; se cierran al hacer clic fuera.
+document.querySelectorAll('.ws-drop').forEach(d => d.addEventListener('toggle', () => {
+  if (d.open) document.querySelectorAll('.ws-drop').forEach(o => { if (o !== d) o.open = false; });
+}));
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.ws-drop')) document.querySelectorAll('.ws-drop').forEach(d => { d.open = false; });
+});
 renderHomeWorkspaceSelect();
 load();
 </script>
