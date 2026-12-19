@@ -86,12 +86,15 @@ def _fallback_from_cache(symbol: str, range_: str, interval: str) -> dict | None
         return None
     candidates = {k: v for k, v in disk.items()
                   if k.startswith(f"{symbol}|") and isinstance(v, dict) and v.get("close")}
+    if interval in ("60m", "15m"):
+        # Los datos diarios no representan una ventana de horas: no se sirven como si lo fueran.
+        candidates = {k: v for k, v in candidates.items() if k.endswith(f"|{interval}")}
     if not candidates:
         return None
     # Preferir la temporalidad más larga (más datos) y recortar a la ventana
     key = max(candidates, key=lambda k: len(candidates[k].get("close") or []))
     data = dict(candidates[key])
-    want = {"5d": 5, "1mo": 22, "3mo": 64, "6mo": 128, "1y": 252, "5y": 260, "max": 10**9}.get(range_, 22)
+    want = {"1d": 7, "5d": 5, "1mo": 22, "3mo": 64, "6mo": 128, "1y": 252, "5y": 260, "max": 10**9}.get(range_, 22)
     n = len(data.get("close") or [])
     if n > want:
         for f in ("time", "open", "high", "low", "close", "volume"):
@@ -108,8 +111,8 @@ def _fetch_quote(
     range_: str,
     interval: str,
     *,
-    max_attempts: int = 4,
-    timeout: int = 20,
+    max_attempts: int = 2,
+    timeout: int = 8,
     fail_fast_429: bool = False,
 ) -> dict:
     """Obtiene histórico/precio de Yahoo Finance respetando caché y 429."""
@@ -220,9 +223,9 @@ async def charts_quote_handler(request: web.Request) -> web.Response:
     symbol = (request.query.get("symbol") or "IBM").strip().upper()
     range_ = request.query.get("range") or "1mo"
     interval = request.query.get("interval") or "1d"
-    if range_ not in {"5d", "1mo", "3mo", "6mo", "1y", "5y", "max"}:
+    if range_ not in {"1d", "5d", "1mo", "3mo", "6mo", "1y", "5y", "max"}:
         range_ = "1mo"
-    if interval not in {"1d", "1wk", "1mo", "60m", "15m"}:
+    if interval not in {"1d", "1wk", "1mo", "60m", "15m"}:  # 4h se agrega en el cliente
         interval = "1d"
     if not symbol.replace(".", "").replace("-", "").isalnum():
         return web.json_response({"error": "símbolo inválido"}, status=400)

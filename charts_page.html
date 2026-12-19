@@ -97,12 +97,18 @@
     <div>
       <label>Temporalidad</label>
       <div class="seg" id="rangeSeg">
-        <button data-range="5d" data-interval="60m">5D</button>
-        <button data-range="1mo" data-interval="1d" class="active">1M</button>
-        <button data-range="3mo" data-interval="1d">3M</button>
-        <button data-range="6mo" data-interval="1d">6M</button>
-        <button data-range="1y" data-interval="1d">1A</button>
-        <button data-range="5y" data-interval="1wk">5A</button>
+        <button data-range="1d">1D</button>
+        <button data-range="5d">5D</button>
+        <button data-range="1mo" class="active">1M</button>
+        <button data-range="1y">1A</button>
+      </div>
+      <div class="seg" id="intervalSeg" style="margin-top:8px">
+        <span style="color:#888;font-size:.7rem;align-self:center;margin-right:4px">Temporalidad</span>
+        <button data-interval="60m" class="active">1h</button>
+        <button data-interval="4h">4h</button>
+        <button data-interval="1d">1 día</button>
+        <button data-interval="1wk">1 semana</button>
+        <button data-interval="1mo">1 mes</button>
       </div>
     </div>
     <div>
@@ -266,7 +272,8 @@ async function loadChart() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     document.getElementById('chartMeta').textContent = 'cargando…';
     try {
-        const q = `symbol=${encodeURIComponent(current.symbol)}&range=${current.range}&interval=${current.interval}`;
+        const yahooInterval = current.interval === '4h' ? '60m' : current.interval;
+        const q = `symbol=${encodeURIComponent(current.symbol)}&range=${current.range}&interval=${yahooInterval}`;
         const r = await fetch('/api/charts/quote?' + q);
         const d = await r.json();
         if (!r.ok || !d.ok) throw new Error(d.error || 'No se pudo cargar');
@@ -287,7 +294,26 @@ function setChartHeight(h) {
     if (lastData) renderChart(lastData);
 }
 
+function aggregate4h(d) {
+    // Yahoo no ofrece 4h: se agrupan las velas de 1h en bloques de 4.
+    const out = { symbol: d.symbol, currency: d.currency, exchange: d.exchange, name: d.name,
+                  stale_cache: d.stale_cache, time: [], open: [], high: [], low: [], close: [], volume: [] };
+    for (let i = 0; i < d.time.length; i += 4) {
+        const sl = [i, i + 1, i + 2, i + 3].filter(j => j < d.time.length && d.close[j] !== null);
+        if (!sl.length) continue;
+        const first = sl[0], lastI = sl[sl.length - 1];
+        out.time.push(d.time[first]);
+        out.open.push(d.open[first] ?? d.close[first]);
+        out.high.push(Math.max(...sl.map(j => d.high[j] ?? d.close[j])));
+        out.low.push(Math.min(...sl.map(j => d.low[j] ?? d.close[j])));
+        out.close.push(d.close[lastI]);
+        out.volume.push(sl.reduce((s, j) => s + (d.volume[j] || 0), 0));
+    }
+    return out;
+}
+
 function sliceData(d) {
+    if (current.interval === '4h') d = aggregate4h(d);
     const n = d.time.length;
     const lim = chartOpts.limit > 0 ? Math.min(chartOpts.limit, n) : n;
     const from = n - lim;
@@ -372,7 +398,7 @@ function renderChart(raw) {
     // fechas
     const fmt = ts => {
         const dt = new Date(ts * 1000);
-        return current.range === '5d'
+        return (current.interval === '60m' || current.interval === '4h')
             ? dt.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })
             : dt.toLocaleDateString('es', { day: '2-digit', month: 'short' });
     };
@@ -538,7 +564,13 @@ async function sendToIbbex() {
 document.getElementById('rangeSeg').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     document.querySelectorAll('#rangeSeg button').forEach(x => x.classList.toggle('active', x === b));
-    current.range = b.dataset.range; current.interval = b.dataset.interval;
+    current.range = b.dataset.range;
+    loadChart();
+});
+document.getElementById('intervalSeg').addEventListener('click', e => {
+    const b = e.target.closest('button[data-interval]'); if (!b) return;
+    document.querySelectorAll('#intervalSeg button').forEach(x => x.classList.toggle('active', x === b));
+    current.interval = b.dataset.interval;
     loadChart();
 });
 document.getElementById('symbolSelect').addEventListener('change', e => selectSymbol(e.target.value));
