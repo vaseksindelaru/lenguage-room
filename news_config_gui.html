@@ -72,6 +72,13 @@
       transition: border-color .15s;
   }
   .source-row:hover { border-color: #3a3a5a; }
+  .ws-bar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      background: #0f1326; border: 1px solid #2a2a4a; border-radius: 10px;
+      padding: 8px 12px; margin: 8px 0 4px;
+  }
+  .ws-bar .ws-label { color: #9aa4c0; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  .ws-bar select { background: #0a0e1d; color: #e5e7eb; border: 1px solid #3b4275; border-radius: 7px; padding: 6px 10px; font-size: .82rem; min-width: 180px; }
   .source-row .src-fields { flex: 1; display: flex; gap: 8px; flex-wrap: wrap; min-width: 200px; }
   .source-row .src-fields .field { margin-bottom: 8px; min-width: 140px; }
   .source-row .src-fields .field label { font-size: .7rem; }
@@ -211,6 +218,14 @@
 <div class="container">
     <h1>📰 News Room Configuration</h1>
     <p class="subtitle">Configure RSS sources, AI agent behavior, and briefing output</p>
+    <div class="ws-bar" id="wsBar">
+      <span class="ws-label">Espacio de noticias</span>
+      <select id="wsSelect" onchange="switchWorkspace(this.value)"></select>
+      <button class="btn btn-secondary" style="padding:6px 12px;font-size:.78rem;" onclick="createWorkspace()">＋ Nuevo espacio</button>
+      <button class="btn btn-secondary" style="padding:6px 12px;font-size:.78rem;" onclick="duplicateWorkspace()">⧉ Duplicar</button>
+      <button class="btn btn-secondary" style="padding:6px 12px;font-size:.78rem;" onclick="renameWorkspace()">✎ Renombrar</button>
+      <button class="btn btn-secondary" style="padding:6px 12px;font-size:.78rem;" onclick="deleteWorkspace()">🗑 Borrar</button>
+    </div>
 
     <!-- Status -->
     <div style="display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap;">
@@ -739,6 +754,87 @@
 
 <script>
 const USER_ID = 'legacy_vaclav';
+// ─── Espacios de noticias: cada uno es una combinación de fuentes y funciones ───
+let workspaces = [];        // [{id, name}]
+let activeWorkspaceId = '';  // id de la sala news activa
+
+async function loadWorkspaces() {
+  try {
+    const r = await fetch(`/api/rooms?user_id=${USER_ID}`);
+    const d = await r.json();
+    workspaces = (d.rooms || []).filter(x => x.type === 'news' || x.type === 'briefing').map(x => ({ id: x.id, name: x.name }));
+    if (!workspaces.length) workspaces = [{ id: 'news_default', name: 'News Room' }];
+    const sel = document.getElementById('wsSelect');
+    const wanted = new URLSearchParams(location.search).get('ws');
+    activeWorkspaceId = (wanted && workspaces.some(w => w.id === wanted)) ? wanted : (workspaces[0]?.id || 'news_default');
+    sel.innerHTML = workspaces.map(w => `<option value="${w.id}" ${w.id === activeWorkspaceId ? 'selected' : ''}>📰 ${w.name}</option>`).join('');
+  } catch (e) { /* la página sigue funcionando con el espacio por defecto */ }
+}
+
+async function createWorkspace() {
+  const name = prompt('Nombre del nuevo espacio de noticias (p. ej. «IA y modelos»):', 'Nuevo espacio');
+  if (!name) return;
+  const r = await fetch('/api/rooms', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_id: USER_ID, room_type: 'news', name: name.trim() }),
+  });
+  const d = await r.json();
+  if (!d.success) { alert('❌ ' + (d.error || 'No se pudo crear')); return; }
+  await loadWorkspaces();
+  activeWorkspaceId = d.room.id;
+  await loadConfig();
+  document.getElementById('wsSelect').value = activeWorkspaceId;
+}
+
+async function duplicateWorkspace() {
+  const src = workspaces.find(w => w.id === activeWorkspaceId);
+  const name = prompt('Nombre del espacio duplicado:', (src?.name || 'Espacio') + ' (copia)');
+  if (!name) return;
+  const cfg = JSON.parse(JSON.stringify(currentConfig || {}));
+  const r = await fetch('/api/rooms', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_id: USER_ID, room_type: 'news', name: name.trim(), config: cfg }),
+  });
+  const d = await r.json();
+  if (!d.success) { alert('❌ ' + (d.error || 'No se pudo duplicar')); return; }
+  await loadWorkspaces();
+  activeWorkspaceId = d.room.id;
+  await loadConfig();
+  document.getElementById('wsSelect').value = activeWorkspaceId;
+}
+
+async function renameWorkspace() {
+  const ws = workspaces.find(w => w.id === activeWorkspaceId);
+  const name = prompt('Nuevo nombre del espacio:', ws?.name || '');
+  if (!name) return;
+  const r = await fetch(`/api/rooms/${encodeURIComponent(activeWorkspaceId)}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_id: USER_ID, name: name.trim() }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok && !d.success) { alert('❌ ' + (d.error || 'No se pudo renombrar')); return; }
+  await loadWorkspaces();
+}
+
+async function deleteWorkspace() {
+  if (workspaces.length < 2) { alert('Debe quedar al menos un espacio.'); return; }
+  const ws = workspaces.find(w => w.id === activeWorkspaceId);
+  if (!confirm(`¿Borrar el espacio «${ws?.name}» y su configuración?`)) return;
+  const r = await fetch(`/api/rooms/${encodeURIComponent(activeWorkspaceId)}`, {
+    method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_id: USER_ID }),
+  });
+  if (!r.ok) { alert('❌ No se pudo borrar'); return; }
+  await loadWorkspaces();
+  activeWorkspaceId = workspaces[0].id;
+  await loadConfig();
+}
+
+async function switchWorkspace(id) {
+  activeWorkspaceId = id;
+  await loadConfig();
+  history.replaceState(null, '', `/news-config?ws=${encodeURIComponent(id)}`);
+}
 let currentConfig = null;
 
 // ─── Provider/Model sync ───────────────────────────
@@ -781,7 +877,7 @@ document.querySelectorAll('.tab').forEach(tab => {
 // ─── Load Config ─────────────────────
 async function loadConfig() {
     try {
-        const r = await fetch(`/api/news/config?user_id=${USER_ID}`);
+        const r = await fetch(`/api/news/config?user_id=${USER_ID}&room_id=${encodeURIComponent(activeWorkspaceId)}`);
         const data = await r.json();
         currentConfig = data.config || null;
         if (currentConfig) populateForm(currentConfig);
@@ -1102,7 +1198,7 @@ async function saveConfig() {
     try {
         const r = await fetch('/api/news/config', {
             method: 'POST', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ user_id: USER_ID, config: currentConfig })
+            body: JSON.stringify({ user_id: USER_ID, config: currentConfig, room_id: activeWorkspaceId, sources_custom: true })
         });
         const d = await r.json();
         if (d.ok) {
@@ -1158,7 +1254,7 @@ async function refreshBriefing() {
     try {
         const r = await fetch('/api/news/refresh', {
             method: 'POST', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ user_id: USER_ID })
+            body: JSON.stringify({ user_id: USER_ID, room_id: activeWorkspaceId })
         });
         if (!r.ok) { const tx = await r.text(); throw new Error(`${r.status}: ${tx}`); }
         const d = await r.json();
@@ -1300,7 +1396,7 @@ async function loadInterests() {
 function esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
 
 // Init
-loadConfig();
+loadWorkspaces().then(() => loadConfig());
 loadInterests();
 loadBriefingInterests();
 loadLatestBriefing();

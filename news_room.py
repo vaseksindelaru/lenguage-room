@@ -286,12 +286,12 @@ async def _call_llm(
 
 # ─── Briefing Generation ─────────────────────────────────────────────────────
 
-async def generate_briefing(uid: str) -> str:
+async def generate_briefing(uid: str, room_id: str = "") -> str:
     """Generate a news briefing using the configured LLM provider and summarize_style."""
     from state_manager import load_state, save_state, get_news_config
 
     state = load_state()
-    cfg = get_news_config(state, uid)
+    cfg = get_news_config(state, uid, room_id)
     sources = cfg.get("sources", [])
     max_items = cfg.get("output", {}).get("max_briefing_items", 6)
     agent_cfg = cfg.get("agent", {})

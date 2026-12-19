@@ -259,6 +259,8 @@
     <button class="btn-create-room" id="btn-new-room" aria-expanded="false"><span>➕</span> New Room <span style="font-size:.7rem;opacity:.8">▾</span></button>
     <div class="new-room-menu" id="new-room-menu" hidden>
       <div class="new-room-menu-title">Crear sala</div>
+      <a class="custom-ws" data-type="news" data-route="/news-config">🧩 Espacio de noticias <span>fuentes a medida</span></a>
+      <a class="custom-ws" data-type="room" data-route="/">🏠 Espacio de sala <span>página + funciones</span></a>
       <a data-route="/news">📰 Briefing <span>resumen de noticias</span></a>
       <a data-route="/chat">💬 Chat <span>práctica de inglés</span></a>
       <a data-route="/dictionary">📖 Dictionary <span>vocabulario</span></a>
@@ -406,7 +408,28 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleNewRoomMenu(false); });
 newRoomMenu.querySelectorAll('a[data-route]').forEach(a => {
-    a.addEventListener('click', () => { location.href = a.dataset.route; });
+    a.addEventListener('click', async (e) => {
+        // Espacios personalizados: se crea la sala con su configuración y se abre.
+        if (a.classList.contains('custom-ws')) {
+            e.preventDefault();
+            const defaultName = a.dataset.type === 'news' ? 'Espacio de noticias' : 'Espacio de sala';
+            const name = prompt('Nombre del nuevo espacio:', defaultName);
+            if (!name) return;
+            try {
+                const resp = await fetch('/api/rooms', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id: USER_ID, room_type: a.dataset.type === 'news' ? 'news' : 'chat', name: name.trim(), config: {} }),
+                });
+                const d = await resp.json();
+                if (d.success) {
+                    const q = a.dataset.type === 'news' ? `?ws=${encodeURIComponent(d.room.id)}` : '';
+                    location.href = a.dataset.route + q;
+                } else alert('❌ ' + (d.error || 'No se pudo crear'));
+            } catch (err) { alert('❌ ' + err.message); }
+            return;
+        }
+        location.href = a.dataset.route;
+    });
 });
 if (new URLSearchParams(location.search).get('new') === 'room') toggleNewRoomMenu(true);
 modalClose.addEventListener('click', closeModal);

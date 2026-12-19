@@ -20,13 +20,16 @@ async def news_config_get_handler(request):
     from aiohttp import web
     from state_manager import load_state, get_news_config
     uid = request.query.get("user_id", "legacy_vaclav")
+    room_id = request.query.get("room_id", "")
     state = load_state()
-    cfg = get_news_config(state, uid)
+    cfg = get_news_config(state, uid, room_id)
     # krk9 es espejo de IBBEX: el catálogo de fuentes se lee de IBBEX en vivo
-    # (13 fuentes). Si IBBEX no está disponible se usan los defaults locales.
+    # solo si este espacio no definió sus propias fuentes (cada espacio puede
+    # tener su combinación personalizada). Si IBBEX no está, se usan los defaults.
+    own_sources = bool((cfg.get("sources") or []) and cfg.get("sources_custom"))
     try:
         import newsroom_ibbex
-        if newsroom_ibbex.available():
+        if newsroom_ibbex.available() and not own_sources:
             cfg["sources"] = newsroom_ibbex.mirror_sources()
             cfg["sources_mirrored_from"] = "ibbex"
     except Exception as e:
@@ -206,7 +209,11 @@ async def briefing_interests_handler(request):
         }
     cfg["briefing_interests"] = interests
     from state_manager import save_news_config
-    save_news_config(state, uid, cfg)
+    # Un espacio que guarda sus fuentes desde la GUI pasa a tener su propia
+    # combinación (y deja de espejar el catálogo de IBBEX).
+    if body.get("sources_custom") or isinstance(config.get("sources"), list):
+        cfg["sources_custom"] = True
+    save_news_config(state, uid, cfg, body.get("room_id", "") or "")
     save_state(state)
     return web.json_response({"ok": True, "briefing_interests": interests})
 
@@ -258,15 +265,19 @@ async def news_config_post_handler(request):
         return web.json_response({"error": str(e)}, status=400)
 
     state = load_state()
+    room_id = body.get("room_id", "") or ""
     # briefing_interests se edita en su propia sección (guardado inmediato):
     # si llega vacío/ausente en este POST, no debe pisar lo ya guardado.
-    existing = (get_news_config(state, uid).get("briefing_interests") or {})
+    existing = (get_news_config(state, uid, room_id).get("briefing_interests") or {})
     incoming = config.get("briefing_interests") or {}
     interest_keys = ("source_pack", "source_order", "youtube_channels", "interesting_videos")
     if any(incoming.get(k) for k in interest_keys):
         existing.update({k: incoming[k] for k in interest_keys if k in incoming})
     config["briefing_interests"] = existing
-    save_news_config(state, uid, config)
+    if body.get("sources_custom") or isinstance(config.get("sources"), list):
+        # Este espacio tiene su propia combinación de fuentes (no espeja IBBEX).
+        config["sources_custom"] = True
+    save_news_config(state, uid, config, room_id)
     save_state(state)
 
     logger.info(f"📰 News config saved for {uid}")
@@ -362,8 +373,9 @@ async def news_refresh_handler(request):
         return web.json_response({"error": "Invalid JSON"}, status=400)
 
     uid = body.get("user_id", "legacy_vaclav")
+    room_id = body.get("room_id", "") or ""
     try:
-        md = await asyncio.wait_for(generate_briefing(uid), timeout=120)
+        md = await asyncio.wait_for(generate_briefing(uid, room_id), timeout=120)
     except asyncio.TimeoutError:
         return web.json_response({"error": "Briefing generation timed out (120s)"}, status=504)
     except Exception as e:

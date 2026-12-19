@@ -13,9 +13,9 @@
     const HUB = {
         projects: { title: 'Proyectos', route: '/projects', create: 'Crear proyecto', api: '/api/ideas/data', pick: d => (d.projects || []).map(p => ({ name: p.name, href: `/projects?project=${u(p.id)}` })) },
         ideas:    { title: 'Ideas',    route: '/ideas',    create: 'Crear idea',     api: '/api/ideas/data', pick: d => (d.ideas || []).map(i => ({ name: i.title || i.id, href: `/ideas?idea=${u(i.id)}` })) },
-        news:     { title: 'Noticias', route: '/news',     create: 'Crear canal',    api: '/api/news/config?user_id=' + USER_ID, pick: d => ((d.config || d).sources || []).filter(s => s.enabled !== false).map(s => ({ name: s.name, href: `/news-config?tab=sources&src=${u(s.id)}` })) },
+        news:     { title: 'Noticias', route: '/news',     create: 'Crear espacio',  api: '/api/rooms?user_id=' + USER_ID, pick: d => (d.rooms || []).filter(r => r.type === 'news' || r.type === 'briefing').map(r => ({ name: r.name, href: `/news-config?ws=${u(r.id)}` })) },
         story:    { title: 'Story',    route: '/story',    create: 'Crear historia', local: 'rw_scene_builder_custom_scenes', pickRaw: raw => { try { const a = JSON.parse(raw); return (Array.isArray(a) ? a : Object.values(a || {})).map(s => ({ name: s.title || s.name || s.id, href: `/story?scene=${u(s.sceneId || s.id)}` })); } catch (e) { return []; } } },
-        chat:     { title: 'Chat',     route: '/chat',     create: 'Nueva sala',     api: '/api/rooms?user_id=' + USER_ID, pick: d => (d.rooms || []).filter(r => r.type === 'chat' || r.type === 'conversation').map(r => ({ name: r.name, href: '/chat' })) },
+        chat:     { title: 'Chat',     route: '/chat',     create: 'Nueva sala',     api: '/api/rooms?user_id=' + USER_ID, pick: d => (d.rooms || []).filter(r => r.type === 'chat' || r.type === 'conversation').map(r => ({ name: r.name, href: `/chat?ws=${u(r.id)}` })) },
         charts:   { title: 'Charts',   route: '/charts',   create: 'Añadir valor',   api: '/api/charts/symbols', pick: d => (d.symbols || []).map(s => ({ name: `${s.symbol}${s.name && s.name !== s.symbol ? ' · ' + s.name : ''}`, href: `/charts?symbol=${u(s.symbol)}` })) },
         dictionary: { title: 'Dictionary', route: '/dictionary', create: 'Crear lista', local: 'dictionaryLists', pickRaw: raw => { try { const d = JSON.parse(raw); return ['default', ...((d.lists || []).map(l => l.name))].map(n => ({ name: n, href: `/dictionary?list=${u(n)}` })); } catch (e) { return []; } } },
         calendar: { title: 'Calendar', route: '/calendar', create: 'Nuevo evento', api: '/api/calendar/events?user_id=' + USER_ID, pick: d => (d.events || []).slice(0, 6).map((e, i) => ({ name: e.summary || e.title, href: `/calendar?event=${i}` })) },
@@ -49,6 +49,7 @@
         return `
             <div class="krk9-sub-head">${hub.title} <span class="krk9-sub-count">${items.length}</span></div>
             <div class="krk9-sub-list">${rows}</div>
+            <a href="${hub.route}" class="krk9-sub-item krk9-sub-open" style="border-top:1px solid #2a2a4a;margin-top:4px;">↗ Abrir ${hub.title} completo</a>
             <a href="${hub.route}" class="krk9-sub-create">＋ ${hub.create}</a>
         `;
     }

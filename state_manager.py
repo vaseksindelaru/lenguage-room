@@ -423,12 +423,16 @@ def get_source_order(state: Dict[str, Any], uid: str) -> Dict[str, int]:
                 out[str(name).strip()] = pos
     return out
 
-def get_news_config(state: Dict[str, Any], uid: str) -> Dict[str, Any]:
+def get_news_config(state: Dict[str, Any], uid: str, room_id: str = "") -> Dict[str, Any]:
     """Config de la sala 'news' del usuario (o defaults si no existe).
-    Hace deep merge para que las nuevas claves (scheduling, agent, etc.) aparezcan."""
+
+    Varios espacios: se puede pasar room_id para leer un espacio concreto
+    (cada uno con su combinación de fuentes). Sin room_id se usa el primero.
+    Hace deep merge para que las nuevas claves (scheduling, agent, etc.) aparezcan.
+    """
     user = state.get("users", {}).get(uid, {})
     for r in user.get("rooms", []):
-        if r.get("type") == "news":
+        if r.get("type") == "news" and (not room_id or r.get("id") == room_id):
             saved = r.get("config", {})
             cfg = json.loads(json.dumps(DEFAULT_NEWS_CONFIG))
             merged = _merge_over(cfg, saved)
@@ -462,10 +466,10 @@ def _deep_merge(default: dict, saved: dict) -> None:
         else:
             default[key] = value
 
-def save_news_config(state: Dict[str, Any], uid: str, new_config: Dict[str, Any]) -> bool:
+def save_news_config(state: Dict[str, Any], uid: str, new_config: Dict[str, Any], room_id: str = "") -> bool:
     user = state.setdefault("users", {}).setdefault(uid, {})
     for r in user.get("rooms", []):
-        if r.get("type") == "news":
+        if r.get("type") == "news" and (not room_id or r.get("id") == room_id):
             r.setdefault("config", {}).update(new_config)
             return True
     # Sin sala de noticias (p.ej. usuario solo-chat): se crea una para no
