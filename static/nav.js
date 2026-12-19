@@ -84,10 +84,14 @@
             .top-nav .nav-links {
                 display: flex; gap: 4px; align-items: center; flex-wrap: nowrap;
                 flex: 1; justify-content: center;
-                overflow-x: auto; scrollbar-width: none;
-                padding: 2px 4px;
+                overflow-x: auto; overflow-y: hidden;
+                scrollbar-width: thin; scrollbar-color: #5865f2 #171b30;
+                padding: 2px 4px 4px;
             }
-            .top-nav .nav-links::-webkit-scrollbar { display: none; }
+            .top-nav .nav-links::-webkit-scrollbar { height: 6px; display: block; }
+            .top-nav .nav-links::-webkit-scrollbar-track { background: #171b30; border-radius: 3px; }
+            .top-nav .nav-links::-webkit-scrollbar-thumb { background: #5865f2; border-radius: 3px; }
+            .top-nav .nav-links::-webkit-scrollbar-thumb:hover { background: #7b85f7; }
             .top-nav .nav-group {
                 display: inline-flex; align-items: center; gap: 3px;
                 padding: 2px 4px; border-radius: 10px;
