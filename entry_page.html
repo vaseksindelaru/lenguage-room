@@ -85,6 +85,11 @@
   .home-ws-bar .home-ws-label { color: #9aa4c0; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
   .home-ws-bar select { background: #0a0e1d; color: #e5e7eb; border: 1px solid #3b4275; border-radius: 7px; padding: 6px 10px; font-size: .82rem; min-width: 200px; }
   .home-ws-bar .ws-mini { padding: 6px 11px; font-size: .76rem; }
+  /* Separadores: a la izquierda el espacio de inicio, a la derecha sus salas */
+  .home-ws-bar .ws-sep { width: 1px; height: 22px; background: #2a2a4a; margin: 0 4px; }
+  .home-ws-bar .ws-danger { border: 1px solid #5a2a34; color: #f1a3ad; }
+  .home-ws-bar .ws-danger:hover { background: #3a1f27; }
+  .home-ws-bar .ws-rooms-action { background: #182042; border: 1px solid #3b4275; }
   #assistant-fab { position: fixed; bottom: 20px; right: 20px; width: 56px; height: 56px; border-radius: 50%;
     background: #5865f2; border: none; font-size: 1.6rem; cursor: pointer; z-index: 999; box-shadow: 0 4px 12px rgba(88,101,242,.4); }
   #assistant-fab:hover { background: #4752c4; }
@@ -261,12 +266,14 @@
 <div class="home-ws-bar" id="homeWsBar">
   <span class="home-ws-label">Espacio de inicio</span>
   <select id="homeWsSelect" onchange="switchHomeWorkspace(this.value)"></select>
+  <span class="ws-sep" title="Espacio de inicio"></span>
   <button class="btn-create-room ws-mini" onclick="createHomeWorkspace()">＋ Nuevo espacio</button>
   <button class="btn-create-room ws-mini" onclick="duplicateHomeWorkspace()">⧉ Duplicar</button>
   <button class="btn-create-room ws-mini" onclick="renameHomeWorkspace()">✎ Renombrar</button>
-  <button class="btn-create-room ws-mini" onclick="deleteHomeWorkspace()">🗑 Borrar</button>
-  <button class="btn-create-room ws-mini" onclick="toggleHomeRoomsPanel('add')"> ＋ Add room</button>
-  <button class="btn-create-room ws-mini" onclick="toggleHomeRoomsPanel('del')">🗑 Borrar sala</button>
+  <button class="btn-create-room ws-mini ws-danger" onclick="deleteHomeWorkspace()">🗑 Borrar espacio</button>
+  <span class="ws-sep" title="Salas"></span>
+  <button class="btn-create-room ws-mini ws-rooms-action" onclick="toggleHomeRoomsPanel('add')"> ＋ Add room</button>
+  <button class="btn-create-room ws-mini ws-rooms-action" onclick="toggleHomeRoomsPanel('del')">🗑 Borrar sala</button>
 </div>
 
 <div class="modal-overlay" id="modal-ws-rooms">
