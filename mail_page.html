@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📧 KRK-9 — Correos</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', sans-serif; background: #1a1a2e; color: #eee; min-height: 100vh; }
+  .container { max-width: 1150px; margin: 20px auto; padding: 0 16px; }
+  h1 { color: #5865f2; font-size: 1.4rem; margin-bottom: 4px; }
+  .subtitle { color: #888; font-size: .8rem; margin-bottom: 18px; }
+  .layout { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+  .card { background: #16213e; border: 1px solid #2a2a4a; border-radius: 12px; padding: 14px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .btn { background: #5865f2; color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-size: .82rem; font-weight: 600; cursor: pointer; }
+  .btn.secondary { background: #0f0f1a; color: #ccc; border: 1px solid #2a2a4a; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  select, input { background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 8px; padding: 8px 10px; color: #ddd; font-size: .82rem; outline: none; }
+  #searchInput { flex: 1; min-width: 140px; }
+
+  .mail { display: flex; gap: 10px; padding: 10px 8px; border-bottom: 1px solid #22223c; cursor: pointer; }
+  .mail:hover { background: #1b2547; }
+  .mail.active { background: #1f2a52; border-left: 3px solid #5865f2; }
+  .mail:last-child { border-bottom: none; }
+  .mail .dot { width: 8px; height: 8px; border-radius: 50%; background: #5865f2; margin-top: 6px; flex-shrink: 0; }
+  .mail .dot.read { background: transparent; }
+  .mail .info { flex: 1; min-width: 0; }
+  .mail .from { font-size: .78rem; color: #9aa4c4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mail .subject { font-size: .84rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mail .date { font-size: .68rem; color: #777; flex-shrink: 0; }
+  .mail-list { max-height: 66vh; overflow-y: auto; margin-top: 10px; }
+
+  #readerHead { border-bottom: 1px solid #2a2a4a; padding-bottom: 10px; margin-bottom: 12px; }
+  #readerSubject { font-size: 1rem; font-weight: 700; }
+  #readerMeta { font-size: .75rem; color: #888; margin-top: 4px; }
+  #readerBody { font-size: .84rem; line-height: 1.6; color: #ccc; white-space: pre-wrap; word-wrap: break-word; max-height: 66vh; overflow-y: auto; }
+  .empty { color: #777; font-size: .8rem; padding: 20px 6px; }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #26264a; border: 1px solid #5865f2; border-radius: 10px; padding: 9px 16px; font-size: .82rem; opacity: 0; transition: opacity .2s; z-index: 2000; }
+  .toast.show { opacity: 1; }
+  .toast.error { border-color: #ed4245; }
+</style>
+</head>
+<body>
+<div id="top-nav" class="top-nav" data-active="mail"></div>
+<div class="container">
+  <h1>📧 Correos</h1>
+  <p class="subtitle">Gmail a través de himalaya (IMAP) · lectura</p>
+
+  <div class="layout">
+    <div class="card">
+      <div class="row" style="margin-bottom:8px;">
+        <select id="mailboxSelect" onchange="loadList()"></select>
+        <button class="btn secondary" onclick="loadList()">↻</button>
+      </div>
+      <div class="row">
+        <input id="searchInput" placeholder="Buscar: subject viaje, from banco…" onkeydown="if(event.key==='Enter'){loadList()}">
+        <button class="btn" onclick="loadList()">Buscar</button>
+      </div>
+      <div class="mail-list" id="mailList"><div class="empty">Cargando…</div></div>
+    </div>
+
+    <div class="card" id="reader">
+      <div class="empty" id="readerEmpty">Elige un correo de la lista para leerlo.</div>
+      <div id="readerContent" hidden>
+        <div id="readerHead">
+          <div id="readerSubject"></div>
+          <div id="readerMeta"></div>
+        </div>
+        <div id="readerBody"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="/static/nav.js"></script>
+<script>
+let selectedId = null;
+let currentMailbox = 'inbox';
+
+function toast(msg, err=false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.toggle('error', err); el.classList.add('show');
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2600);
+}
+function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
+
+async function loadMailboxes() {
+  const sel = document.getElementById('mailboxSelect');
+  try {
+    const r = await fetch('/api/mail/mailboxes');
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || 'No disponible');
+    const boxes = d.mailboxes || [];
+    sel.innerHTML = boxes.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('') || '<option value="inbox">inbox</option>';
+    currentMailbox = 'inbox';
+    if (boxes.includes('inbox')) sel.value = 'inbox';
+    else currentMailbox = sel.value || 'inbox';
+  } catch (e) {
+    sel.innerHTML = '<option value="inbox">inbox</option>';
+    toast('❌ ' + e.message, true);
+  }
+  loadList();
+}
+
+async function loadList() {
+  currentMailbox = document.getElementById('mailboxSelect').value || 'inbox';
+  const q = document.getElementById('searchInput').value.trim();
+  const box = document.getElementById('mailList');
+  box.innerHTML = '<div class="empty">Cargando…</div>';
+  try {
+    const r = await fetch(`/api/mail/list?mailbox=${encodeURIComponent(currentMailbox)}&page_size=30&q=${encodeURIComponent(q)}`);
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || 'No se pudo leer el buzón');
+    if (!d.messages.length) { box.innerHTML = '<div class="empty">Buzón vacío.</div>'; return; }
+    box.innerHTML = d.messages.map(m => `
+      <div class="mail ${m.id === selectedId ? 'active' : ''}" onclick="openMail('${esc(m.id)}')">
+        <div class="dot ${m.unread ? '' : 'read'}"></div>
+        <div class="info">
+          <div class="from">${esc(m.from)}</div>
+          <div class="subject">${esc(m.subject)}</div>
+        </div>
+        <div class="date">${esc((m.date || '').slice(0, 16).replace('T', ' '))}</div>
+      </div>`).join('');
+  } catch (e) {
+    box.innerHTML = `<div class="empty">❌ ${esc(e.message)}</div>`;
+  }
+}
+
+async function openMail(id) {
+  selectedId = id;
+  document.querySelectorAll('.mail').forEach(el => el.classList.toggle('active', el.getAttribute('onclick').includes(id)));
+  document.getElementById('readerEmpty').hidden = true;
+  const content = document.getElementById('readerContent');
+  content.hidden = false;
+  document.getElementById('readerSubject').textContent = 'Cargando…';
+  document.getElementById('readerMeta').textContent = '';
+  document.getElementById('readerBody').textContent = '';
+  try {
+    const r = await fetch(`/api/mail/message?id=${encodeURIComponent(id)}&mailbox=${encodeURIComponent(currentMailbox)}`);
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || 'No se pudo leer');
+    const m = d.message;
+    document.getElementById('readerSubject').textContent = m.subject || '(sin asunto)';
+    document.getElementById('readerMeta').textContent = `${m.from} · ${m.date}`;
+    document.getElementById('readerBody').textContent = m.body || '(vacío)';
+  } catch (e) {
+    document.getElementById('readerSubject').textContent = '❌ ' + e.message;
+  }
+}
+
+loadMailboxes();
+</script>
+</body>
+</html>

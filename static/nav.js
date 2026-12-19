@@ -19,6 +19,7 @@
         { id: 'projects',   label: '📁 Proyectos',  href: '/projects' },
         { id: 'charts',     label: '📈 Charts',     href: '/charts' },
         { id: 'calendar',   label: '📅 Calendar',   href: '/calendar' },
+        { id: 'mail',       label: '📧 Correos',    href: '/mail' },
         { id: 'games',      label: '🎮 Games',      href: '#', disabled: true },
     ];
 

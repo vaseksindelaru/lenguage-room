@@ -476,6 +476,48 @@ async def ideas_drive_disconnect_handler(request):
     return web.json_response({"ok": True, "project": project})
 
 
+MAIL_HTML = Path(__file__).parent / "mail_page.html"
+
+
+async def mail_page_handler(request):
+    return web.FileResponse(MAIL_HTML)
+
+
+async def mail_mailboxes_handler(request):
+    import mail_routes
+    try:
+        return web.json_response({"ok": True, "mailboxes": mail_routes.list_mailboxes()})
+    except Exception as e:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
+async def mail_list_handler(request):
+    import mail_routes
+    mailbox = request.query.get("mailbox", "inbox")
+    q = (request.query.get("q") or "").strip()
+    try:
+        page_size = int(request.query.get("page_size", "25"))
+    except ValueError:
+        page_size = 25
+    try:
+        return web.json_response({"ok": True, "messages": mail_routes.list_envelopes(
+            mailbox=mailbox, page_size=page_size, query=q)})
+    except Exception as e:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": str(e)}, status=400)
+
+
+async def mail_message_handler(request):
+    import mail_routes
+    mid = request.query.get("id", "")
+    mailbox = request.query.get("mailbox", "inbox")
+    if not mid:
+        return web.json_response({"ok": False, "error": "id required"}, status=400)
+    try:
+        return web.json_response({"ok": True, "message": mail_routes.read_message(mid, mailbox)})
+    except Exception as e:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": str(e)}, status=400)
+
+
 CALENDAR_HTML = Path(__file__).parent / "calendar_page.html"
 
 
@@ -1066,6 +1108,11 @@ def register_ideas_routes(app, cors=None):
         app.router.add_get("/ideas", ideas_page_handler),
         app.router.add_get("/projects", projects_page_handler),
         app.router.add_get("/calendar", calendar_page_handler),
+        app.router.add_get("/mail", mail_page_handler),
+        app.router.add_get("/correos", mail_page_handler),
+        app.router.add_get("/api/mail/mailboxes", mail_mailboxes_handler),
+        app.router.add_get("/api/mail/list", mail_list_handler),
+        app.router.add_get("/api/mail/message", mail_message_handler),
         app.router.add_get("/api/calendar/status", calendar_status_handler),
         app.router.add_post("/api/calendar/auth/start", calendar_auth_start_handler),
         app.router.add_delete("/api/calendar/auth", calendar_auth_delete_handler),
