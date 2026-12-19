@@ -157,6 +157,14 @@
   .portal-empty { text-align: center; padding: 48px 20px; color: #666; }
   .portal-empty .icon { font-size: 3rem; margin-bottom: 12px; }
   .profile-line { font-size: .72rem; color: #888; margin-top: 8px; }
+  .ws-bar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      background: #0f1326; border: 1px solid #2a2a4a; border-radius: 10px;
+      padding: 8px 12px; margin: 6px 0 14px;
+  }
+  .ws-bar .ws-label { color: #9aa4c0; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  .ws-bar select { background: #0a0e1d; color: #e5e7eb; border: 1px solid #3b4275; border-radius: 7px; padding: 6px 10px; font-size: .82rem; min-width: 190px; }
+  .ws-bar .ws-btn { padding: 6px 11px; font-size: .76rem; }
 </style>
 </head>
 <body>
@@ -166,6 +174,17 @@
 <script src="/static/nav.js"></script>
 
 <div class="container">
+    <!-- ════ Espacios de noticias: cada uno con su configuración ════ -->
+    <div class="ws-bar" id="wsBar">
+        <span class="ws-label">Espacio</span>
+        <select id="wsSelect" onchange="switchWorkspace(this.value)"></select>
+        <button class="btn-secondary ws-btn" onclick="createWorkspace()">＋ Nuevo</button>
+        <button class="btn-secondary ws-btn" onclick="duplicateWorkspace()">⧉ Duplicar</button>
+        <button class="btn-secondary ws-btn" onclick="renameWorkspace()">✎ Renombrar</button>
+        <button class="btn-secondary ws-btn" onclick="deleteWorkspace()">🗑 Borrar</button>
+        <button class="btn-secondary ws-btn" onclick="openWorkspaceConfig()">⚙️ Configuración del espacio</button>
+    </div>
+
     <!-- ════ IBBEX News Room · portal ════ -->
     <div class="portal" id="ibbexCard" style="margin-top:4px;">
         <header class="portal-masthead">
@@ -217,6 +236,85 @@
 
 <script>
 const USER_ID = 'legacy_vaclav';
+
+// ─── Espacios de noticias: cada uno es un resumen con su propia configuración ───
+let newsWorkspaces = [];
+let activeWs = '';
+
+async function loadWorkspaces() {
+    try {
+        const r = await fetch(`/api/rooms?user_id=${USER_ID}`);
+        const d = await r.json();
+        newsWorkspaces = (d.rooms || []).filter(x => x.type === 'news' || x.type === 'briefing').map(x => ({ id: x.id, name: x.name }));
+        if (!newsWorkspaces.length) newsWorkspaces = [{ id: 'news_default', name: 'News Room' }];
+        const wanted = new URLSearchParams(location.search).get('ws');
+        activeWs = (wanted && newsWorkspaces.some(w => w.id === wanted)) ? wanted : newsWorkspaces[0].id;
+        document.getElementById('wsSelect').innerHTML = newsWorkspaces
+            .map(w => `<option value="${w.id}" ${w.id === activeWs ? 'selected' : ''}>📰 ${w.name}</option>`).join('');
+    } catch (e) { /* sigue con el espacio por defecto */ }
+}
+
+function openWorkspaceConfig() { location.href = `/news-config?ws=${encodeURIComponent(activeWs)}`; }
+
+async function switchWorkspace(id) {
+    activeWs = id;
+    history.replaceState(null, '', `/news?ws=${encodeURIComponent(id)}`);
+    ibbexLoadLatest();
+}
+
+async function createWorkspace() {
+    const name = prompt('Nombre del nuevo espacio de noticias:', 'Nuevo espacio');
+    if (!name) return;
+    const r = await fetch('/api/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: USER_ID, room_type: 'news', name: name.trim() }) });
+    const d = await r.json();
+    if (!d.success) { showToast('❌ ' + (d.error || 'No se pudo crear'), true); return; }
+    await loadWorkspaces();
+    activeWs = d.room.id;
+    document.getElementById('wsSelect').value = activeWs;
+    showToast('✅ Espacio creado — configúralo con ⚙️');
+}
+
+async function duplicateWorkspace() {
+    const src = newsWorkspaces.find(w => w.id === activeWs);
+    const name = prompt('Nombre del espacio duplicado:', (src?.name || 'Espacio') + ' (copia)');
+    if (!name) return;
+    try {
+        const r0 = await fetch(`/api/news/config?user_id=${USER_ID}&room_id=${encodeURIComponent(activeWs)}`);
+        const cfg = (await r0.json()).config || {};
+        const r = await fetch('/api/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: USER_ID, room_type: 'news', name: name.trim(), config: cfg }) });
+        const d = await r.json();
+        if (!d.success) { showToast('❌ ' + (d.error || 'No se pudo duplicar'), true); return; }
+        await loadWorkspaces();
+        activeWs = d.room.id;
+        document.getElementById('wsSelect').value = activeWs;
+        showToast('✅ Espacio duplicado');
+    } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+async function renameWorkspace() {
+    const ws = newsWorkspaces.find(w => w.id === activeWs);
+    const name = prompt('Nuevo nombre del espacio:', ws?.name || '');
+    if (!name) return;
+    const r = await fetch(`/api/rooms/${encodeURIComponent(activeWs)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: USER_ID, name: name.trim() }) });
+    if (!r.ok) { showToast('❌ No se pudo renombrar', true); return; }
+    await loadWorkspaces();
+}
+
+async function deleteWorkspace() {
+    if (newsWorkspaces.length < 2) { showToast('Debe quedar al menos un espacio', true); return; }
+    const ws = newsWorkspaces.find(w => w.id === activeWs);
+    if (!confirm(`¿Borrar el espacio «${ws?.name}»?`)) return;
+    const r = await fetch(`/api/rooms/${encodeURIComponent(activeWs)}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: USER_ID, room_id: activeWs }) });
+    if (!r.ok) { showToast('❌ No se pudo borrar', true); return; }
+    await loadWorkspaces();
+    activeWs = newsWorkspaces[0].id;
+    document.getElementById('wsSelect').value = activeWs;
+    ibbexLoadLatest();
+}
 
 function showToast(msg, isError = false) {
     const t = document.getElementById('toast');
@@ -576,7 +674,7 @@ async function ibbexLoadLatest() {
     const label = btn ? btn.textContent : '';
     if (btn) { btn.disabled = true; btn.textContent = '⏳...'; }
     try {
-        const r = await fetch(`/api/news/ibbex/latest?user_id=${USER_ID}`);
+        const r = await fetch(`/api/news/ibbex/latest?user_id=${USER_ID}&room_id=${encodeURIComponent(activeWs)}`);
         if (r.status === 404) { ibbexRender(null); showToast('📭 No hay ediciones guardadas todavía'); return; }
         const d = await r.json();
         if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
@@ -593,7 +691,7 @@ async function ibbexRefresh() {
     try {
         const r = await fetch('/api/news/ibbex/refresh', {
             method: 'POST', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ user_id: USER_ID })
+            body: JSON.stringify({ user_id: USER_ID, room_id: activeWs })
         });
         const d = await r.json();
         if (!r.ok || !d.ok) throw new Error(d.error || d.detail || ('HTTP ' + r.status));
@@ -679,7 +777,7 @@ window.addEventListener('resize', syncStickyPanelOffset);
 document.addEventListener('krk9:navchange', syncStickyPanelOffset);
 syncStickyPanelOffset();
 
-ibbexLoadLatest();
+loadWorkspaces().then(() => ibbexLoadLatest());
 ibbexLoadProfile();
 </script>
 

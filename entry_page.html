@@ -239,6 +239,10 @@
       color: #dbe2ff; text-decoration: none; padding: 7px 8px; border-radius: 6px; font-size: .84rem; cursor: pointer;
   }
   .new-room-menu a span { color: #777; font-size: .7rem; white-space: nowrap; }
+  .new-room-menu .ws-plus {
+      color: #7983f5; font-weight: 700; padding: 0 5px; border-radius: 5px; font-size: .8rem;
+  }
+  .new-room-menu .ws-plus:hover { background: rgba(88,101,242,.3); color: #fff; }
   .new-room-menu a:hover { background: rgba(88,101,242,.22); color: #fff; }
   .new-room-menu a.disabled { opacity: .45; cursor: not-allowed; }
   .new-room-menu a.disabled:hover { background: none; }
@@ -259,17 +263,15 @@
     <button class="btn-create-room" id="btn-new-room" aria-expanded="false"><span>➕</span> New Room <span style="font-size:.7rem;opacity:.8">▾</span></button>
     <div class="new-room-menu" id="new-room-menu" hidden>
       <div class="new-room-menu-title">Crear sala</div>
-      <a class="custom-ws" data-type="news" data-route="/news-config">🧩 Espacio de noticias <span>fuentes a medida</span></a>
-      <a class="custom-ws" data-type="room" data-route="/">🏠 Espacio de sala <span>página + funciones</span></a>
-      <a data-route="/news">📰 Briefing <span>resumen de noticias</span></a>
-      <a data-route="/chat">💬 Chat <span>práctica de inglés</span></a>
-      <a data-route="/dictionary">📖 Dictionary <span>vocabulario</span></a>
-      <a data-route="/story">📜 Story <span>SCENEBUILDER</span></a>
-      <a data-route="/ideas">💡 Ideas <span>ideas y LLM</span></a>
-      <a data-route="/projects">📁 Proyectos <span>docs y expertos</span></a>
-      <a data-route="/charts">📈 Charts <span>gráficos</span></a>
-      <a data-route="/calendar">📅 Calendar <span>Google Calendar</span></a>
-      <a data-route="/mail">📧 Correos <span>Gmail</span></a>
+      <a data-route="/news" data-room-type="news">📰 Briefing <span>resumen de noticias</span><b class="ws-plus" title="Crear otro espacio de este tipo">＋</b></a>
+      <a data-route="/chat" data-room-type="chat">💬 Chat <span>práctica de inglés</span></a>
+      <a data-route="/dictionary" data-room-type="dictionary">📖 Dictionary <span>vocabulario</span></a>
+      <a data-route="/story" data-room-type="story">📜 Story <span>SCENEBUILDER</span></a>
+      <a data-route="/ideas" data-room-type="ideas">💡 Ideas <span>ideas y LLM</span></a>
+      <a data-route="/projects" data-room-type="projects">📁 Proyectos <span>docs y expertos</span></a>
+      <a data-route="/charts" data-room-type="charts">📈 Charts <span>gráficos</span></a>
+      <a data-route="/calendar" data-room-type="calendar">📅 Calendar <span>Google Calendar</span></a>
+      <a data-route="/mail" data-room-type="mail">📧 Correos <span>Gmail</span></a>
       <a class="disabled">📚 Library <span>próximamente</span></a>
       <a class="disabled">❤️ Health <span>próximamente</span></a>
       <a class="disabled">🎮 Games <span>próximamente</span></a>
@@ -407,28 +409,23 @@ document.addEventListener('click', (e) => {
     if (!document.getElementById('new-room-wrap').contains(e.target)) toggleNewRoomMenu(false);
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleNewRoomMenu(false); });
+// Clic en la opción: abre la página. Clic en «＋»: crea otro espacio de ese tipo.
 newRoomMenu.querySelectorAll('a[data-route]').forEach(a => {
     a.addEventListener('click', async (e) => {
-        // Espacios personalizados: se crea la sala con su configuración y se abre.
-        if (a.classList.contains('custom-ws')) {
-            e.preventDefault();
-            const defaultName = a.dataset.type === 'news' ? 'Espacio de noticias' : 'Espacio de sala';
-            const name = prompt('Nombre del nuevo espacio:', defaultName);
-            if (!name) return;
-            try {
-                const resp = await fetch('/api/rooms', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ user_id: USER_ID, room_type: a.dataset.type === 'news' ? 'news' : 'chat', name: name.trim(), config: {} }),
-                });
-                const d = await resp.json();
-                if (d.success) {
-                    const q = a.dataset.type === 'news' ? `?ws=${encodeURIComponent(d.room.id)}` : '';
-                    location.href = a.dataset.route + q;
-                } else alert('❌ ' + (d.error || 'No se pudo crear'));
-            } catch (err) { alert('❌ ' + err.message); }
-            return;
-        }
-        location.href = a.dataset.route;
+        const createMore = e.target.closest('.ws-plus');
+        if (!createMore || !a.dataset.roomType) { location.href = a.dataset.route; return; }
+        e.preventDefault();
+        const name = prompt('Nombre del nuevo espacio:', a.textContent.trim().split(' ').slice(1).join(' ').split('＋')[0].trim() || 'Nuevo espacio');
+        if (!name) return;
+        try {
+            const resp = await fetch('/api/rooms', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_id: USER_ID, room_type: a.dataset.roomType, name: name.trim() }),
+            });
+            const d = await resp.json();
+            if (d.success) location.href = a.dataset.route + (a.dataset.roomType === 'news' ? `?ws=${encodeURIComponent(d.room.id)}` : '');
+            else alert('❌ ' + (d.error || 'No se pudo crear'));
+        } catch (err) { alert('❌ ' + err.message); }
     });
 });
 if (new URLSearchParams(location.search).get('new') === 'room') toggleNewRoomMenu(true);

@@ -91,17 +91,29 @@ def _order_llm(prompt: str) -> str:
     return out or ""
 
 
+def prefs_dir_for(room_id: str = "") -> Path:
+    """Carpeta de datos de cada espacio de noticias.
+
+    Cada espacio guarda su resumen (rankings/latest.json), su perfil y su
+    feedback por separado, así varios resúmenes personalizados conviven.
+    """
+    if not room_id:
+        return PREFS_DIR
+    return PREFS_DIR / "workspaces" / room_id
+
+
 def rank_news(**kwargs):
     if not _load():
         raise RuntimeError(_import_error)
     from newsroom.rank import rank_news as _rank
-    kwargs.setdefault("prefs_dir", PREFS_DIR)
+    room_id = kwargs.pop("room_id", "") or ""
+    kwargs.setdefault("prefs_dir", prefs_dir_for(room_id))
     reco_cfg = {"prompt": "", "enabled": True}
     try:
         import state_manager
         st = state_manager.load_state()
         uid = kwargs.pop("user_id", None) or "legacy_vaclav"
-        bi = (state_manager.get_news_config(st, uid).get("briefing_interests") or {})
+        bi = (state_manager.get_news_config(st, uid, room_id).get("briefing_interests") or {})
         reco_cfg = {"prompt": bi.get("reco_prompt") or "",
                     "enabled": bi.get("reco_prompt_enabled") is not False}
         # El prompt personalizado solo se usa si está activado; si no, el de por defecto.
@@ -135,11 +147,11 @@ def validate_news_json(path):
     return validate_report(json.loads(Path(path).read_text(encoding="utf-8")))
 
 
-def latest():
+def latest(room_id: str = ""):
     if not _load():
         raise RuntimeError(_import_error)
     from newsroom.rank import load_latest
-    return load_latest(PREFS_DIR)
+    return load_latest(prefs_dir_for(room_id))
 
 
 def apply_feedback(item_id: str, like: bool, reasons: list[str]) -> dict:

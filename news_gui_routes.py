@@ -482,13 +482,16 @@ async def ibbex_refresh_handler(request):
     if not newsroom_ibbex.available():
         return _ibbex_unavailable(web)
     uid = "legacy_vaclav"
+    room_id = ""
     try:
-        uid = (await request.json()).get("user_id") or uid
+        body = await request.json()
+        uid = body.get("user_id") or uid
+        room_id = body.get("room_id") or ""
     except Exception:
         pass
     try:
         report = await asyncio.wait_for(
-            asyncio.to_thread(newsroom_ibbex.rank_news), timeout=600)
+            asyncio.to_thread(newsroom_ibbex.rank_news, user_id=uid, room_id=room_id), timeout=600)
         # Cada nuevo briefing actualiza el contexto que ven los agentes del chat.
         ctx = newsroom_ibbex.sync_news_context(report, uid)
     except asyncio.TimeoutError:
@@ -510,7 +513,7 @@ async def ibbex_latest_handler(request):
     if not newsroom_ibbex.available():
         return _ibbex_unavailable(web)
     try:
-        report = newsroom_ibbex.latest()
+        report = newsroom_ibbex.latest(request.query.get("room_id", ""))
     except Exception as e:
         logger.error(f"IBBEX latest failed: {e}")
         return web.json_response({"error": str(e)}, status=500)
