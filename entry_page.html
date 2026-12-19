@@ -87,9 +87,8 @@
   .home-ws-bar .ws-mini { padding: 6px 11px; font-size: .76rem; }
   /* Separadores: a la izquierda el espacio de inicio, a la derecha sus salas */
   .home-ws-bar .ws-sep { width: 1px; height: 22px; background: #2a2a4a; margin: 0 4px; }
-  .home-ws-bar .ws-danger { border: 1px solid #5a2a34; color: #f1a3ad; }
-  .home-ws-bar .ws-danger:hover { background: #3a1f27; }
-  .home-ws-bar .ws-rooms-action { background: #182042; border: 1px solid #3b4275; }
+  /* Las salas van en una fila inferior, bajo los botones del espacio */
+  .home-ws-bar .ws-break { flex-basis: 100%; height: 0; }
   #assistant-fab { position: fixed; bottom: 20px; right: 20px; width: 56px; height: 56px; border-radius: 50%;
     background: #5865f2; border: none; font-size: 1.6rem; cursor: pointer; z-index: 999; box-shadow: 0 4px 12px rgba(88,101,242,.4); }
   #assistant-fab:hover { background: #4752c4; }
@@ -270,10 +269,10 @@
   <button class="btn-create-room ws-mini" onclick="createHomeWorkspace()">＋ Nuevo espacio</button>
   <button class="btn-create-room ws-mini" onclick="duplicateHomeWorkspace()">⧉ Duplicar</button>
   <button class="btn-create-room ws-mini" onclick="renameHomeWorkspace()">✎ Renombrar</button>
-  <button class="btn-create-room ws-mini ws-danger" onclick="deleteHomeWorkspace()">🗑 Borrar espacio</button>
-  <span class="ws-sep" title="Salas"></span>
-  <button class="btn-create-room ws-mini ws-rooms-action" onclick="toggleHomeRoomsPanel('add')"> ＋ Add room</button>
-  <button class="btn-create-room ws-mini ws-rooms-action" onclick="toggleHomeRoomsPanel('del')">🗑 Borrar sala</button>
+  <button class="btn-create-room ws-mini" onclick="deleteHomeWorkspace()">🗑 Borrar espacio</button>
+  <div class="ws-break"></div>
+  <button class="btn-create-room ws-mini" onclick="toggleHomeRoomsPanel('add')"> ＋ Add room</button>
+  <button class="btn-create-room ws-mini" onclick="toggleHomeRoomsPanel('del')">🗑 Borrar sala</button>
 </div>
 
 <div class="modal-overlay" id="modal-ws-rooms">
