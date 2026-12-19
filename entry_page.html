@@ -192,7 +192,15 @@
       .modal-card { width: 95%; padding: 16px; }
   }
   /* ── New Room desplegable ─────────────── */
-  .ws-sub-picker { display: flex; flex-direction: column; gap: 3px; margin: 4px 0 8px 14px; padding: 8px; background: #0d1224; border-left: 2px solid #5865f2; border-radius: 6px; }
+  .ws-sub-picker { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; padding: 10px; background: #0d1224; border: 1px solid #3b4275; border-radius: 8px; }
+  .ws-sub-head { display: flex; justify-content: space-between; align-items: center; color: #e5e7eb; font-size: .84rem; font-weight: 700; }
+  .ws-sub-close { background: none; border: none; color: #888; cursor: pointer; font-size: .9rem; }
+  .ws-sub-close:hover { color: #fff; }
+  .ws-sub-tools { display: flex; gap: 6px; align-items: center; }
+  .ws-sub-mini { background: #1a2140; color: #c9d2f0; border: 1px solid #2a2a4a; border-radius: 5px; padding: 2px 8px; font-size: .7rem; cursor: pointer; }
+  .ws-sub-mini:hover { border-color: #5865f2; }
+  .ws-sub-items { display: flex; flex-direction: column; gap: 3px; max-height: 220px; overflow-y: auto; }
+  .ws-sub-foot { display: flex; align-items: center; gap: 10px; }
   .ws-sub-row { display: flex; gap: 8px; align-items: center; padding: 5px 8px; background: #0d1224; border-radius: 6px; cursor: pointer; font-size: .8rem; color: #c9d2f0; }
   .ws-sub-row:hover { background: rgba(88,101,242,.15); }
   .ws-sub-chip { color: #7983f5; font-size: .72rem; }
@@ -265,9 +273,7 @@
       <div class="brand" id="wsRoomsTitle">🏠 Salas del espacio</div>
       <button class="modal-close" onclick="document.getElementById('modal-ws-rooms').classList.remove('open')">&times;</button>
     </div>
-    <p style="color:#888;font-size:.84rem;margin-bottom:14px;">Añade salas (y elige sus subsalas) o borra las que no quieras en este espacio de inicio.</p>
-    <details class="ws-new-list" id="wsAddRoom">
-      <summary class="new-room-menu-title" style="cursor:pointer;">Add room</summary>
+    <div class="ws-new-list" id="wsAddRoom">
       <a data-route="/news" data-room-type="news">📰 Briefing <span>resumen de noticias</span></a>
       <a data-route="/chat" data-room-type="chat">💬 Chat <span>práctica de inglés</span></a>
       <a data-route="/dictionary" data-room-type="dictionary">📖 Dictionary <span>vocabulario</span></a>
@@ -280,11 +286,10 @@
       <a class="disabled">📚 Library <span>próximamente</span></a>
       <a class="disabled">❤️ Health <span>próximamente</span></a>
       <a class="disabled">🎮 Games <span>próximamente</span></a>
-    </details>
-    <details class="ws-new-list" id="wsDelRoom">
-      <summary class="new-room-menu-title" style="cursor:pointer;">Borrar sala</summary>
+    </div>
+    <div class="ws-new-list" id="wsDelRoom" hidden>
       <div id="wsDelFan"></div>
-    </details>
+    </div>
   </div>
 </div>
 
@@ -338,18 +343,15 @@ document.querySelectorAll('#wsAddRoom a[data-room-type]').forEach(a => {
 });
 
 // Panel de subsalas de una sala: se marcan y se añaden al espacio con «Añadir».
+// Elegir subsalas de una sala: panel cómodo con casillas, Todas/Ninguna y contador.
 async function openSubPicker(anchor, room) {
-    let box = document.getElementById('wsSubPicker');
-    if (!box) {
-        box = document.createElement('div');
-        box.id = 'wsSubPicker';
-        box.className = 'ws-sub-picker';
-        anchor.after(box);
-    }
-    if (box.dataset.room === room.id && !box.hidden) { box.hidden = true; box.dataset.room = ''; return; }
-    box.dataset.room = room.id;
-    box.hidden = false;
-    box.innerHTML = '<div style="color:#777;font-size:.75rem;">Cargando subsalas…</div>';
+    document.getElementById('wsSubPanel')?.remove();
+    const panel = document.createElement('div');
+    panel.id = 'wsSubPanel';
+    panel.className = 'ws-sub-picker';
+    panel.innerHTML = '<div style="color:#777;font-size:.75rem;">Cargando subsalas de ' + room.name + '…</div>';
+    document.getElementById('wsAddRoom').after(panel);
+
     let items = [];
     try { items = await window.KRK9_SUBMENU.fetchItems(room.type); } catch (err) { items = []; }
     items = items.filter(it => it.name !== room.name);
@@ -358,18 +360,48 @@ async function openSubPicker(anchor, room) {
     }
     const active = activeHomeWorkspace();
     const already = new Set((Array.isArray(active.subs) ? active.subs : []).filter(s => s.room === room.id).map(s => s.name));
-    box.innerHTML = `
-      <div style="color:#9aa4c0;font-size:.72rem;margin-bottom:6px;">${ROOM_ICONS[room.type] || '🛠'} ${room.name} · marca las subsalas</div>
-      ${items.length ? items.map(it => `
-        <label class="ws-sub-row">
-          <input type="checkbox" data-sub-name="${String(it.name).replace(/"/g, '&quot;')}" data-sub-href="${String(it.href).replace(/"/g, '&quot;')}" ${already.has(it.name) ? 'checked' : ''}>
-          <span>${it.name}</span>
-        </label>`).join('') : '<div style="color:#666;font-size:.72rem;">Esta sala aún no tiene subsalas.</div>'}
-      <button class="btn-create-room ws-mini" style="margin-top:8px;" onclick="addSubsToWorkspace('${room.id}', '${room.name.replace(/'/g, "\\'")}')">➕ Añadir al espacio</button>`;
+
+    panel.innerHTML = `
+      <div class="ws-sub-head">
+        <span>${ROOM_ICONS[room.type] || '🛠'} ${room.name}</span>
+        <button type="button" class="ws-sub-close" title="Cerrar">✕</button>
+      </div>
+      <div class="ws-sub-tools">
+        <span style="color:#777;font-size:.72rem;">Subsalas</span>
+        <button type="button" class="ws-sub-mini" data-all="1">Todas</button>
+        <button type="button" class="ws-sub-mini" data-all="0">Ninguna</button>
+      </div>
+      <div class="ws-sub-items">
+        ${items.length ? items.map(it => `
+          <label class="ws-sub-row">
+            <input type="checkbox" data-sub-name="${String(it.name).replace(/"/g, '&quot;')}" data-sub-href="${String(it.href).replace(/"/g, '&quot;')}" ${already.has(it.name) ? 'checked' : ''}>
+            <span>${it.name}</span>
+          </label>`).join('') : '<div style="color:#666;font-size:.72rem;">Esta sala no tiene subsalas.</div>'}
+      </div>
+      <div class="ws-sub-foot">
+        <button type="button" class="btn-create-room ws-mini" data-add>➕ Añadir al espacio</button>
+        <span class="ws-sub-count" style="color:#777;font-size:.72rem;"></span>
+      </div>`;
+    const box = panel;
+    const updateCount = () => {
+      const n = box.querySelectorAll('input[data-sub-name]:checked').length;
+      box.querySelector('.ws-sub-count').textContent = `${n} marcada${n === 1 ? '' : 's'}`;
+      box.querySelector('[data-add]').textContent = `➕ Añadir ${n || ''} al espacio`.replace('  ', ' ');
+    };
+    box.querySelectorAll('input[data-sub-name]').forEach(i => i.addEventListener('change', updateCount));
+    box.querySelectorAll('.ws-sub-mini').forEach(b => b.addEventListener('click', () => {
+      box.querySelectorAll('input[data-sub-name]').forEach(i => { i.checked = b.dataset.all === '1'; });
+      updateCount();
+    }));
+    box.querySelector('.ws-sub-close').addEventListener('click', () => box.remove());
+    box.querySelector('[data-add]').addEventListener('click', () => addSubsToWorkspace(room.id));
+    updateCount();
+    panel.scrollIntoView({ block: 'nearest' });
 }
 
-function addSubsToWorkspace(roomId, roomName) {
-    const box = document.getElementById('wsSubPicker');
+function addSubsToWorkspace(roomId) {
+    const box = document.getElementById('wsSubPanel');
+    if (!box) return;
     const picked = Array.from(box.querySelectorAll('input[data-sub-name]')).filter(i => i.checked)
         .map(i => ({ room: roomId, name: i.dataset.subName, href: i.dataset.subHref }));
     const active = activeHomeWorkspace();
@@ -383,7 +415,7 @@ function addSubsToWorkspace(roomId, roomName) {
     saveHomeWorkspaces(list);
     renderHomeWorkspaceSelect();
     load();
-    box.hidden = true;
+    box.remove();
 }
 
 // Una sala de proyecto abre su workspace concreto: /projects?project=<id>
@@ -497,10 +529,12 @@ async function chooseHomeWorkspaceRooms() {
 }
 async function toggleHomeRoomsPanel(which) {
   const active = activeHomeWorkspace();
-  document.getElementById('wsRoomsTitle').textContent = `🏠 Salas del espacio: ${active.name}`;
-  await fillDeleteFan();
-  document.getElementById('wsAddRoom').open = which === 'add';
-  document.getElementById('wsDelRoom').open = which === 'del';
+  const add = which === 'add';
+  document.getElementById('wsRoomsTitle').textContent = add ? '＋ Añadir sala' : '🗑 Borrar sala';
+  document.getElementById('wsAddRoom').hidden = !add;
+  document.getElementById('wsDelRoom').hidden = add;
+  document.getElementById('wsSubPicker')?.remove();
+  if (!add) await fillDeleteFan();
   document.getElementById('modal-ws-rooms').classList.add('open');
 }
 
