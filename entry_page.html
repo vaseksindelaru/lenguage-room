@@ -77,6 +77,14 @@
   .card .emoji { font-size: 2rem; margin-bottom: 12px; }
   .card h2 { font-size: 1.1rem; margin-bottom: 8px; color: #fff; }
   .card p { font-size: .85rem; color: #999; }
+  .home-ws-bar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      max-width: 1000px; margin: 0 auto 14px; padding: 8px 12px;
+      background: #0f1326; border: 1px solid #2a2a4a; border-radius: 10px;
+  }
+  .home-ws-bar .home-ws-label { color: #9aa4c0; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  .home-ws-bar select { background: #0a0e1d; color: #e5e7eb; border: 1px solid #3b4275; border-radius: 7px; padding: 6px 10px; font-size: .82rem; min-width: 200px; }
+  .home-ws-bar .ws-mini { padding: 6px 11px; font-size: .76rem; }
   #assistant-fab { position: fixed; bottom: 20px; right: 20px; width: 56px; height: 56px; border-radius: 50%;
     background: #5865f2; border: none; font-size: 1.6rem; cursor: pointer; z-index: 999; box-shadow: 0 4px 12px rgba(88,101,242,.4); }
   #assistant-fab:hover { background: #4752c4; }
@@ -279,6 +287,32 @@
   </div>
 </header>
 
+<div class="home-ws-bar" id="homeWsBar">
+  <span class="home-ws-label">Espacio de inicio</span>
+  <select id="homeWsSelect" onchange="switchHomeWorkspace(this.value)"></select>
+  <button class="btn-create-room ws-mini" onclick="createHomeWorkspace()">＋ Nuevo espacio</button>
+  <button class="btn-create-room ws-mini" onclick="duplicateHomeWorkspace()">⧉ Duplicar</button>
+  <button class="btn-create-room ws-mini" onclick="renameHomeWorkspace()">✎ Renombrar</button>
+  <button class="btn-create-room ws-mini" onclick="deleteHomeWorkspace()">🗑 Borrar</button>
+  <button class="btn-create-room ws-mini" onclick="chooseHomeWorkspaceRooms()">⚙ Salas de este espacio</button>
+</div>
+
+<div class="modal-overlay" id="modal-ws-rooms">
+  <div class="modal-card" style="max-width:520px;">
+    <div class="modal-header">
+      <div class="brand" id="wsRoomsTitle">🏠 Salas del espacio</div>
+      <button class="modal-close" onclick="document.getElementById('modal-ws-rooms').classList.remove('open')">&times;</button>
+    </div>
+    <p style="color:#888;font-size:.84rem;margin-bottom:14px;">Marca qué salas aparecen en este espacio de inicio. Sin marcar ninguna, se muestran todas.</p>
+    <div id="wsRoomsList" style="display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto;"></div>
+    <div style="display:flex;gap:8px;margin-top:14px;">
+      <button class="btn-create-room" onclick="saveHomeWorkspaceRooms()">💾 Guardar</button>
+      <button class="btn-create-room" style="background:#2a2a4a;" onclick="markAllWsRooms(true)">Todas</button>
+      <button class="btn-create-room" style="background:#2a2a4a;" onclick="markAllWsRooms(false)">Ninguna</button>
+    </div>
+  </div>
+</div>
+
 <div class="rooms" id="rooms"></div>
 
 <button id="assistant-fab" title="Asistente KRK-9" onclick="location.href='/assistant'">🤖</button>
@@ -466,9 +500,138 @@ function roomUrl(room) {
   return base;
 }
 
+// ─── Espacios de trabajo del inicio ───────────────
+// Cada espacio es una configuración completa de la página de inicio (qué salas
+// muestra y en qué orden). Por defecto aparece la usada más recientemente.
+const HOME_WS_KEY = 'krk9_home_workspaces';
+const HOME_WS_ACTIVE = 'krk9_home_ws_active';
+const HOME_WS_RECENT = 'krk9_home_ws_recent';  // {id: timestamp de uso}
+
+function getHomeWorkspaces() {
+  try {
+    const d = JSON.parse(localStorage.getItem(HOME_WS_KEY) || 'null');
+    if (d && Array.isArray(d.list) && d.list.length) return d.list;
+  } catch (e) {}
+  const base = [{ id: 'default', name: 'Inicio principal', rooms: null }]; // rooms null = todas
+  saveHomeWorkspaces(base);
+  return base;
+}
+function saveHomeWorkspaces(list) {
+  localStorage.setItem(HOME_WS_KEY, JSON.stringify({ list }));
+}
+function getRecentMap() {
+  try { return JSON.parse(localStorage.getItem(HOME_WS_RECENT) || '{}') || {}; } catch (e) { return {}; }
+}
+function markHomeWorkspaceUsed(id) {
+  const map = getRecentMap();
+  map[id] = Date.now();
+  localStorage.setItem(HOME_WS_RECENT, JSON.stringify(map));
+  localStorage.setItem(HOME_WS_ACTIVE, id);
+}
+function activeHomeWorkspace() {
+  const list = getHomeWorkspaces();
+  const map = getRecentMap();
+  // Por defecto: la última usada (la más reciente de todas).
+  const last = list.slice().sort((a, b) => (map[b.id] || 0) - (map[a.id] || 0))[0];
+  const saved = localStorage.getItem(HOME_WS_ACTIVE);
+  return list.find(w => w.id === (document.getElementById('homeWsSelect')?.value || last?.id || saved)) || last || list[0];
+}
+
+function renderHomeWorkspaceSelect() {
+  const list = getHomeWorkspaces();
+  const active = activeHomeWorkspace();
+  const sel = document.getElementById('homeWsSelect');
+  if (!sel) return;
+  const map = getRecentMap();
+  sel.innerHTML = list.map(w =>
+    `<option value="${w.id}" ${w.id === active.id ? 'selected' : ''}>🏠 ${w.name}${map[w.id] ? ' · ' + new Date(map[w.id]).toLocaleDateString('es') : ''}</option>`
+  ).join('');
+}
+
+async function switchHomeWorkspace(id) {
+  markHomeWorkspaceUsed(id);
+  await load();
+}
+async function createHomeWorkspace() {
+  const name = prompt('Nombre del nuevo espacio de inicio:', 'Nuevo espacio');
+  if (!name) return;
+  const list = getHomeWorkspaces();
+  const id = 'ws_' + Date.now();
+  list.push({ id, name: name.trim(), rooms: [] });   // empieza vacío: se eligen sus salas
+  saveHomeWorkspaces(list);
+  markHomeWorkspaceUsed(id);
+  renderHomeWorkspaceSelect();
+  await load();
+}
+async function duplicateHomeWorkspace() {
+  const active = activeHomeWorkspace();
+  const name = prompt('Nombre del espacio duplicado:', active.name + ' (copia)');
+  if (!name) return;
+  const list = getHomeWorkspaces();
+  const id = 'ws_' + Date.now();
+  list.push({ id, name: name.trim(), rooms: active.rooms ? active.rooms.slice() : null });
+  saveHomeWorkspaces(list);
+  markHomeWorkspaceUsed(id);
+  renderHomeWorkspaceSelect();
+  await load();
+}
+async function renameHomeWorkspace() {
+  const active = activeHomeWorkspace();
+  const name = prompt('Nuevo nombre del espacio:', active.name);
+  if (!name) return;
+  const list = getHomeWorkspaces();
+  const w = list.find(x => x.id === active.id);
+  if (w) w.name = name.trim();
+  saveHomeWorkspaces(list);
+  renderHomeWorkspaceSelect();
+}
+async function deleteHomeWorkspace() {
+  const list = getHomeWorkspaces();
+  if (list.length < 2) { alert('Debe quedar al menos un espacio.'); return; }
+  const active = activeHomeWorkspace();
+  if (!confirm(`¿Borrar el espacio «${active.name}»?`)) return;
+  saveHomeWorkspaces(list.filter(w => w.id !== active.id));
+  localStorage.removeItem(HOME_WS_ACTIVE);
+  renderHomeWorkspaceSelect();
+  await load();
+}
+
+async function chooseHomeWorkspaceRooms() {
+  const active = activeHomeWorkspace();
+  document.getElementById('wsRoomsTitle').textContent = `🏠 Salas del espacio: ${active.name}`;
+  const d = await (await fetch(`/api/rooms?user_id=${USER_ID}`)).json();
+  const chosen = new Set(Array.isArray(active.rooms) ? active.rooms : []);
+  document.getElementById('wsRoomsList').innerHTML = (d.rooms || []).map(rm => `
+    <label style="display:flex;gap:10px;align-items:center;padding:8px 10px;background:#0a0e1d;border:1px solid #2a2a4a;border-radius:8px;cursor:pointer;">
+      <input type="checkbox" data-room="${rm.id}" ${chosen.has(rm.id) ? 'checked' : ''}>
+      <span>${ROOM_ICONS[rm.type] || '🛠'} <b style="color:#e5e7eb;">${rm.name}</b>
+      <span style="color:#777;font-size:.72rem;">· ${rm.type}</span></span>
+    </label>`).join('') || '<div style="color:#777;">No hay salas creadas.</div>';
+  document.getElementById('modal-ws-rooms').classList.add('open');
+}
+function markAllWsRooms(v) {
+  document.querySelectorAll('#wsRoomsList input[data-room]').forEach(i => { i.checked = v; });
+}
+function saveHomeWorkspaceRooms() {
+  const active = activeHomeWorkspace();
+  const ids = Array.from(document.querySelectorAll('#wsRoomsList input[data-room]')).filter(i => i.checked).map(i => i.dataset.room);
+  const list = getHomeWorkspaces();
+  const w = list.find(x => x.id === active.id);
+  if (w) w.rooms = ids.length ? ids : null;
+  saveHomeWorkspaces(list);
+  document.getElementById('modal-ws-rooms').classList.remove('open');
+  load();
+}
+
 async function load() {
   const r = await fetch(`/api/rooms?user_id=${USER_ID}`);
   const data = await r.json();
+  // Filtrar las salas por el espacio activo (rooms null = todas las salas)
+  const activeWsCfg = activeHomeWorkspace();
+  if (activeWsCfg && Array.isArray(activeWsCfg.rooms) && activeWsCfg.rooms.length) {
+    const wanted = new Set(activeWsCfg.rooms);
+    data.rooms = (data.rooms || []).filter(rm => wanted.has(rm.id) || wanted.has(rm.type));
+  }
   const grid = document.getElementById('rooms');
   grid.innerHTML = '';
   if (!data.rooms || data.rooms.length === 0) {
@@ -549,6 +712,7 @@ async function load() {
     });
   });
 }
+renderHomeWorkspaceSelect();
 load();
 </script>
 <script type="module" src="/static/dict/parrot.js"></script>
