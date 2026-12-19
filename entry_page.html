@@ -231,6 +231,7 @@
   .ws-sub-chip { color: #7983f5; font-size: .72rem; }
   .card-subs { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; }
   .card.sub-card { background: #0d1224; border-style: dashed; }
+  #rooms .card { position: relative; }
   .card.sub-card .emoji { font-size: 1.4rem; color: #7983f5; }
   .card.sub-card h2 { font-size: .95rem; }
   .card.sub-card .sub-trash {
@@ -624,16 +625,28 @@ async function load() {
     div.className = 'card' + (room.enabled === false ? ' disabled' : '');
     const desc = (room.type === 'news' || room.type === 'briefing') ? (room.config?.sources?.map(s=>s.name).join(', ') || 'RSS') : room.type;
     
-    // Sin botones en la tarjeta de sala: clic para entrar.
+    // Clic para entrar; la basura quita la sala (y sus subsalas) del espacio.
     div.innerHTML = `
       <div class="emoji">${ROOM_ICONS[room.type] || '🛠'}</div>
       <h2>${room.name}</h2>
       <p>${desc}</p>
+      ${activeWsCfg && Array.isArray(activeWsCfg.rooms) ? '<button type="button" class="sub-trash" title="Quitar esta sala del espacio">🗑</button>' : ''}
     `;
     
     if (room.enabled !== false && ROOM_ROUTES[room.type]) {
       div.onclick = () => { location.href = roomUrl(room); };
     }
+    div.querySelector('.sub-trash')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const active = activeHomeWorkspace();
+      const list = getHomeWorkspaces();
+      const w = list.find(x => x.id === active.id);
+      if (!w) return;
+      if (Array.isArray(w.rooms)) w.rooms = w.rooms.filter(id => id !== room.id && id !== room.type);
+      if (Array.isArray(w.subs)) w.subs = w.subs.filter(s => s.room !== room.id && s.room !== room.type);
+      saveHomeWorkspaces(list);
+      load();
+    });
     
     document.getElementById('rooms').appendChild(div);
 
