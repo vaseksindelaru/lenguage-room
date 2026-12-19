@@ -192,7 +192,10 @@
       .modal-card { width: 95%; padding: 16px; }
   }
   /* ── New Room desplegable ─────────────── */
-  .new-room-wrap { position: relative; }
+  .ws-new-list {
+      background: #10152b; border: 1px solid #3b4275; border-radius: 10px;
+      padding: 6px; margin-bottom: 12px; max-height: 200px; overflow-y: auto;
+  }
   .new-room-menu {
       position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; width: 250px;
       background: #10152b; border: 1px solid #3b4275; border-radius: 10px;
@@ -224,24 +227,6 @@
     <h1 id="page-title">🎧 KRK-9 · Rooms</h1>
     <p>Tus salas de práctica y aprendizaje</p>
   </div>
-  <div class="new-room-wrap" id="new-room-wrap">
-    <button class="btn-create-room" id="btn-new-room" aria-expanded="false"><span>➕</span> New Room <span style="font-size:.7rem;opacity:.8">▾</span></button>
-    <div class="new-room-menu" id="new-room-menu" hidden>
-      <div class="new-room-menu-title">Crear sala</div>
-      <a data-route="/news" data-room-type="news">📰 Briefing <span>resumen de noticias</span><b class="ws-plus" title="Crear otro espacio de este tipo">＋</b></a>
-      <a data-route="/chat" data-room-type="chat">💬 Chat <span>práctica de inglés</span></a>
-      <a data-route="/dictionary" data-room-type="dictionary">📖 Dictionary <span>vocabulario</span></a>
-      <a data-route="/story" data-room-type="story">📜 Story <span>SCENEBUILDER</span></a>
-      <a data-route="/ideas" data-room-type="ideas">💡 Ideas <span>ideas y LLM</span></a>
-      <a data-route="/projects" data-room-type="projects">📁 Proyectos <span>docs y expertos</span></a>
-      <a data-route="/charts" data-room-type="charts">📈 Charts <span>gráficos</span></a>
-      <a data-route="/calendar" data-room-type="calendar">📅 Calendar <span>Google Calendar</span></a>
-      <a data-route="/mail" data-room-type="mail">📧 Correos <span>Gmail</span></a>
-      <a class="disabled">📚 Library <span>próximamente</span></a>
-      <a class="disabled">❤️ Health <span>próximamente</span></a>
-      <a class="disabled">🎮 Games <span>próximamente</span></a>
-    </div>
-  </div>
 </header>
 
 <div class="home-ws-bar" id="homeWsBar">
@@ -261,10 +246,21 @@
       <button class="modal-close" onclick="document.getElementById('modal-ws-rooms').classList.remove('open')">&times;</button>
     </div>
     <p style="color:#888;font-size:.84rem;margin-bottom:14px;">Marca qué salas aparecen en este espacio de inicio. Sin marcar ninguna, se muestran todas.</p>
-    <details id="wsNewRoomBox" style="margin-bottom:12px;">
-      <summary style="cursor:pointer;color:#7983f5;font-weight:700;font-size:.84rem;">＋ New room</summary>
-      <div id="wsNewRoomFan" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;"></div>
-    </details>
+    <div class="ws-new-list">
+      <div class="new-room-menu-title">Crear sala</div>
+      <a data-route="/news" data-room-type="news">📰 Briefing <span>resumen de noticias</span></a>
+      <a data-route="/chat" data-room-type="chat">💬 Chat <span>práctica de inglés</span></a>
+      <a data-route="/dictionary" data-room-type="dictionary">📖 Dictionary <span>vocabulario</span></a>
+      <a data-route="/story" data-room-type="story">📜 Story <span>SCENEBUILDER</span></a>
+      <a data-route="/ideas" data-room-type="ideas">💡 Ideas <span>ideas y LLM</span></a>
+      <a data-route="/projects" data-room-type="projects">📁 Proyectos <span>docs y expertos</span></a>
+      <a data-route="/charts" data-room-type="charts">📈 Charts <span>gráficos</span></a>
+      <a data-route="/calendar" data-room-type="calendar">📅 Calendar <span>Google Calendar</span></a>
+      <a data-route="/mail" data-room-type="mail">📧 Correos <span>Gmail</span></a>
+      <a class="disabled">📚 Library <span>próximamente</span></a>
+      <a class="disabled">❤️ Health <span>próximamente</span></a>
+      <a class="disabled">🎮 Games <span>próximamente</span></a>
+    </div>
     <div id="wsRoomsList" style="display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto;"></div>
     <div style="display:flex;gap:8px;margin-top:14px;">
       <button class="btn-create-room" onclick="saveHomeWorkspaceRooms()">💾 Guardar</button>
@@ -300,39 +296,30 @@ const ROOM_ROUTES = {
     assistant: '/assistant' 
 };
 
-// ─── New Room: lista desplegable con todas las opciones ──────────
-const btnNewRoom = document.getElementById('btn-new-room');
-const newRoomMenu = document.getElementById('new-room-menu');
-function toggleNewRoomMenu(force) {
-    const open = force !== undefined ? force : newRoomMenu.hidden;
-    newRoomMenu.hidden = !open;
-    btnNewRoom.setAttribute('aria-expanded', String(open));
-}
-btnNewRoom.addEventListener('click', (e) => { e.stopPropagation(); toggleNewRoomMenu(); });
-document.addEventListener('click', (e) => {
-    if (!document.getElementById('new-room-wrap').contains(e.target)) toggleNewRoomMenu(false);
-});
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleNewRoomMenu(false); });
-// Clic en la opción: abre la página. Clic en «＋»: crea otro espacio de ese tipo.
-newRoomMenu.querySelectorAll('a[data-route]').forEach(a => {
+// ─── Crear sala desde «Salas de este espacio» ──────────
+document.querySelectorAll('.ws-new-list a[data-room-type]').forEach(a => {
     a.addEventListener('click', async (e) => {
-        const createMore = e.target.closest('.ws-plus');
-        if (!createMore || !a.dataset.roomType) { location.href = a.dataset.route; return; }
         e.preventDefault();
-        const name = prompt('Nombre del nuevo espacio:', a.textContent.trim().split(' ').slice(1).join(' ').split('＋')[0].trim() || 'Nuevo espacio');
+        const type = a.dataset.roomType;
+        const name = prompt(`Nombre de la nueva sala (${type}):`, a.textContent.trim().split(' ').slice(1).join(' ').split('  ')[0] || 'Nueva sala');
         if (!name) return;
         try {
             const resp = await fetch('/api/rooms', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ user_id: USER_ID, room_type: a.dataset.roomType, name: name.trim() }),
+                body: JSON.stringify({ user_id: USER_ID, room_type: type, name: name.trim() }),
             });
             const d = await resp.json();
-            if (d.success) location.href = a.dataset.route + (a.dataset.roomType === 'news' ? `?ws=${encodeURIComponent(d.room.id)}` : '');
-            else alert('❌ ' + (d.error || 'No se pudo crear'));
+            if (!d.success) { alert('❌ ' + (d.error || 'No se pudo crear')); return; }
+            // La sala nueva entra en el espacio activo y se refresca la lista
+            const active = activeHomeWorkspace();
+            const list = getHomeWorkspaces();
+            const w = list.find(x => x.id === active.id);
+            if (w) w.rooms = Array.from(new Set([...(Array.isArray(w.rooms) ? w.rooms : []), d.room.id]));
+            saveHomeWorkspaces(list);
+            chooseHomeWorkspaceRooms();
         } catch (err) { alert('❌ ' + err.message); }
     });
 });
-if (new URLSearchParams(location.search).get('new') === 'room') toggleNewRoomMenu(true);
 
 // Una sala de proyecto abre su workspace concreto: /projects?project=<id>
 function roomUrl(room) {
@@ -452,11 +439,6 @@ async function chooseHomeWorkspaceRooms() {
       <button type="button" class="ws-room-del" data-room-del="${rm.id}" data-room-name="${rm.name.replace(/"/g, '&quot;')}"
               title="Borrar esta sala" style="background:none;border:none;color:#e74c3c;cursor:pointer;font-size:1rem;">🗑</button>
     </label>`).join('') || '<div style="color:#777;">No hay salas creadas.</div>';
-  // ＋ New room: el abanico de todos los tipos de sala (mismo del dashboard)
-  const fan = document.getElementById('wsNewRoomFan');
-  fan.innerHTML = Object.keys(ROOM_ROUTES).map(t =>
-    `<button type="button" class="btn-create-room ws-mini" data-new-type="${t}">${ROOM_ICONS[t] || '🛠'} ${t}</button>`).join('');
-  fan.querySelectorAll('button[data-new-type]').forEach(b => b.addEventListener('click', () => createRoomFromWs(b.dataset.newType)));
   document.querySelectorAll('#wsRoomsList .ws-room-del').forEach(b => b.addEventListener('click', async (e) => {
     e.preventDefault(); e.stopPropagation();
     if (!confirm(`¿Borrar la sala «${b.dataset.roomName}»?`)) return;
@@ -470,23 +452,6 @@ async function chooseHomeWorkspaceRooms() {
   document.getElementById('modal-ws-rooms').classList.add('open');
 }
 
-async function createRoomFromWs(type) {
-  const name = prompt(`Nombre de la nueva sala (${type}):`, `Nueva ${type}`);
-  if (!name) return;
-  const resp = await fetch('/api/rooms', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ user_id: USER_ID, room_type: type, name: name.trim() })
-  });
-  const d = await resp.json();
-  if (!d.success) { alert('❌ ' + (d.error || 'No se pudo crear')); return; }
-  // Añadirla al espacio activo y refrescar la lista
-  const active = activeHomeWorkspace();
-  const list = getHomeWorkspaces();
-  const w = list.find(x => x.id === active.id);
-  if (w) w.rooms = Array.from(new Set([...(w.rooms || []), d.room.id]));
-  saveHomeWorkspaces(list);
-  chooseHomeWorkspaceRooms();
-}
 function markAllWsRooms(v) {
   document.querySelectorAll('#wsRoomsList input[data-room]').forEach(i => { i.checked = v; });
 }
@@ -521,7 +486,7 @@ async function load() {
         <div>«${wsName}» está vacío: elige desde 0 qué funciones tendrá.</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
           <button class="btn-create-room" type="button" onclick="chooseHomeWorkspaceRooms()"><span>⚙</span> Elegir salas</button>
-          <button class="btn-create-room" type="button" onclick="toggleNewRoomMenu(true)"><span>➕</span> New Room</button>
+          <button class="btn-create-room" type="button" onclick="chooseHomeWorkspaceRooms()"><span>➕</span> New Room</button>
         </div>
       </div>
     `;
