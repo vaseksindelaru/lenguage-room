@@ -169,48 +169,6 @@
   }
   .modal-close:hover { color: #5865f2; }
   
-  .room-type-grid {
-      display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;
-  }
-  .room-type-card {
-      background: rgba(22,33,62,0.7);
-      border: 1px solid #2a2a4a;
-      border-radius: 12px;
-      padding: 20px;
-      cursor: pointer;
-      transition: all 0.2s;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
-      text-align: center;
-  }
-  .room-type-card:hover {
-      border-color: #5865f2;
-      background: rgba(88,101,242,0.1);
-      transform: translateY(-2px);
-  }
-  .room-type-card:has([disabled]), .room-type-card.coming-soon {
-      opacity: 0.5;
-      cursor: not-allowed;
-  }
-  .room-type-card:has([disabled]):hover, .room-type-card.coming-soon:hover {
-      border-color: #2a2a4a;
-      background: rgba(22,33,62,0.7);
-      transform: none;
-  }
-  .room-type-card .emoji { font-size: 2.5rem; }
-  .room-type-card h3 { color: #5865f2; font-size: 1rem; font-weight: 600; }
-  .room-type-card p { font-size: .8rem; color: #888; }
-  .coming-soon {
-    font-size: 0.7rem;
-    color: #888;
-    background: #2a2a4a;
-    padding: 2px 8px;
-    border-radius: 4px;
-    margin-top: 8px;
-  }
-  
   .modal-footer {
       display: flex; justify-content: flex-end; gap: 10px;
       padding-top: 16px; border-top: 1px solid #2a2a4a;
@@ -231,7 +189,6 @@
   @media (max-width: 600px) {
       .top-nav .nav-links { gap: 2px; }
       .top-nav a { font-size: .75rem; padding: 4px 8px; }
-      .room-type-grid { grid-template-columns: 1fr; }
       .modal-card { width: 95%; padding: 16px; }
   }
   /* ── New Room desplegable ─────────────── */
@@ -322,82 +279,6 @@
 <button id="assistant-fab" title="Asistente KRK-9" onclick="location.href='/assistant'">🤖</button>
 
 <!-- ─── New Room Modal ───────────────────── -->
-<div class="modal-overlay" id="modal-new-room">
-    <div class="modal-card">
-        <div class="modal-header">
-            <div class="brand">🎧 KRK-9</div>
-            <button class="modal-close" id="modal-close">&times;</button>
-        </div>
-        <h2 style="color:#5865f2; margin-bottom: 8px;">New Room</h2>
-        <p style="color:#888; font-size:.85rem; margin-bottom: 20px;">Choose a room type to create</p>
-        
-        <div class="room-type-grid">
-                    <div class="room-type-card" data-type="briefing" data-route="/news">
-                        <div class="emoji">📰</div>
-                        <h3>Briefing</h3>
-                        <p>Morning news briefing with AI summaries</p>
-                    </div>
-                    <div class="room-type-card" data-type="chat" data-route="/chat">
-                        <div class="emoji">💬</div>
-                        <h3>Chat</h3>
-                        <p>English practice conversation room</p>
-                    </div>
-                    <div class="room-type-card" data-type="dictionary" data-route="/dictionary">
-                        <div class="emoji">📖</div>
-                        <h3>Dictionary</h3>
-                        <p>Vocabulary, translations and study room</p>
-                    </div>
-                    <div class="room-type-card" data-type="library" data-route="#" disabled>
-                        <div class="emoji">📚</div>
-                        <h3>Library</h3>
-                        <p>Books, papers, transcripts with Lila</p>
-                        
-                    </div>
-                    <div class="room-type-card" data-type="story" data-route="/story">
-                        <div class="emoji">📜</div>
-                        <h3>Story</h3>
-                        <p>Retro narrative workstation · SCENEBUILDER.EXE</p>
-                    </div>
-                    <div class="room-type-card" data-type="ideas" data-route="/ideas">
-                        <div class="emoji">💡</div>
-                        <h3>Ideas</h3>
-                        <p>Ideas &amp; collaborative LLM docs</p>
-                    </div>
-                    <div class="room-type-card" data-type="mail" data-route="/mail">
-                        <div class="room-type-icon">📧</div>
-                        <h3>Correos</h3>
-                        <p>Tu Gmail: leer y buscar mensajes.</p>
-                    </div>
-                    <div class="room-type-card" data-type="calendar" data-route="/calendar">
-                        <div class="room-type-icon">📅</div>
-                        <h3>Calendar</h3>
-                        <p>Tus próximos eventos de Google Calendar.</p>
-                    </div>
-                    <div class="room-type-card" data-type="charts" data-route="/charts">
-                        <div class="room-type-icon">📈</div>
-                        <h3>Charts</h3>
-                        <p>Gráficos de valores y su relación con IBBEX.</p>
-                    </div>
-                    <div class="room-type-card" data-type="projects" data-route="/projects">
-                        <div class="emoji">📁</div>
-                        <h3>Proyectos</h3>
-                        <p>Project docs, experts &amp; LLM workspace</p>
-                    </div>
-                    <div class="room-type-card" data-type="health" data-route="#" disabled>
-                        <div class="emoji">❤️</div>
-                        <h3>Health</h3>
-                        <p>A sound mind in a sound body</p>
-                        
-                    </div>
-                    <div class="room-type-card" data-type="games" data-route="#" disabled>
-                        <div class="emoji">🎮</div>
-                        <h3>Games</h3>
-                        <p>Fun language learning games</p>
-                        
-                    </div>
-                </div>
-    </div>
-</div>
 
 <script>
 const USER_ID = 'legacy_vaclav';
@@ -419,23 +300,8 @@ const ROOM_ROUTES = {
     assistant: '/assistant' 
 };
 
-// ─── Modal Logic ──────────────────────────
-const modal = document.getElementById('modal-new-room');
+// ─── New Room: lista desplegable con todas las opciones ──────────
 const btnNewRoom = document.getElementById('btn-new-room');
-const modalClose = document.getElementById('modal-close');
-
-function openModal() {
-    modal.classList.add('open');
-    document.body.style.overflow = 'hidden';
-}
-
-function closeModal() {
-    modal.classList.remove('open');
-    document.body.style.overflow = '';
-    document.querySelectorAll('.room-type-card').forEach(c => c.classList.remove('selected'));
-}
-
-// New Room = lista desplegable con todas las opciones (el modal queda como respaldo).
 const newRoomMenu = document.getElementById('new-room-menu');
 function toggleNewRoomMenu(force) {
     const open = force !== undefined ? force : newRoomMenu.hidden;
@@ -467,33 +333,6 @@ newRoomMenu.querySelectorAll('a[data-route]').forEach(a => {
     });
 });
 if (new URLSearchParams(location.search).get('new') === 'room') toggleNewRoomMenu(true);
-modalClose.addEventListener('click', closeModal);
-
-document.querySelectorAll('.room-type-card').forEach(card => {
-    card.addEventListener('click', () => {
-        // Skip disabled/coming-soon cards
-        if (card.hasAttribute('disabled') || card.classList.contains('coming-soon')) return;
-        
-        document.querySelectorAll('.room-type-card').forEach(c => c.classList.remove('selected'));
-        card.classList.add('selected');
-        
-        const route = card.dataset.route;
-        if (route && route !== '#') {
-            // Direct navigation on click - no Create button needed
-            location.href = route;
-        }
-    });
-});
-
-// Close on overlay click
-modal.addEventListener('click', (e) => {
-    if (e.target === modal) closeModal();
-});
-
-// ESC key
-document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
-});
 
 // Una sala de proyecto abre su workspace concreto: /projects?project=<id>
 function roomUrl(room) {
@@ -682,7 +521,7 @@ async function load() {
         <div>«${wsName}» está vacío: elige desde 0 qué funciones tendrá.</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
           <button class="btn-create-room" type="button" onclick="chooseHomeWorkspaceRooms()"><span>⚙</span> Elegir salas</button>
-          <button class="btn-create-room" type="button" onclick="openModal()"><span>➕</span> New Room</button>
+          <button class="btn-create-room" type="button" onclick="toggleNewRoomMenu(true)"><span>➕</span> New Room</button>
         </div>
       </div>
     `;
