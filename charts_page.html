@@ -43,6 +43,18 @@
   canvas { width: 100%; height: 380px; display: block; }
   .chart-foot { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 10px; font-size: .72rem; color: #777; }
 
+  .chart-tip {
+      position: absolute; pointer-events: none; background: #0f0f1a; border: 1px solid #5865f2;
+      border-radius: 8px; padding: 6px 9px; font-size: .72rem; color: #dbe2ff; line-height: 1.45;
+      box-shadow: 0 4px 14px rgba(0,0,0,.45); z-index: 10; white-space: nowrap;
+  }
+  .chart-card { position: relative; }
+  .chart-tools {
+      display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end;
+      border-top: 1px solid #2a2a4a; margin-top: 12px; padding-top: 12px;
+  }
+  .chart-tools label { font-size: .68rem; color: #888; display: block; margin-bottom: 4px; }
+  .chart-tools input[type=range] { width: 120px; accent-color: #5865f2; }
   .symbols { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 0; }
   .chip {
       background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 20px;
@@ -116,6 +128,53 @@
       <div class="chart-price" id="chartPrice"></div>
     </div>
     <canvas id="chartCanvas"></canvas>
+    <div class="chart-tools">
+      <div>
+        <label>Estilo</label>
+        <div class="seg" id="styleSeg">
+          <button data-style="candles" class="active">Velas</button>
+          <button data-style="line">Línea</button>
+          <button data-style="area">Área</button>
+        </div>
+      </div>
+      <div>
+        <label>Indicador</label>
+        <div class="seg" id="indicatorSeg">
+          <button data-ind="" class="active">Ninguno</button>
+          <button data-ind="ma">MA</button>
+          <button data-ind="bollinger">Bandas</button>
+        </div>
+      </div>
+      <div>
+        <label>Volumen</label>
+        <div class="seg" id="volumeSeg">
+          <button data-vol="0" class="active">Oculto</button>
+          <button data-vol="1">Mostrar</button>
+        </div>
+      </div>
+      <div>
+        <label>Ancho de vela</label>
+        <input type="range" id="candleWidth" min="0.15" max="0.95" step="0.05" value="0.6" oninput="setCandleWidth(this.value)">
+      </div>
+      <div>
+        <label>Altura del gráfico</label>
+        <div class="seg" id="heightSeg">
+          <button data-h="260">Baja</button>
+          <button data-h="380" class="active">Media</button>
+          <button data-h="560">Alta</button>
+          <button data-h="full">Pantalla</button>
+        </div>
+      </div>
+      <div>
+        <label>Nº de puntos</label>
+        <div class="seg" id="limitSeg">
+          <button data-limit="40">40</button>
+          <button data-limit="80" class="active">80</button>
+          <button data-limit="0">Todos</button>
+        </div>
+      </div>
+    </div>
+    <div id="chartTip" class="chart-tip" hidden></div>
     <div class="chart-foot">
       <span id="chartRangeText"></span>
       <span>Fuente: Yahoo Finance · datos con 5 min de caché</span>
@@ -218,7 +277,43 @@ async function loadChart() {
     }
 }
 
-function renderChart(d) {
+let chartOpts = { style: 'candles', indicator: '', volume: false, candleWidth: 0.6, height: 380, limit: 80 };
+
+function setCandleWidth(v) { chartOpts.candleWidth = parseFloat(v); if (lastData) renderChart(lastData); }
+
+function setChartHeight(h) {
+    chartOpts.height = h === 'full' ? Math.max(300, window.innerHeight - 220) : parseInt(h, 10);
+    document.getElementById('chartCanvas').style.height = chartOpts.height + 'px';
+    if (lastData) renderChart(lastData);
+}
+
+function sliceData(d) {
+    const n = d.time.length;
+    const lim = chartOpts.limit > 0 ? Math.min(chartOpts.limit, n) : n;
+    const from = n - lim;
+    const cut = (arr) => (arr || []).slice(from);
+    return {
+        symbol: d.symbol, currency: d.currency, exchange: d.exchange, name: d.name,
+        stale_cache: d.stale_cache, approx_range: d.approx_range, cached_range: d.cached_range,
+        time: cut(d.time), open: cut(d.open), high: cut(d.high), low: cut(d.low),
+        close: cut(d.close), volume: cut(d.volume),
+    };
+}
+
+function sma(values, period) {
+    const out = values.map(() => null);
+    let sum = 0, count = 0;
+    for (let i = 0; i < values.length; i++) {
+        const v = values[i];
+        if (v !== null) { sum += v; count++; }
+        if (i >= period) { const old = values[i - period]; if (old !== null) { sum -= old; count--; } }
+        if (i >= period - 1 && count > 0) out[i] = sum / count;
+    }
+    return out;
+}
+
+function renderChart(raw) {
+    const d = sliceData(raw);
     const closes = d.close.map((c, i) => ({ c, i })).filter(x => x.c !== null);
     if (!closes.length) return;
     const vals = closes.map(x => x.c);
@@ -243,17 +338,27 @@ function renderChart(d) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const W = rect.width, H = rect.height;
     const padL = 8, padR = 62, padT = 12, padB = 26;
-    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const volH = chartOpts.volume ? Math.round((H - padT - padB) * 0.18) : 0;
+    const plotW = W - padL - padR, plotH = H - padT - padB - volH - (volH ? 8 : 0);
 
     const highs = d.high.map((h, i) => h !== null ? h : d.close[i]).filter(v => v !== null);
     const lows = d.low.map((l, i) => l !== null ? l : d.close[i]).filter(v => v !== null);
-    const maxV = Math.max(...highs), minV = Math.min(...lows);
+    let maxV = Math.max(...highs), minV = Math.min(...lows);
+    const bb = chartOpts.indicator === 'bollinger' ? bollinger(d.close, 20, 2) : null;
+    if (bb) {
+        const ub = bb.upper.filter(v => v !== null), lb = bb.lower.filter(v => v !== null);
+        if (ub.length) maxV = Math.max(maxV, ...ub);
+        if (lb.length) minV = Math.min(minV, ...lb);
+    }
+    const pad = (maxV - minV) * 0.04 || 1;
+    maxV += pad; minV -= pad;
     const span = (maxV - minV) || 1;
     const y = v => padT + plotH - ((v - minV) / span) * plotH;
     const n = d.time.length;
     const x = i => padL + (i / Math.max(1, n - 1)) * plotW;
+    const step = plotW / Math.max(1, n - 1);
 
-    // rejilla y etiquetas
+    // rejilla y etiquetas de precio
     ctx.font = '10px Inter, sans-serif';
     ctx.strokeStyle = 'rgba(255,255,255,0.07)';
     ctx.fillStyle = '#777';
@@ -272,34 +377,53 @@ function renderChart(d) {
             : dt.toLocaleDateString('es', { day: '2-digit', month: 'short' });
     };
     ctx.fillStyle = '#666';
-    [0, Math.floor(n / 2), n - 1].forEach(i => {
+    const ticks = n > 2 ? [0, Math.floor(n / 2), n - 1] : [0];
+    ticks.forEach(i => {
         const label = fmt(d.time[i]);
         const xx = x(i);
         ctx.fillText(label, Math.min(Math.max(xx - 14, padL), W - padR - 40), H - 8);
     });
 
-    if (current.type === 'line') {
-        const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+    // volumen
+    if (volH && d.volume && d.volume.some(v => v)) {
+        const maxVol = Math.max(...d.volume.filter(v => v));
+        const volTop = padT + plotH + 8;
+        const bw = Math.max(1, step * chartOpts.candleWidth);
+        d.volume.forEach((v, i) => {
+            if (!v) return;
+            const h = (v / maxVol) * volH;
+            const up = (d.close[i] ?? 0) >= (d.open[i] ?? 0);
+            ctx.fillStyle = up ? 'rgba(87,242,135,0.45)' : 'rgba(237,66,69,0.45)';
+            ctx.fillRect(x(i) - bw / 2, volTop + volH - h, bw, h);
+        });
+        ctx.fillStyle = '#555';
+        ctx.fillText('vol', W - padR + 6, volTop + 8);
+    }
+
+    if (chartOpts.style === 'line' || chartOpts.style === 'area') {
         const up = pct >= 0;
-        grad.addColorStop(0, up ? 'rgba(87,242,135,0.25)' : 'rgba(237,66,69,0.25)');
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        if (chartOpts.style === 'area') {
+            const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+            grad.addColorStop(0, up ? 'rgba(87,242,135,0.28)' : 'rgba(237,66,69,0.28)');
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.beginPath();
+            let started = false;
+            d.close.forEach((c, i) => {
+                if (c === null) return;
+                if (!started) { ctx.moveTo(x(i), y(c)); started = true; } else ctx.lineTo(x(i), y(c));
+            });
+            ctx.lineTo(x(n - 1), padT + plotH); ctx.lineTo(x(0), padT + plotH); ctx.closePath();
+            ctx.fillStyle = grad; ctx.fill();
+        }
         ctx.beginPath();
         let started = false;
         d.close.forEach((c, i) => {
             if (c === null) return;
             if (!started) { ctx.moveTo(x(i), y(c)); started = true; } else ctx.lineTo(x(i), y(c));
         });
-        const strokePath = ctx;
-        ctx.lineTo(x(n - 1), padT + plotH); ctx.lineTo(x(0), padT + plotH); ctx.closePath();
-        ctx.fillStyle = grad; ctx.fill();
-        ctx.beginPath(); started = false;
-        d.close.forEach((c, i) => {
-            if (c === null) return;
-            if (!started) { ctx.moveTo(x(i), y(c)); started = true; } else ctx.lineTo(x(i), y(c));
-        });
         ctx.strokeStyle = up ? '#57f287' : '#ed4245'; ctx.lineWidth = 2; ctx.stroke();
     } else {
-        const bw = Math.max(1.5, (plotW / n) * 0.6);
+        const bw = Math.max(1, step * chartOpts.candleWidth);
         d.close.forEach((c, i) => {
             if (c === null) return;
             const o = d.open[i] ?? c, h = d.high[i] ?? c, l = d.low[i] ?? c;
@@ -308,13 +432,81 @@ function renderChart(d) {
             ctx.strokeStyle = color; ctx.fillStyle = color;
             ctx.beginPath(); ctx.moveTo(x(i), y(h)); ctx.lineTo(x(i), y(l)); ctx.lineWidth = 1; ctx.stroke();
             const top = y(Math.max(o, c)), bot = y(Math.min(o, c));
-            if (up) { ctx.fillRect(x(i) - bw / 2, top, bw, Math.max(1, bot - top)); }
-            else {
-                ctx.fillRect(x(i) - bw / 2, top, bw, Math.max(1, bot - top));
-            }
+            ctx.fillRect(x(i) - bw / 2, top, bw, Math.max(1, bot - top));
         });
     }
+
+    // indicadores
+    if (chartOpts.indicator === 'ma') {
+        ctx.save();
+        ctx.strokeStyle = '#e3b341'; ctx.lineWidth = 1.5; ctx.beginPath();
+        const m = sma(d.close, 20);
+        let st = false;
+        m.forEach((v, i) => {
+            if (v === null) return;
+            if (!st) { ctx.moveTo(x(i), y(v)); st = true; } else ctx.lineTo(x(i), y(v));
+        });
+        ctx.stroke(); ctx.restore();
+    } else if (bb) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(121,131,245,0.8)'; ctx.lineWidth = 1;
+        [bb.upper, bb.lower].forEach(series => {
+            ctx.beginPath(); let st = false;
+            series.forEach((v, i) => {
+                if (v === null) return;
+                if (!st) { ctx.moveTo(x(i), y(v)); st = true; } else ctx.lineTo(x(i), y(v));
+            });
+            ctx.stroke();
+        });
+        ctx.fillStyle = 'rgba(88,101,242,0.08)';
+        ctx.beginPath(); let st = false;
+        bb.upper.forEach((v, i) => { if (v === null) return; if (!st) { ctx.moveTo(x(i), y(v)); st = true; } else ctx.lineTo(x(i), y(v)); });
+        for (let i = bb.lower.length - 1; i >= 0; i--) { const v = bb.lower[i]; if (v !== null) ctx.lineTo(x(i), y(v)); }
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+    }
+
+    // guardar geometría para el tooltip
+    canvas._geom = { d, x, y, plotW, padL, padT, plotH, W, H, n, maxV, minV };
 }
+
+function bollinger(values, period, mult) {
+    const mid = sma(values, period);
+    const upper = values.map(() => null), lower = values.map(() => null);
+    for (let i = 0; i < values.length; i++) {
+        if (mid[i] === null) continue;
+        let sum = 0, cnt = 0;
+        for (let j = i - period + 1; j <= i; j++) { const v = values[j]; if (v !== null) { sum += (v - mid[i]) ** 2; cnt++; } }
+        const sd = cnt ? Math.sqrt(sum / cnt) : 0;
+        upper[i] = mid[i] + mult * sd;
+        lower[i] = mid[i] - mult * sd;
+    }
+    return { mid, upper, lower };
+}
+
+// Tooltip: valores al pasar el ratón por el gráfico
+(function attachTooltip() {
+    const canvas = document.getElementById('chartCanvas');
+    const tip = document.getElementById('chartTip');
+    canvas.addEventListener('mousemove', e => {
+        const g = canvas._geom; if (!g || !tip) return;
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const idx = Math.round(((mx - g.padL) / Math.max(1, g.plotW)) * (g.n - 1));
+        if (idx < 0 || idx >= g.n) { tip.hidden = true; return; }
+        const i = idx;
+        const fmtNum = v => (v === null || v === undefined) ? '—' : Number(v).toFixed(2);
+        const dt = new Date(g.d.time[i] * 1000);
+        tip.innerHTML = `<b>${dt.toLocaleDateString('es', { day: '2-digit', month: 'short', year: 'numeric' })}</b><br>
+            A ${fmtNum(g.d.open[i])} · Máx ${fmtNum(g.d.high[i])} · Mín ${fmtNum(g.d.low[i])}<br>
+            Cierre <b>${fmtNum(g.d.close[i])}</b>${g.d.volume[i] ? ' · Vol ' + (g.d.volume[i] / 1000).toFixed(0) + 'k' : ''}`;
+        tip.hidden = false;
+        const left = Math.min(Math.max(mx + 12, 4), rect.width - 190);
+        tip.style.left = left + 'px';
+        tip.style.top = Math.max(4, e.clientY - rect.top - 56) + 'px';
+    });
+    canvas.addEventListener('mouseleave', () => { if (tip) tip.hidden = true; });
+})();
 
 async function loadSubprojects() {
     const sel = document.getElementById('ibbexSubproject');
@@ -349,14 +541,46 @@ document.getElementById('rangeSeg').addEventListener('click', e => {
     current.range = b.dataset.range; current.interval = b.dataset.interval;
     loadChart();
 });
-document.getElementById('typeSeg').addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    document.querySelectorAll('#typeSeg button').forEach(x => x.classList.toggle('active', x === b));
-    current.type = b.dataset.type;
-    if (lastData) renderChart(lastData);
-});
 document.getElementById('symbolSelect').addEventListener('change', e => selectSymbol(e.target.value));
-window.addEventListener('resize', () => { if (lastData) renderChart(lastData); });
+let resizeTimer = null;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (lastData) renderChart(lastData); }, 200); });
+
+
+function bindSeg(id, fn) {
+    document.getElementById(id).addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b) return;
+        document.querySelectorAll('#' + id + ' button').forEach(x => x.classList.toggle('active', x === b));
+        fn(b);
+    });
+}
+bindSeg('styleSeg', b => { chartOpts.style = b.dataset.style; if (lastData) renderChart(lastData); });
+bindSeg('indicatorSeg', b => { chartOpts.indicator = b.dataset.ind; if (lastData) renderChart(lastData); });
+bindSeg('volumeSeg', b => { chartOpts.volume = b.dataset.vol === '1'; if (lastData) renderChart(lastData); });
+bindSeg('heightSeg', b => setChartHeight(b.dataset.h));
+bindSeg('limitSeg', b => { chartOpts.limit = parseInt(b.dataset.limit, 10); if (lastData) renderChart(lastData); });
+
+// Arrastrar el borde inferior del gráfico para ajustar la altura
+(function attachResizer() {
+    const canvas = document.getElementById('chartCanvas');
+    let startY = 0, startH = 0, dragging = false;
+    canvas.addEventListener('mousedown', e => {
+        const r = canvas.getBoundingClientRect();
+        if (e.clientY - r.top < r.height - 10) return;
+        dragging = true; startY = e.clientY; startH = r.height;
+        document.body.style.userSelect = 'none';
+    });
+    window.addEventListener('mousemove', e => {
+        if (!dragging) return;
+        const h = Math.max(200, Math.min(900, startH + (e.clientY - startY)));
+        canvas.style.height = h + 'px';
+        chartOpts.height = h;
+    });
+    window.addEventListener('mouseup', () => {
+        if (!dragging) return;
+        dragging = false; document.body.style.userSelect = '';
+        if (lastData) renderChart(lastData);
+    });
+})();
 
 loadSymbols().then(() => { loadChart(); loadSubprojects(); });
 </script>
