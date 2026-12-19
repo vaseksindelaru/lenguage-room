@@ -255,7 +255,8 @@
   <button class="btn-create-room ws-mini" onclick="duplicateHomeWorkspace()">⧉ Duplicar</button>
   <button class="btn-create-room ws-mini" onclick="renameHomeWorkspace()">✎ Renombrar</button>
   <button class="btn-create-room ws-mini" onclick="deleteHomeWorkspace()">🗑 Borrar</button>
-  <button class="btn-create-room ws-mini" onclick="chooseHomeWorkspaceRooms()">⚙ Salas de este espacio</button>
+  <button class="btn-create-room ws-mini" onclick="toggleHomeRoomsPanel('add')"> ＋ Add room</button>
+  <button class="btn-create-room ws-mini" onclick="toggleHomeRoomsPanel('del')">🗑 Borrar sala</button>
 </div>
 
 <div class="modal-overlay" id="modal-ws-rooms">
@@ -492,9 +493,14 @@ async function deleteHomeWorkspace() {
 
 // Abre el panel de espacios: desde aquí se añaden salas/subsalas o se borran salas.
 async function chooseHomeWorkspaceRooms() {
+  return toggleHomeRoomsPanel('add');
+}
+async function toggleHomeRoomsPanel(which) {
   const active = activeHomeWorkspace();
   document.getElementById('wsRoomsTitle').textContent = `🏠 Salas del espacio: ${active.name}`;
   await fillDeleteFan();
+  document.getElementById('wsAddRoom').open = which === 'add';
+  document.getElementById('wsDelRoom').open = which === 'del';
   document.getElementById('modal-ws-rooms').classList.add('open');
 }
 
