@@ -476,6 +476,57 @@ async def ideas_drive_disconnect_handler(request):
     return web.json_response({"ok": True, "project": project})
 
 
+CALENDAR_HTML = Path(__file__).parent / "calendar_page.html"
+
+
+async def calendar_page_handler(request):
+    return web.FileResponse(CALENDAR_HTML)
+
+
+async def calendar_status_handler(request):
+    import gcalendar
+    return web.json_response({"ok": True, **gcalendar.status()})
+
+
+async def calendar_auth_start_handler(request):
+    import gcalendar
+    try:
+        return web.json_response(gcalendar.start_auth())
+    except Exception as e:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
+async def calendar_auth_delete_handler(request):
+    import gcalendar
+    return web.json_response(gcalendar.disconnect())
+
+
+async def calendar_calendars_handler(request):
+    import gcalendar
+    try:
+        return web.json_response({"ok": True, "calendars": gcalendar.list_calendars()})
+    except Exception as e:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": str(e)}, status=400)
+
+
+async def calendar_events_handler(request):
+    import gcalendar
+    from datetime import datetime, timedelta
+    try:
+        days = int(request.query.get("days", "7"))
+    except ValueError:
+        days = 7
+    days = max(1, min(days, 366))
+    cal = (request.query.get("calendar_id") or "primary").strip()
+    now = datetime.now().astimezone()
+    t_min = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+    t_max = (now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=days)).isoformat()
+    try:
+        return web.json_response({"ok": True, "events": gcalendar.list_events(t_min, t_max, cal)})
+    except Exception as e:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": str(e)}, status=400)
+
+
 CONSTITUTION_DIR = Path.home() / "artur-projects" / "ibbex"
 CONSTITUTION_MARKERS = ("constitution", "agent", "protocol", "journal", "gates", "state", "agenda", "agend")
 
@@ -1014,6 +1065,12 @@ def register_ideas_routes(app, cors=None):
     routes = [
         app.router.add_get("/ideas", ideas_page_handler),
         app.router.add_get("/projects", projects_page_handler),
+        app.router.add_get("/calendar", calendar_page_handler),
+        app.router.add_get("/api/calendar/status", calendar_status_handler),
+        app.router.add_post("/api/calendar/auth/start", calendar_auth_start_handler),
+        app.router.add_delete("/api/calendar/auth", calendar_auth_delete_handler),
+        app.router.add_get("/api/calendar/calendars", calendar_calendars_handler),
+        app.router.add_get("/api/calendar/events", calendar_events_handler),
         app.router.add_post("/api/ideas/projects/{project_id}/subprojects", subproject_create_handler),
         app.router.add_patch("/api/ideas/projects/{project_id}/subprojects/{sub_id}", subproject_patch_handler),
         app.router.add_delete("/api/ideas/projects/{project_id}/subprojects/{sub_id}", subproject_delete_handler),

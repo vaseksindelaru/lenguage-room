@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📅 KRK-9 — Calendar</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', sans-serif; background: #1a1a2e; color: #eee; min-height: 100vh; }
+  .container { max-width: 900px; margin: 20px auto; padding: 0 16px; }
+  h1 { color: #5865f2; font-size: 1.4rem; margin-bottom: 4px; }
+  .subtitle { color: #888; font-size: .8rem; margin-bottom: 18px; }
+  .card { background: #16213e; border: 1px solid #2a2a4a; border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .btn { background: #5865f2; color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-size: .82rem; font-weight: 600; cursor: pointer; }
+  .btn.secondary { background: #0f0f1a; color: #ccc; border: 1px solid #2a2a4a; }
+  .btn.danger { background: transparent; color: #ed4245; border: 1px solid #ed4245; }
+  select, input { background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 8px; padding: 8px 10px; color: #ddd; font-size: .82rem; outline: none; }
+  .status-pill { font-size: .75rem; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: rgba(237,66,69,.15); color: #ed4245; }
+  .status-pill.on { background: rgba(87,242,135,.12); color: #57f287; }
+  .auth-link { display: block; margin-top: 10px; word-break: break-all; font-size: .78rem; color: #7983f5; }
+  .event { display: flex; gap: 12px; padding: 10px 6px; border-bottom: 1px solid #22223c; }
+  .event:last-child { border-bottom: none; }
+  .event .when { width: 150px; flex-shrink: 0; font-size: .75rem; color: #888; }
+  .event .when.today { color: #57f287; font-weight: 700; }
+  .event .title { font-size: .86rem; font-weight: 600; }
+  .event .meta { font-size: .72rem; color: #777; margin-top: 2px; }
+  .empty { color: #777; font-size: .8rem; padding: 14px 4px; }
+  .day-head { font-size: .8rem; font-weight: 700; color: #7983f5; margin: 16px 0 4px; }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #26264a; border: 1px solid #5865f2; border-radius: 10px; padding: 9px 16px; font-size: .82rem; opacity: 0; transition: opacity .2s; z-index: 2000; }
+  .toast.show { opacity: 1; }
+  .toast.error { border-color: #ed4245; }
+</style>
+</head>
+<body>
+<div id="top-nav" class="top-nav" data-active="calendar"></div>
+<div class="container">
+  <h1>📅 Calendar</h1>
+  <p class="subtitle">Tus próximos eventos de Google Calendar · solo lectura</p>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;">
+      <div class="row">
+        <span id="calStatus" class="status-pill">Comprobando…</span>
+        <span id="calAccount" style="font-size:.75rem;color:#777;"></span>
+      </div>
+      <div class="row">
+        <button class="btn" id="btnConnect" onclick="connect()" hidden>🔐 Conectar Google Calendar</button>
+        <button class="btn secondary" id="btnReload" onclick="reload()" hidden>↻ Actualizar</button>
+        <button class="btn danger" id="btnDisconnect" onclick="disconnect()" hidden>Desconectar</button>
+      </div>
+    </div>
+    <div id="authBox" hidden>
+      <p style="font-size:.8rem;color:#aaa;margin-top:10px;">Abre este enlace en tu navegador y autoriza el acceso (solo lectura del calendario):</p>
+      <a id="authLink" class="auth-link" href="#" target="_blank" rel="noopener"></a>
+    </div>
+  </div>
+
+  <div class="card" id="eventsCard" hidden>
+    <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+      <div class="row">
+        <label style="font-size:.78rem;color:#888;">Vista:</label>
+        <div class="seg" style="display:inline-flex;border:1px solid #2a2a4a;border-radius:8px;overflow:hidden;">
+          <button class="btn secondary" data-days="1" onclick="setDays(1)" style="border-radius:0;">Hoy</button>
+          <button class="btn secondary" data-days="7" onclick="setDays(7)" style="border-radius:0;border-left:1px solid #2a2a4a;">7 días</button>
+          <button class="btn secondary" data-days="30" onclick="setDays(30)" style="border-radius:0;border-left:1px solid #2a2a4a;">30 días</button>
+        </div>
+      </div>
+      <select id="calendarSelect" onchange="reload()" style="max-width:260px;"></select>
+    </div>
+    <div id="eventList"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="/static/nav.js"></script>
+<script>
+let days = 7;
+let polling = null;
+
+function toast(msg, err=false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.toggle('error', err); el.classList.add('show');
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+async function loadStatus() {
+  const r = await fetch('/api/calendar/status');
+  const d = await r.json();
+  const pill = document.getElementById('calStatus');
+  pill.textContent = d.connected ? 'Conectado' : 'Sin conectar';
+  pill.classList.toggle('on', !!d.connected);
+  document.getElementById('btnConnect').hidden = !!d.connected;
+  document.getElementById('btnReload').hidden = !d.connected;
+  document.getElementById('btnDisconnect').hidden = !d.connected;
+  document.getElementById('eventsCard').hidden = !d.connected;
+  const box = document.getElementById('authBox');
+  if (d.auth_url) {
+    box.hidden = false;
+    const a = document.getElementById('authLink');
+    a.href = d.auth_url; a.textContent = d.auth_url;
+    if (!polling) polling = setInterval(async () => {
+      const r2 = await fetch('/api/calendar/status'); const d2 = await r2.json();
+      if (d2.connected) { clearInterval(polling); polling = null; box.hidden = true; toast('📅 Calendar conectado'); init(); }
+      else if (!d2.auth_url) { clearInterval(polling); polling = null; }
+    }, 3000);
+  } else if (d.connected) {
+    box.hidden = true;
+  }
+  if (d.error) toast(d.error, true);
+  return d;
+}
+
+async function connect() {
+  const r = await fetch('/api/calendar/auth/start', { method: 'POST' });
+  const d = await r.json();
+  if (!d.ok) { toast(d.error || 'No se pudo iniciar', true); return; }
+  await loadStatus();
+}
+
+async function disconnect() {
+  if (!confirm('¿Desconectar Google Calendar? Se borra el token guardado.')) return;
+  await fetch('/api/calendar/auth', { method: 'DELETE' });
+  toast('Calendar desconectado');
+  init();
+}
+
+function setDays(d) { days = d; reload(); }
+
+async function loadCalendars() {
+  const sel = document.getElementById('calendarSelect');
+  const r = await fetch('/api/calendar/calendars');
+  const d = await r.json();
+  if (!d.ok) { sel.innerHTML = '<option value="primary">Principal</option>'; return; }
+  sel.innerHTML = d.calendars.map(c => `<option value="${c.id}">${c.name}${c.primary ? ' (principal)' : ''}</option>`).join('');
+}
+
+async function reload() {
+  const card = document.getElementById('eventsCard');
+  if (card.hidden) return;
+  const cal = document.getElementById('calendarSelect').value || 'primary';
+  const list = document.getElementById('eventList');
+  list.innerHTML = '<div class="empty">Cargando…</div>';
+  const r = await fetch(`/api/calendar/events?days=${days}&calendar_id=${encodeURIComponent(cal)}`);
+  const d = await r.json();
+  if (!d.ok) { list.innerHTML = `<div class="empty">❌ ${d.error || 'No se pudo cargar'}</div>`; return; }
+  if (!d.events.length) { list.innerHTML = '<div class="empty">Sin eventos en este periodo.</div>'; return; }
+  const today = new Date().toDateString();
+  let html = '', lastDay = '';
+  for (const e of d.events) {
+    const day = e.all_day ? e.start : e.start.slice(0, 10);
+    if (day !== lastDay) {
+      lastDay = day;
+      const dt = new Date(e.all_day ? e.start + 'T00:00:00' : e.start);
+      html += `<div class="day-head">${dt.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })}</div>`;
+    }
+    const isToday = new Date(e.all_day ? e.start + 'T00:00:00' : e.start).toDateString() === today;
+    let when;
+    if (e.all_day) when = 'Todo el día';
+    else {
+      const s = new Date(e.start), en = new Date(e.end);
+      when = s.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' }) + '–' + en.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+    }
+    html += `<div class="event">
+      <div class="when ${isToday ? 'today' : ''}">${when}</div>
+      <div style="flex:1;min-width:0;">
+        <div class="title">${escapeHtml(e.title)}</div>
+        ${e.location ? `<div class="meta">📍 ${escapeHtml(e.location)}</div>` : ''}
+        ${e.description ? `<div class="meta">${escapeHtml(e.description.slice(0, 200))}</div>` : ''}
+      </div>
+    </div>`;
+  }
+  list.innerHTML = html;
+}
+
+function escapeHtml(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
+
+async function init() {
+  const d = await loadStatus();
+  if (d.connected) { await loadCalendars(); reload(); }
+}
+
+init();
+</script>
+</body>
+</html>

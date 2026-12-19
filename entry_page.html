@@ -287,6 +287,11 @@
                         <h3>Ideas</h3>
                         <p>Ideas &amp; collaborative LLM docs</p>
                     </div>
+                    <div class="room-type-card" data-type="calendar" data-route="/calendar">
+                        <div class="room-type-icon">📅</div>
+                        <h3>Calendar</h3>
+                        <p>Tus próximos eventos de Google Calendar.</p>
+                    </div>
                     <div class="room-type-card" data-type="charts" data-route="/charts">
                         <div class="room-type-icon">📈</div>
                         <h3>Charts</h3>
@@ -315,7 +320,7 @@
 
 <script>
 const USER_ID = 'legacy_vaclav';
-const ROOM_ICONS = { conversation: '💬', chat: '💬', news: '📰', briefing: '📰', assistant: '🤖', dictionary: '📖', ideas: '💡', projects: '📁', story: '📜', charts: '📈', custom: '🛠' };
+const ROOM_ICONS = { conversation: '💬', chat: '💬', news: '📰', briefing: '📰', assistant: '🤖', dictionary: '📖', ideas: '💡', projects: '📁', story: '📜', charts: '📈', calendar: '📅', custom: '🛠' };
 const ROOM_ROUTES = { 
     conversation: '/chat', 
     chat: '/chat',
@@ -327,6 +332,7 @@ const ROOM_ROUTES = {
     ideas: '/ideas',
     projects: '/projects',
     charts: '/charts',
+    calendar: '/calendar',
     games: '/games',
     assistant: '/assistant' 
 };
