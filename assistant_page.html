@@ -3,171 +3,499 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>🤖 KRK-9 — Assistant</title>
+<title>🦜 KRK-9 — Puente de mando</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: 'Inter', sans-serif; background: #1a1a2e; color: #eee; min-height: 100vh; padding-top: 56px; display: flex; flex-direction: column; }
-  /* ─── Top Nav Bar ─────────────────────── */
-  .top-nav {
-      position: fixed; top: 0; left: 0; right: 0; z-index: 1001;
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 20px; background: rgba(22,33,62,0.85);
-      backdrop-filter: blur(12px); border-bottom: 1px solid #2a2a4a;
+  body {
+    font-family: 'Inter', sans-serif;
+    background: #0d1224;
+    color: #e6ecff;
+    min-height: 100vh;
+    padding-top: 56px;
+    display: flex;
+    flex-direction: column;
   }
-  .top-nav a { color: #ccc; text-decoration: none; font-size: .9rem; font-weight: 600;
-      padding: 6px 14px; border-radius: 8px; transition: all .15s; }
-  .top-nav a:hover { background: rgba(88,101,242,0.15); color: #5865f2; }
-  .top-nav a.active { background: rgba(88,101,242,0.2); color: #5865f2; border-bottom: 2px solid #5865f2; }
-  .top-nav .brand { color: #5865f2; font-size: 1.1rem; font-weight: 700; }
-  .top-nav .nav-links { display: flex; gap: 6px; align-items: center; }
+  .bridge {
+    max-width: 920px;
+    width: 100%;
+    margin: 18px auto 30px;
+    padding: 0 16px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .bridge-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: #121a33;
+    border: 1px solid #2c3866;
+    border-radius: 14px;
+    padding: 14px 18px;
+  }
+  .bridge-head h1 {
+    font-size: 1.25rem;
+    color: #57f287;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .bridge-sub { font-size: .8rem; color: #8b98be; margin-top: 2px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tab-btn {
+    background: #1a2447;
+    border: 1px solid #2c3866;
+    color: #cfd7ff;
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: .85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .tab-btn.active {
+    background: #5865f2;
+    border-color: #5865f2;
+    color: #fff;
+  }
+  .panel {
+    display: none;
+    background: #121a33;
+    border: 1px solid #2c3866;
+    border-radius: 14px;
+    padding: 16px;
+    flex: 1;
+    min-height: 460px;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .panel.active { display: flex; }
 
-  /* ─── Chat Layout ─────────────────────── */
-  .chat-container { max-width: 700px; margin: 20px auto; flex: 1; display: flex; flex-direction: column; padding: 0 16px; width: 100%; }
-  .messages { flex: 1; overflow-y: auto; padding: 16px 0; display: flex; flex-direction: column; gap: 12px; }
+  /* Chat tab */
+  .messages {
+    flex: 1;
+    overflow-y: auto;
+    max-height: 54vh;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-right: 4px;
+  }
   .msg {
-      background: rgba(22,33,62,0.7); backdrop-filter: blur(8px);
-      border: 1px solid #2a2a4a; border-radius: 12px; padding: 14px 18px;
-      max-width: 85%; animation: fadeIn .2s ease;
+    max-width: 84%;
+    padding: 11px 14px;
+    border-radius: 12px;
+    font-size: .9rem;
+    line-height: 1.48;
+    white-space: pre-wrap;
   }
-  .msg.user { align-self: flex-end; background: rgba(88,101,242,0.15); border-color: rgba(88,101,242,0.3); }
-  .msg.assistant { align-self: flex-start; }
-  .msg .role { font-size: .75rem; font-weight: 700; margin-bottom: 4px; }
-  .msg.user .role { color: #5865f2; }
+  .msg.user {
+    align-self: flex-end;
+    background: rgba(88, 101, 242, 0.2);
+    border: 1px solid rgba(88, 101, 242, 0.4);
+  }
+  .msg.assistant {
+    align-self: flex-start;
+    background: #172142;
+    border: 1px solid #2c3866;
+  }
+  .msg .role { font-size: .72rem; font-weight: 700; margin-bottom: 4px; color: #8b98be; }
+  .msg.user .role { color: #9ea8ff; }
   .msg.assistant .role { color: #57f287; }
-  .msg .text { font-size: .9rem; line-height: 1.5; white-space: pre-wrap; }
-  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-
-  .input-bar {
-      display: flex; gap: 10px; padding: 12px 0; border-top: 1px solid #2a2a4a;
-      align-items: flex-end;
+  .corr {
+    margin-top: 7px;
+    padding: 6px 9px;
+    border-radius: 7px;
+    background: rgba(87, 242, 135, 0.08);
+    border-left: 3px solid #57f287;
+    font-size: .8rem;
   }
+  .echo-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .echo-btn {
+    background: rgba(250, 204, 21, 0.14);
+    border: 1px solid rgba(250, 204, 21, 0.38);
+    color: #facc15;
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: .75rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .input-bar { display: flex; gap: 8px; align-items: flex-end; border-top: 1px solid #2c3866; padding-top: 10px; }
   .input-bar textarea {
-      flex: 1; background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 8px;
-      padding: 10px 14px; color: #ddd; font-family: 'Inter', sans-serif; font-size: .9rem;
-      resize: none; min-height: 42px; max-height: 120px; outline: none;
-      transition: border-color .15s;
+    flex: 1; background: #0a0f1f; border: 1px solid #2c3866; border-radius: 8px;
+    padding: 10px 12px; color: #fff; font-family: inherit; font-size: .9rem; resize: none;
+    min-height: 42px; max-height: 120px; outline: none;
   }
-  .input-bar textarea:focus { border-color: #5865f2; }
-  .input-bar button {
-      padding: 10px 20px; border: none; border-radius: 8px; font-weight: 600;
-      cursor: pointer; transition: all .15s; font-size: .9rem; white-space: nowrap;
+  .btn {
+    border: none; border-radius: 8px; padding: 9px 16px; font-weight: 600;
+    cursor: pointer; font-size: .86rem; background: #5865f2; color: #fff;
   }
-  .btn-send { background: #5865f2; color: #fff; }
-  .btn-send:hover { background: #4752c4; }
-  .btn-send:disabled { opacity: .5; cursor: not-allowed; }
-  .btn-voice { background: #2a2a4a; color: #ccc; font-size: 1.2rem; padding: 10px 14px; }
-  .btn-voice:hover { background: #3a3a5a; color: #fff; }
-  .btn-voice.recording { background: #ed4245; color: #fff; animation: pulse 1s infinite; }
-  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(237,66,69,0.4); } 50% { box-shadow: 0 0 0 8px rgba(237,66,69,0); } }
+  .btn.secondary { background: #222d54; color: #dbe2ff; }
+  .btn.danger { background: #7f1d1d; color: #fecaca; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
 
-  .status-bar { font-size: .8rem; color: #666; text-align: center; padding: 4px; }
-
-  .toast {
-      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-      background: #1e3a5f; border: 1px solid #5865f2; color: #fff;
-      padding: 12px 24px; border-radius: 8px; font-size: .9rem;
-      z-index: 8000; opacity: 0; transition: opacity .3s; pointer-events: none;
+  /* Cards / Lists */
+  .card {
+    background: #0e1429;
+    border: 1px solid #28345e;
+    border-radius: 10px;
+    padding: 12px;
   }
-  .toast.show { opacity: 1; }
-  .toast.error { background: #3a1e1e; border-color: #ed4245; }
-
-  @media (max-width: 600px) {
-      .top-nav .nav-links { gap: 2px; }
-      .top-nav a { font-size: .75rem; padding: 4px 8px; }
+  .card h3 { font-size: .85rem; color: #9ea8ff; margin-bottom: 8px; text-transform: uppercase; letter-spacing: .04em; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .item {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 8px 10px; border-radius: 8px; background: #141c38; margin-bottom: 6px;
+    font-size: .86rem;
   }
+  .muted { color: #8b98be; font-size: .82rem; }
+  input[type=text], select {
+    background: #0a0f1f; border: 1px solid #2c3866; border-radius: 8px;
+    color: #fff; padding: 8px 10px; font-size: .88rem;
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .stat { font-size: 1.4rem; font-weight: 700; color: #57f287; }
 </style>
 </head>
 <body>
-<!-- ─── Top Navigation Bar ─────────────────────── -->
 <nav class="top-nav" id="top-nav" data-active="assistant"></nav>
 <script src="/static/nav_submenu.js"></script>
 <script src="/static/nav.js"></script>
 
-<div class="chat-container">
-    <header>
-      <h1 style="margin: 10px 0; color: #5865f2;" id="page-title">🤖 KRK-9 Assistant</h1>
-    </header>
+<main class="bridge">
+  <div class="bridge-head">
+    <div>
+      <h1><img src="/static/krk9_parrot_pixel.png?v=1" alt="KRK-9" style="width:42px;height:42px;border-radius:50%;border:2px solid #facc15;image-rendering:pixelated;object-fit:cover;"> KRK-9 — Puente de mando</h1>
+      <div class="bridge-sub" id="bridgeSub">Loro androide copiloto · aislado de Discord · memoria y harnés locales</div>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="chat">💬 Chat</button>
+      <button class="tab-btn" data-tab="memory">🧠 Memoria</button>
+      <button class="tab-btn" data-tab="harness">📮 Recados</button>
+      <button class="tab-btn" data-tab="settings">⚙️ Ajustes</button>
+    </div>
+  </div>
+
+  <!-- CHAT -->
+  <section class="panel active" id="tab-chat">
     <div class="messages" id="messages"></div>
     <div class="input-bar">
-        <button class="btn-voice" id="btnVoice" onclick="toggleVoice()" title="Hold to speak">🎤</button>
-        <textarea id="input" placeholder="Type in English..." rows="1"
-                  onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send();}"></textarea>
-        <button class="btn-send" id="btnSend" onclick="send()">➤</button>
+      <button class="btn secondary" id="btnClear" title="Limpiar hilo local">🧹</button>
+      <textarea id="input" rows="1" placeholder="Escribe, usa /ayuda o @hermes <orden>…"></textarea>
+      <button class="btn" id="btnSend">Enviar ➤</button>
     </div>
-    <div class="status-bar" id="statusBar">🤖 KRK-9 Assistant — practice English anytime</div>
-</div>
+  </section>
 
-<div class="toast" id="toast"></div>
+  <!-- MEMORIA -->
+  <section class="panel" id="tab-memory">
+    <div class="grid-2">
+      <div class="card"><h3>Turnos totales</h3><div class="stat" id="statTurns">0</div></div>
+      <div class="card"><h3>Palabras (+ Eco)</h3><div class="stat" id="statWords">0</div></div>
+      <div class="card"><h3>Errores detectados</h3><div class="stat" id="statMistakes">0</div></div>
+    </div>
+    <div class="card">
+      <h3>Hechos explícitos que recuerda KRK-9</h3>
+      <div class="row" style="margin-bottom:10px;">
+        <input type="text" id="factInput" placeholder="Ej. Prefiero explicaciones cortas de bolsa en alemán" style="flex:1;">
+        <button class="btn" id="btnAddFact">Guardar</button>
+      </div>
+      <div id="factsList"></div>
+    </div>
+    <div class="card">
+      <h3>Errores recurrentes (auto-detectados)</h3>
+      <div id="mistakesList"></div>
+    </div>
+  </section>
+
+  <!-- HARNÉS / RECADOS -->
+  <section class="panel" id="tab-harness">
+    <div class="card">
+      <h3>Enviar recado (spool JSONL local)</h3>
+      <div class="row">
+        <select id="hTarget">
+          <option value="hermes">@hermes</option>
+          <option value="lila">@lila</option>
+          <option value="ibbex">@ibbex</option>
+        </select>
+        <input type="text" id="hText" placeholder="Ej. Revisar novedades de HCSEC-2026-64" style="flex:1;">
+        <button class="btn" id="btnDispatch">Encolar</button>
+      </div>
+      <div class="muted" style="margin-top:6px;">Se guarda en <code>~/.english-bot/harness/outbox/&lt;destino&gt;.jsonl</code> (permisos 600).</div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Bandeja de entrada (inbox/krk9.jsonl)</h3>
+        <div id="hInbox"></div>
+      </div>
+      <div class="card">
+        <h3>Últimos enviados (audit.jsonl)</h3>
+        <div id="hOutbox"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- AJUSTES -->
+  <section class="panel" id="tab-settings">
+    <div class="card">
+      <h3>Preferencias de KRK-9</h3>
+      <div class="grid-2" style="margin-bottom:12px;">
+        <label>Idioma objetivo<br>
+          <select id="setLang" style="width:100%;margin-top:4px;">
+            <option value="en">Inglés (EN)</option>
+            <option value="de">Alemán (DE)</option>
+            <option value="es">Español (ES)</option>
+            <option value="fr">Francés (FR)</option>
+            <option value="cs">Checo (CS)</option>
+          </select>
+        </label>
+        <label>Modo de práctica<br>
+          <select id="setMode" style="width:100%;margin-top:4px;">
+            <option value="eco">Eco (suave, bilingüe)</option>
+            <option value="inmersion">Inmersión (solo idioma objetivo)</option>
+            <option value="correccion">Corrección (mejora natural)</option>
+            <option value="silencio">Silencio (sin retos ni chistes)</option>
+          </select>
+        </label>
+        <label>Dosis de loro androide<br>
+          <select id="setLore" style="width:100%;margin-top:4px;">
+            <option value="sobrio">Sobrio (0% lore)</option>
+            <option value="crew">Tripulación (equilibrado)</option>
+            <option value="space_quest">Puente Space Quest (retro)</option>
+          </select>
+        </label>
+      </div>
+      <label class="row" style="margin-bottom:12px;">
+        <input type="checkbox" id="setQuietMissions"> Ocultar micro-misiones de 15s en las páginas
+      </label>
+      <button class="btn" id="btnSavePrefs">Guardar preferencias</button>
+      <span class="muted" id="prefsMsg" style="margin-left:10px;"></span>
+    </div>
+    <div class="card">
+      <h3>Proveedores LLM detectados</h3>
+      <div id="providersInfo" class="muted">Cargando…</div>
+    </div>
+  </section>
+</main>
 
 <script>
 const USER_ID = 'legacy_vaclav';
 const msgsEl = document.getElementById('messages');
-const inputEl = document.getElementById('input');
-const statusBar = document.getElementById('statusBar');
 
-function addMessage(role, text) {
-    const div = document.createElement('div');
-    div.className = `msg ${role}`;
-    div.innerHTML = `<div class="role">${role === 'user' ? '👤 You' : '🤖 KRK-9'}</div><div class="text">${escHtml(text)}</div>`;
-    msgsEl.appendChild(div);
-    msgsEl.scrollTop = msgsEl.scrollHeight;
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
-function escHtml(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+// Tabs
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'memory') loadMemory();
+    if (btn.dataset.tab === 'harness') loadHarness();
+    if (btn.dataset.tab === 'settings') loadSettings();
+  });
+});
 
-function showToast(msg, isError) {
-    const t = document.getElementById('toast');
-    t.textContent = msg;
-    t.className = 'toast show' + (isError ? ' error' : '');
-    setTimeout(() => t.className = 'toast', 3000);
+function renderMsg(role, text, opts = {}) {
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  const metaParts = [role === 'user' ? '👤 Tú' : '🦜 KRK-9'];
+  if (role === 'assistant' && opts.provider) metaParts.push(opts.provider);
+  if (role === 'assistant' && opts.latency_ms > 0) metaParts.push(`${opts.latency_ms}ms`);
+  div.innerHTML = `<div class="role">${esc(metaParts.join(' · '))}</div><div>${esc(text)}</div>`;
+  if (role === 'assistant' && opts.correction && opts.correction.wrong) {
+    const c = document.createElement('div');
+    c.className = 'corr';
+    c.textContent = `Eco rápido: "${opts.correction.wrong}" → "${opts.correction.right}"` + (opts.correction.reason ? ` (${opts.correction.reason})` : '');
+    div.appendChild(c);
+  }
+  if (role === 'assistant' && Array.isArray(opts.suggested_words) && opts.suggested_words.length) {
+    const row = document.createElement('div');
+    row.className = 'echo-row';
+    opts.suggested_words.forEach(w => {
+      const b = document.createElement('button');
+      b.className = 'echo-btn';
+      b.textContent = `+ Eco: ${w.word}`;
+      b.onclick = () => {
+        try {
+          const marked = JSON.parse(localStorage.getItem('dictionaryParrotWords') || '[]');
+          if (!marked.includes(w.word)) marked.push(w.word);
+          localStorage.setItem('dictionaryParrotWords', JSON.stringify(marked));
+        } catch (e) {}
+        fetch('/api/assistant/echo', {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({ user_id: USER_ID, word: w.word, translation: w.translation || '', lang: w.lang || 'en' })
+        }).catch(() => {});
+        b.textContent = `✓ ${w.word}`; b.disabled = true;
+      };
+      row.appendChild(b);
+    });
+    div.appendChild(row);
+  }
+  msgsEl.appendChild(div);
+  msgsEl.scrollTop = msgsEl.scrollHeight;
+}
+
+async function loadHistory() {
+  const r = await fetch(`/api/assistant/history?user_id=${USER_ID}&limit=40`);
+  const d = await r.json();
+  msgsEl.innerHTML = '';
+  const list = d.messages || [];
+  if (!list.length) {
+    renderMsg('assistant', 'Puente de mando operativo. Puedes probar /ayuda, hablar de tus proyectos o encolar recados con @hermes.');
+    return;
+  }
+  list.forEach(m => {
+    const meta = m.meta || {};
+    renderMsg(m.role === 'user' ? 'user' : 'assistant', m.text, meta);
+  });
 }
 
 async function send() {
-    const text = inputEl.value.trim();
-    if (!text) return;
-    inputEl.value = '';
-    addMessage('user', text);
-    const btn = document.getElementById('btnSend');
-    btn.disabled = true; statusBar.textContent = '⏳ KRK-9 está pensando...';
-    try {
-        const r = await fetch('/api/assistant/chat', {
-            method: 'POST', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ user_id: USER_ID, message: text })
-        });
-        const data = await r.json();
-        if (data.reply) { addMessage('assistant', data.reply); }
-        else { showToast('❌ ' + (data.error || 'Sin respuesta'), true); }
-    } catch (e) { showToast('❌ ' + e.message, true); }
-    finally { btn.disabled = false; statusBar.textContent = '🤖 KRK-9 Assistant — practice English anytime'; }
+  const inp = document.getElementById('input');
+  const btn = document.getElementById('btnSend');
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = '';
+  renderMsg('user', text);
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/assistant/chat', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ user_id: USER_ID, message: text, page: { path: '/assistant', query: '' } })
+    });
+    const d = await r.json();
+    renderMsg('assistant', d.reply || d.error || 'Sin respuesta', d);
+    if (text.startsWith('/limpiar')) loadHistory();
+  } catch (e) {
+    renderMsg('assistant', 'Error de red: ' + e.message, { provider: 'error' });
+  } finally {
+    btn.disabled = false;
+  }
 }
 
-// ─── Voice (PTT) ───────────────────────────
-let recognition = null, isRecording = false;
-function toggleVoice() {
-    if (isRecording) { stopVoice(); } else { startVoice(); }
-}
-function startVoice() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { showToast('❌ Speech Recognition not supported', true); return; }
-    recognition = new SR();
-    recognition.lang = 'en-US'; recognition.interimResults = false; recognition.continuous = false;
-    recognition.onresult = (e) => { inputEl.value = e.results[0][0].transcript; };
-    recognition.onerror = (e) => { showToast('🎤 Error: ' + e.error, true); stopVoice(); };
-    recognition.onend = () => stopVoice();
-    recognition.start(); isRecording = true;
-    document.getElementById('btnVoice').classList.add('recording');
-    statusBar.textContent = '🎤 Listening...';
-}
-function stopVoice() {
-    if (recognition) { try { recognition.stop(); } catch(e) {} }
-    isRecording = false;
-    document.getElementById('btnVoice').classList.remove('recording');
-    statusBar.textContent = '🤖 KRK-9 Assistant — practice English anytime';
+document.getElementById('btnSend').onclick = send;
+document.getElementById('input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+});
+document.getElementById('btnClear').onclick = async () => {
+  await fetch('/api/assistant/clear', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ user_id: USER_ID }) });
+  loadHistory();
+};
+
+async function loadMemory() {
+  const r = await fetch(`/api/assistant/memory?user_id=${USER_ID}`);
+  const d = await r.json();
+  const lr = d.learning || {};
+  document.getElementById('statTurns').textContent = lr.turn_count || 0;
+  document.getElementById('statWords').textContent = (lr.saved_words_recent || []).length;
+  document.getElementById('statMistakes').textContent = (lr.recurring_mistakes || []).length;
+
+  const fl = document.getElementById('factsList');
+  const facts = d.facts || [];
+  fl.innerHTML = facts.length ? '' : '<div class="muted">Sin hechos guardados todavía.</div>';
+  facts.forEach(f => {
+    const row = document.createElement('div');
+    row.className = 'item';
+    row.innerHTML = `<span>${esc(f.text)}</span>`;
+    const del = document.createElement('button');
+    del.className = 'btn danger';
+    del.textContent = 'Borrar';
+    del.onclick = async () => {
+      await fetch(`/api/assistant/memory/${encodeURIComponent(f.id)}?user_id=${USER_ID}`, { method: 'DELETE' });
+      loadMemory();
+    };
+    row.appendChild(del);
+    fl.appendChild(row);
+  });
+
+  const ml = document.getElementById('mistakesList');
+  const mistakes = lr.recurring_mistakes || [];
+  ml.innerHTML = mistakes.length ? '' : '<div class="muted">Aún no hay errores registrados.</div>';
+  mistakes.slice().reverse().forEach(m => {
+    const row = document.createElement('div');
+    row.className = 'item';
+    row.innerHTML = `<span><code>${esc(m.pattern)}</code> → <b>${esc(m.fix)}</b></span><span class="muted">×${m.count}</span>`;
+    ml.appendChild(row);
+  });
 }
 
-// Welcome message
-addMessage('assistant', "Hi! 👋 I'm KRK-9, your English practice assistant. Ask me anything, or we can just chat. Type or use the mic 🎤");
+document.getElementById('btnAddFact').onclick = async () => {
+  const inp = document.getElementById('factInput');
+  const text = inp.value.trim();
+  if (!text) return;
+  await fetch('/api/assistant/memory', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ user_id: USER_ID, text })
+  });
+  inp.value = '';
+  loadMemory();
+};
+
+async function loadHarness() {
+  const r = await fetch('/api/harness/messages?limit=30');
+  const d = await r.json();
+  const inEl = document.getElementById('hInbox');
+  const outEl = document.getElementById('hOutbox');
+  inEl.innerHTML = (d.inbox || []).length
+    ? d.inbox.map(m => `<div class="item"><span><b>[${esc(m.from || '?')}]</b> ${esc((m.payload && m.payload.text) || m.text || '')}</span><span class="muted">${esc(m.status || '')}</span></div>`).join('')
+    : '<div class="muted">Sin mensajes entrantes todavía.</div>';
+  outEl.innerHTML = (d.outbox_recent || []).length
+    ? d.outbox_recent.map(m => `<div class="item"><span><b>→ @${esc(m.to)}</b> ${esc(m.text || '')}</span><span class="muted">${esc(m.status || '')}</span></div>`).join('')
+    : '<div class="muted">Sin recados enviados todavía.</div>';
+}
+
+document.getElementById('btnDispatch').onclick = async () => {
+  const target = document.getElementById('hTarget').value;
+  const inp = document.getElementById('hText');
+  const text = inp.value.trim();
+  if (!text) return;
+  await fetch('/api/harness/dispatch', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ user_id: USER_ID, target, text, page: '/assistant', confirmed: true })
+  });
+  inp.value = '';
+  loadHarness();
+};
+
+async function loadSettings() {
+  const [rp, rc] = await Promise.all([
+    fetch(`/api/assistant/prefs?user_id=${USER_ID}`),
+    fetch(`/api/assistant/context?user_id=${USER_ID}&path=/assistant`),
+  ]);
+  const dp = await rp.json();
+  const dc = await rc.json();
+  const p = dp.prefs || {};
+  document.getElementById('setLang').value = p.target_lang || 'en';
+  document.getElementById('setMode').value = p.mode || 'eco';
+  document.getElementById('setLore').value = p.lore_level || 'crew';
+  document.getElementById('setQuietMissions').checked = !!p.quiet_missions;
+  document.getElementById('providersInfo').textContent = (dc.providers || []).length
+    ? 'Cadena activa: ' + dc.providers.join(' → ')
+    : 'Sin proveedores configurados (modo local).';
+}
+
+document.getElementById('btnSavePrefs').onclick = async () => {
+  const patch = {
+    user_id: USER_ID,
+    target_lang: document.getElementById('setLang').value,
+    mode: document.getElementById('setMode').value,
+    lore_level: document.getElementById('setLore').value,
+    quiet_missions: document.getElementById('setQuietMissions').checked,
+  };
+  await fetch('/api/assistant/prefs', { method: 'PATCH', headers: {'Content-Type':'application/json'}, body: JSON.stringify(patch) });
+  const msg = document.getElementById('prefsMsg');
+  msg.textContent = '✓ Guardado';
+  setTimeout(() => msg.textContent = '', 2000);
+};
+
+loadHistory();
 </script>
 <script type="module" src="/static/dict/parrot.js"></script>
 </body>

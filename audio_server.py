@@ -233,6 +233,14 @@ def _detect_llm_providers():
             "models": ["meta-llama/llama-3.3-70b-instruct:free"],
         })
 
+    # SubQ Savant — early access OpenAI-compatible
+    subq_key = os.getenv("SUBQ_API_KEY", "")
+    if subq_key and len(subq_key) > 10 and not subq_key.startswith("tu_"):
+        providers.append({
+            "id": "subq", "label": "SubQ Savant API",
+            "models": ["subq-savant-1.4"],
+        })
+
     # Ollama — always available if OLLAMA_URL is set
     ollama_url = os.getenv("OLLAMA_URL", "")
     if ollama_url:
@@ -1011,9 +1019,7 @@ async def start_audio_server():
     cors.add(source_packs_route)
 
 
-    # ─── Assistant API ────────────────────────────────────────────────
-    assistant_chat_route = app.router.add_post('/api/assistant/chat', assistant_chat_handler)
-    cors.add(assistant_chat_route)
+    # ─── Assistant API (registrada via assistant_routes.py) ───────────
 
     # ─── Entry/Page Routes (nuevas páginas) ──────────────────────────
     assistant_route = app.router.add_get('/assistant', lambda r: web.FileResponse("./assistant_page.html"))
@@ -1046,6 +1052,9 @@ async def start_audio_server():
 
     from iex_routes import register_iex_routes
     register_iex_routes(app, cors=cors)
+
+    from assistant_routes import register_assistant_routes
+    register_assistant_routes(app, cors=cors)
 
     runner = web.AppRunner(app)
     await runner.setup()

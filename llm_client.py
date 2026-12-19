@@ -194,3 +194,131 @@ async def call_openrouter(messages, system="", temperature=0.8,
 
     logger.error(f"❌ ALL LLM PROVIDERS FAILED. Last error: {last_error}")
     return None
+
+
+async def call_openrouter_meta(
+    messages,
+    system="",
+    temperature=0.7,
+    provider_override=None,
+    model_override=None,
+    max_tokens=280,
+) -> dict:
+    """Igual que call_openrouter(), pero devuelve metadatos del proveedor real y latencia.
+
+    Retorno en éxito:
+      {"ok": True, "text": str, "provider": str, "model": str, "latency_ms": int, "error": None}
+    Retorno si todos fallan:
+      {"ok": False, "text": "", "provider": "local", "model": None, "latency_ms": int, "error": str}
+    """
+    import time
+
+    started = time.monotonic()
+    payload_messages = []
+    if system:
+        payload_messages.append({"role": "system", "content": system})
+    payload_messages.extend(messages)
+
+    providers_to_try = list(LLM_CLIENTS)
+    if provider_override:
+        override_name = (
+            provider_override.replace("ollama", "ollama_local")
+            if provider_override == "ollama"
+            else provider_override
+        )
+        override_client = next((p for p in LLM_CLIENTS if p["name"] == override_name), None)
+        if override_client:
+            override_entry = dict(override_client)
+            if model_override:
+                override_entry["model"] = model_override
+            providers_to_try = [override_entry] + [p for p in LLM_CLIENTS if p["name"] != override_name]
+            logger.info(
+                f"🎯 LLM override: trying {provider_override}/{model_override or override_entry['model']} first"
+            )
+
+    last_error = None
+    for provider in providers_to_try:
+        try:
+            if provider["type"] == "ollama_native":
+                raw = await _call_ollama_native(
+                    messages=payload_messages,
+                    model=provider["model"],
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    timeout=provider.get("timeout", 120),
+                    url=provider["url"],
+                )
+            else:
+                resp = await asyncio.to_thread(
+                    provider["client"].chat.completions.create,
+                    model=provider["model"],
+                    messages=payload_messages,
+                    temperature=provider.get("temperature_override", temperature),
+                    max_tokens=max_tokens,
+                    timeout=provider.get("timeout", 15),
+                )
+                raw = resp.choices[0].message.content
+
+            content = _clean_llm_text(raw)
+            if not content:
+                logger.warning(f"⚠️ {provider['name']} returned empty content, trying next...")
+                continue
+
+            elapsed_ms = int((time.monotonic() - started) * 1000)
+            logger.info(f"✅ LLM response from {provider['name']} ({provider['model']}) in {elapsed_ms}ms")
+            return {
+                "ok": True,
+                "text": content,
+                "provider": provider["name"],
+                "model": provider["model"],
+                "latency_ms": elapsed_ms,
+                "error": None,
+            }
+
+        except Exception as e:
+            last_error = e
+            if provider["type"] == "openai_compatible":
+                status_code = getattr(e, "status_code", None)
+                msg = str(e)
+                if status_code == 429:
+                    logger.warning(f"⚠️ {provider['name']} rate limited (429), trying next...")
+                    continue
+                if status_code == 400 and "temperature" in msg and not provider.get("_retried_no_temp"):
+                    provider["_retried_no_temp"] = True
+                    try:
+                        resp = await asyncio.to_thread(
+                            provider["client"].chat.completions.create,
+                            model=provider["model"],
+                            messages=payload_messages,
+                            max_tokens=max_tokens,
+                            timeout=provider.get("timeout", 15),
+                        )
+                        content = _clean_llm_text(resp.choices[0].message.content)
+                        if content:
+                            elapsed_ms = int((time.monotonic() - started) * 1000)
+                            logger.info(f"✅ {provider['name']} respondió sin temperature in {elapsed_ms}ms")
+                            return {
+                                "ok": True,
+                                "text": content,
+                                "provider": provider["name"],
+                                "model": provider["model"],
+                                "latency_ms": elapsed_ms,
+                                "error": None,
+                            }
+                    except Exception as e2:
+                        last_error = e2
+                        logger.warning(f"⚠️ {provider['name']} también falló sin temperature: {e2}")
+                        continue
+            logger.warning(f"⚠️ {provider['name']} exception: {e}")
+            continue
+
+    elapsed_ms = int((time.monotonic() - started) * 1000)
+    logger.error(f"❌ ALL LLM PROVIDERS FAILED. Last error: {last_error}")
+    return {
+        "ok": False,
+        "text": "",
+        "provider": "local",
+        "model": None,
+        "latency_ms": elapsed_ms,
+        "error": str(last_error) if last_error else "No LLM provider available",
+    }

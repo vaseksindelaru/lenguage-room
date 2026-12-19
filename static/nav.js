@@ -1,26 +1,33 @@
 /**
  * Shared KRK-9 top dashboard bar across all pages.
  * - Fixed at top with hide/show toggle (persisted in localStorage)
- * - Same module links on every page:
- *   🏠 Rooms (omitted on home '/'), 📰 Briefing, 💬 Chat, 📖 Dictionary,
- *   📚 Library, 📖 Story, 💡 Ideas, 🎮 Games
+ * - Home anchor button (parrot HD + "KRK-9 · Rooms") shown on subpages, hidden on '/'
+ * - Modules organized into practical visual groups with subtle dividers
  */
 (function () {
     const STORAGE_KEY = 'krk9_nav_hidden';
+    const PARROT_HD_URL = '/static/krk9_parrot_hd.png?v=1';
 
-    const MODULES = [
-        { id: 'rooms',      label: '🏠 Rooms',      href: '/' },
-        { id: 'briefing',   label: '📰 Briefing',   href: '/news' },
-        { id: 'chat',       label: '💬 Chat',       href: '/chat' },
-        { id: 'dictionary', label: '📖 Dictionary', href: '/dictionary' },
-        { id: 'library',    label: '📚 Library',    href: '#', disabled: true },
-        { id: 'story',      label: '📜 Story',      href: '/story' },
-        { id: 'ideas',      label: '💡 Ideas',      href: '/ideas' },
-        { id: 'projects',   label: '📁 Proyectos',  href: '/projects' },
-        { id: 'charts',     label: '📈 Charts',     href: '/charts' },
-        { id: 'calendar',   label: '📅 Calendar',   href: '/calendar' },
-        { id: 'mail',       label: '📧 Correos',    href: '/mail' },
-        { id: 'games',      label: '🎮 Games',      href: '#', disabled: true },
+    const MODULE_GROUPS = [
+        [
+            { id: 'briefing',   label: '📰 Briefing',   href: '/news' },
+            { id: 'chat',       label: '💬 Chat',       href: '/chat' },
+            { id: 'dictionary', label: '📖 Dictionary', href: '/dictionary' },
+            { id: 'story',      label: '📜 Story',      href: '/story' },
+        ],
+        [
+            { id: 'projects',   label: '📁 Proyectos',  href: '/projects' },
+            { id: 'ideas',      label: '💡 Ideas',      href: '/ideas' },
+            { id: 'charts',     label: '📈 Charts',     href: '/charts' },
+        ],
+        [
+            { id: 'calendar',   label: '📅 Calendar',   href: '/calendar' },
+            { id: 'mail',       label: '📧 Correos',    href: '/mail' },
+        ],
+        [
+            { id: 'library',    label: '📚 Library',    href: '#', disabled: true },
+            { id: 'games',      label: '🎮 Games',      href: '#', disabled: true },
+        ],
     ];
 
     // Módulos con variedad: al pasar el cursor despliegan su lista real + «Crear».
@@ -31,17 +38,19 @@
         const style = document.createElement('style');
         style.id = 'krk9-nav-styles';
         style.textContent = `
-            :root { --krk9-nav-height: 54px; }
+            :root { --krk9-nav-height: 58px; }
             body:not([data-no-body-pad="true"]) {
-                padding-top: var(--krk9-nav-height, 54px) !important;
+                padding-top: var(--krk9-nav-height, 58px) !important;
                 transition: padding-top .2s ease;
             }
             .top-nav {
                 position: fixed; top: 0; left: 0; right: 0; z-index: 1001;
-                display: flex; align-items: center; justify-content: space-between; gap: 10px;
-                padding: 8px 16px; background: rgba(22, 33, 62, 0.92);
+                display: flex; align-items: center; justify-content: space-between; gap: 12px;
+                padding: 7px 16px;
+                background: linear-gradient(180deg, rgba(16, 24, 48, 0.96), rgba(14, 20, 40, 0.92));
                 backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-                border-bottom: 1px solid #2a2a4a;
+                border-bottom: 1px solid #2b345c;
+                box-shadow: 0 4px 18px rgba(0, 0, 0, 0.28);
                 transition: transform .22s ease, opacity .2s ease;
             }
             .top-nav.krk9-hidden {
@@ -49,33 +58,71 @@
                 opacity: 0;
                 pointer-events: none;
             }
-            .top-nav .brand {
-                color: #5865f2; font-size: 1.05rem; font-weight: 700;
-                text-decoration: none; white-space: nowrap; flex-shrink: 0;
-                padding: 5px 8px; border-radius: 8px;
+            .top-nav .krk9-home-btn {
+                display: inline-flex; align-items: center; gap: 9px;
+                padding: 5px 13px 5px 6px; border-radius: 999px;
+                background: rgba(250, 204, 21, 0.08);
+                border: 1px solid rgba(250, 204, 21, 0.38);
+                color: #f4f6ff; text-decoration: none;
+                font-size: .92rem; font-weight: 700; letter-spacing: .01em;
+                white-space: nowrap; flex-shrink: 0;
+                transition: all .16s ease;
             }
-            .top-nav .brand:hover { background: rgba(88, 101, 242, 0.12); }
+            .top-nav .krk9-home-btn:hover {
+                background: rgba(250, 204, 21, 0.16);
+                border-color: rgba(250, 204, 21, 0.72);
+                color: #fff;
+                box-shadow: 0 0 12px rgba(250, 204, 21, 0.22);
+                transform: translateY(-1px);
+            }
+            .top-nav .krk9-home-avatar {
+                width: 30px; height: 30px; border-radius: 50%; object-fit: contain;
+                border: 1.5px solid rgba(250, 204, 21, 0.65);
+                background: radial-gradient(circle at 50% 40%, #1d284d, #0b111f);
+                flex-shrink: 0;
+            }
             .top-nav .nav-links {
-                display: flex; gap: 4px; align-items: center; flex-wrap: wrap;
+                display: flex; gap: 4px; align-items: center; flex-wrap: nowrap;
                 flex: 1; justify-content: center;
+                overflow-x: auto; scrollbar-width: none;
+                padding: 2px 4px;
+            }
+            .top-nav .nav-links::-webkit-scrollbar { display: none; }
+            .top-nav .nav-group {
+                display: inline-flex; align-items: center; gap: 3px;
+                padding: 2px 4px; border-radius: 10px;
+                background: rgba(255, 255, 255, 0.025);
+                border: 1px solid rgba(255, 255, 255, 0.04);
+                flex-shrink: 0;
+            }
+            .top-nav .nav-group.muted {
+                background: transparent;
+                border-color: transparent;
+                padding: 2px 2px;
+            }
+            .top-nav .nav-sep {
+                width: 1px; height: 20px; margin: 0 4px;
+                background: linear-gradient(180deg, transparent, #384370, transparent);
+                flex-shrink: 0;
             }
             .top-nav .nav-links a,
             .top-nav .nav-extra a {
-                color: #ccc; text-decoration: none; font-size: .85rem; font-weight: 600;
-                padding: 6px 11px; border-radius: 8px; transition: all .15s;
+                color: #cfd6f2; text-decoration: none; font-size: .82rem; font-weight: 600;
+                padding: 6px 10px; border-radius: 7px; transition: all .15s;
                 white-space: nowrap; border-bottom: 2px solid transparent;
             }
             .top-nav .nav-links a:hover:not(.disabled),
             .top-nav .nav-extra a:hover {
-                background: rgba(88, 101, 242, 0.15); color: #7983f5;
+                background: rgba(88, 101, 242, 0.18); color: #ffffff;
             }
             .top-nav .nav-links a.active,
             .top-nav .nav-extra a.active {
-                background: rgba(88, 101, 242, 0.2); color: #7983f5;
+                background: rgba(88, 101, 242, 0.24); color: #fff;
                 border-bottom: 2px solid #5865f2;
             }
             .top-nav .nav-links a.disabled {
-                opacity: 0.45; cursor: not-allowed; pointer-events: none;
+                opacity: 0.4; cursor: not-allowed; pointer-events: none;
+                font-size: .78rem; padding: 5px 8px;
             }
             .top-nav .nav-right {
                 display: flex; align-items: center; gap: 6px; flex-shrink: 0;
@@ -84,15 +131,15 @@
                 display: flex; align-items: center; gap: 4px;
             }
             .krk9-nav-toggle {
-                background: rgba(42, 42, 74, 0.75); color: #ccc; border: 1px solid #383862;
-                border-radius: 8px; padding: 5px 10px; font-size: .78rem; font-weight: 600;
+                background: rgba(42, 46, 84, 0.85); color: #d6ddfa; border: 1px solid #3c4678;
+                border-radius: 8px; padding: 6px 10px; font-size: .76rem; font-weight: 600;
                 cursor: pointer; transition: all .15s; white-space: nowrap; line-height: 1.2;
             }
-            .krk9-nav-toggle:hover { background: #3a3a5a; color: #fff; border-color: #5865f2; }
+            .krk9-nav-toggle:hover { background: #3f4880; color: #fff; border-color: #5865f2; }
             .krk9-nav-show {
                 position: fixed; top: 8px; right: 14px; z-index: 1002;
                 display: none; align-items: center; gap: 6px;
-                background: rgba(22, 33, 62, 0.92); backdrop-filter: blur(10px);
+                background: rgba(22, 33, 62, 0.94); backdrop-filter: blur(10px);
                 color: #cfd6ff; border: 1px solid #3b4275; border-radius: 999px;
                 padding: 6px 13px; font-size: .8rem; font-weight: 600;
                 cursor: pointer; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
@@ -127,13 +174,11 @@
                 border-top: 1px solid #2a2a4a;
             }
             .krk9-sub-create:hover { background: rgba(88,101,242,.18); color: #fff; }
-            @media (max-width: 760px) {
+            @media (max-width: 900px) {
                 .top-nav { padding: 6px 10px; gap: 6px; }
-                .top-nav .nav-links {
-                    flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start;
-                    scrollbar-width: none;
-                }
-                .top-nav .nav-links::-webkit-scrollbar { display: none; }
+                .top-nav .nav-links { justify-content: flex-start; }
+                .top-nav .krk9-home-btn { padding: 4px 10px 4px 5px; font-size: .82rem; }
+                .top-nav .krk9-home-avatar { width: 26px; height: 26px; }
                 .top-nav .nav-links a { font-size: .78rem; padding: 5px 8px; }
             }
         `;
@@ -143,6 +188,18 @@
     function isHomePath() {
         const p = (window.location && window.location.pathname) || '/';
         return p === '/' || p === '/index.html';
+    }
+
+    function renderGroup(items, activeId, isMuted) {
+        const links = items.map(m => {
+            const classes = ['module-btn'];
+            if (m.id === activeId) classes.push('active');
+            if (m.disabled) classes.push('disabled');
+            const titleAttr = m.disabled ? ' title="Próximamente"' : '';
+            const clickAttr = m.disabled ? ' onclick="return false;" tabindex="-1" aria-disabled="true"' : '';
+            return `<a href="${m.href}" class="${classes.join(' ')}" data-section="${m.id}"${titleAttr}${clickAttr}>${m.label}</a>`;
+        }).join('');
+        return `<div class="nav-group${isMuted ? ' muted' : ''}">${links}</div>`;
     }
 
     function renderNav() {
@@ -158,22 +215,21 @@
         const extraTpl = document.getElementById('nav-extra-template');
         const extraHtml = extraTpl ? extraTpl.innerHTML.trim() : '';
 
-        const linksHtml = MODULES
-            .filter(m => !(hideRooms && m.id === 'rooms'))
-            .map(m => {
-                const classes = ['module-btn'];
-                if (m.id === activeId) classes.push('active');
-                if (m.disabled) classes.push('disabled');
-                const titleAttr = m.disabled ? ' title="Próximamente"' : '';
-                const clickAttr = m.disabled ? ' onclick="return false;" tabindex="-1" aria-disabled="true"' : '';
-                return `<a href="${m.href}" class="${classes.join(' ')}" data-section="${m.id}"${titleAttr}${clickAttr}>${m.label}</a>`;
-            })
-            .join('');
+        const homeBtnHtml = hideRooms
+            ? ''
+            : `<a href="/" class="krk9-home-btn" title="Ir a inicio — KRK-9 · Rooms">
+                   <img src="${PARROT_HD_URL}" class="krk9-home-avatar" alt="KRK-9">
+                   <span>KRK-9 · Rooms</span>
+               </a>`;
+
+        const groupsHtml = MODULE_GROUPS
+            .map((grp, idx) => renderGroup(grp, activeId, idx === MODULE_GROUPS.length - 1))
+            .join('<span class="nav-sep" aria-hidden="true"></span>');
 
         host.className = 'top-nav';
         host.innerHTML = `
-            <a href="/" class="brand" title="Inicio — Rooms">🎧 KRK-9</a>
-            <div class="nav-links" id="nav-links">${linksHtml}</div>
+            ${homeBtnHtml}
+            <div class="nav-links" id="nav-links">${groupsHtml}</div>
             <div class="nav-right">
                 ${extraHtml ? `<div class="nav-extra">${extraHtml}</div>` : ''}
                 <button type="button" class="krk9-nav-toggle" id="krk9-nav-hide" title="Ocultar barra">▲ Ocultar</button>
@@ -208,7 +264,7 @@
         }
 
         function updateHeightVar(hidden) {
-            const h = hidden ? 0 : Math.ceil(host.getBoundingClientRect().height || 54);
+            const h = hidden ? 0 : Math.ceil(host.getBoundingClientRect().height || 58);
             document.documentElement.style.setProperty('--krk9-nav-height', h + 'px');
             document.dispatchEvent(new CustomEvent('krk9:navchange', { detail: { hidden, height: h } }));
         }
@@ -233,6 +289,22 @@
         try { initiallyHidden = localStorage.getItem(STORAGE_KEY) === '1'; } catch (e) {}
         applyHidden(initiallyHidden);
         requestAnimationFrame(() => updateHeightVar(initiallyHidden));
+
+        // Widget global KRK-9 (FAB + drawer en todas las páginas con nav.js)
+        if (!document.getElementById('krk9-widget-css')) {
+            const link = document.createElement('link');
+            link.id = 'krk9-widget-css';
+            link.rel = 'stylesheet';
+            link.href = '/static/krk9_widget.css';
+            document.head.appendChild(link);
+        }
+        if (!document.getElementById('krk9-widget-js')) {
+            const script = document.createElement('script');
+            script.id = 'krk9-widget-js';
+            script.src = '/static/krk9_widget.js';
+            script.defer = true;
+            document.body.appendChild(script);
+        }
     }
 
     if (document.getElementById('top-nav')) {

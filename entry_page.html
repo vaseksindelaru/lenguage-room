@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>🎧 KRK-9 — Rooms</title>
+<title>KRK-9 · Rooms</title>
+<link rel="icon" type="image/png" href="/static/krk9_parrot_hd.png?v=1">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -106,9 +107,17 @@
       border-radius: 6px; padding: 7px 10px; font-size: .8rem; cursor: pointer;
   }
   .ws-drop-body button:hover { background: rgba(88,101,242,.25); border-color: #5865f2; color: #fff; }
-  #assistant-fab { position: fixed; bottom: 20px; right: 20px; width: 56px; height: 56px; border-radius: 50%;
-    background: #5865f2; border: none; font-size: 1.6rem; cursor: pointer; z-index: 999; box-shadow: 0 4px 12px rgba(88,101,242,.4); }
-  #assistant-fab:hover { background: #4752c4; }
+  .home-header-text h1 {
+      display: inline-flex; align-items: center; gap: 12px;
+      font-size: 1.85rem; line-height: 1.2;
+  }
+  .home-title-avatar {
+      width: 52px; height: 52px; border-radius: 50%; object-fit: contain;
+      border: 2px solid rgba(250, 204, 21, 0.65);
+      background: radial-gradient(circle at 50% 40%, #1d284d, #0b111f);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      flex-shrink: 0;
+  }
 
   /* Room action buttons */
   .room-actions {
@@ -286,7 +295,7 @@
 
 <header class="home-header">
   <div class="home-header-text">
-    <h1 id="page-title">🎧 KRK-9 · Rooms</h1>
+    <h1 id="page-title"><img class="home-title-avatar" src="/static/krk9_parrot_hd.png?v=1" alt="KRK-9">KRK-9 · Rooms</h1>
     <p>Tus salas de práctica y aprendizaje</p>
   </div>
 </header>
@@ -324,8 +333,6 @@
 </div>
 
 <div class="rooms" id="rooms"></div>
-
-<button id="assistant-fab" title="Asistente KRK-9" onclick="location.href='/assistant'">🤖</button>
 
 <!-- ─── New Room Modal ───────────────────── -->
 

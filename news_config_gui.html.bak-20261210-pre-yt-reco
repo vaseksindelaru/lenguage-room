@@ -1,0 +1,1476 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📰 KRK-9 — News Room Config</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', sans-serif; background: #1a1a2e; color: #eee; min-height: 100vh; padding-top: 56px; }
+
+  /* ─── Top Nav ─────────────────────── */
+  .top-nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 1001;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 20px; background: rgba(22,33,62,0.85);
+      backdrop-filter: blur(12px); border-bottom: 1px solid #2a2a4a;
+  }
+  .top-nav a { color: #ccc; text-decoration: none; font-size: .85rem; font-weight: 600;
+      padding: 6px 12px; border-radius: 8px; transition: all .15s; }
+  .top-nav a:hover { background: rgba(88,101,242,0.15); color: #5865f2; }
+  .top-nav a.active { background: rgba(88,101,242,0.2); color: #5865f2; border-bottom: 2px solid #5865f2; }
+  .top-nav .brand { color: #5865f2; font-size: 1rem; font-weight: 700; }
+  .top-nav .nav-links { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+
+  /* ─── Layout ──────────────────────── */
+  .container { max-width: 960px; margin: 20px auto; padding: 0 16px; }
+  h1 { color: #5865f2; font-size: 1.4rem; margin-bottom: 4px; }
+  .subtitle { color: #888; font-size: .8rem; margin-bottom: 24px; }
+
+  /* ─── Tabs ────────────────────────── */
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid #2a2a4a; padding-bottom: 0; }
+  .tab { padding: 10px 18px; background: transparent; border: none; color: #888;
+      font-family: 'Inter', sans-serif; font-size: .85rem; font-weight: 600;
+      cursor: pointer; border-bottom: 2px solid transparent; transition: all .15s; }
+  .tab:hover { color: #ccc; }
+  .tab.active { color: #5865f2; border-bottom-color: #5865f2; }
+  .tab-icon { margin-right: 6px; }
+
+  /* ─── Panels ─────────────────────── */
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* ─── Form Elements ───────────────── */
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: .8rem; font-weight: 600; color: #aaa; margin-bottom: 4px; }
+  .field input[type="text"],
+  .field input[type="number"],
+  .field select,
+  .field textarea {
+      width: 100%; background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 8px;
+      padding: 10px 14px; color: #ddd; font-family: 'Inter', sans-serif; font-size: .85rem;
+      outline: none; transition: border-color .15s;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: #5865f2; }
+  .field textarea { min-height: 80px; resize: vertical; }
+  .field .hint { font-size: .75rem; color: #666; margin-top: 4px; }
+  .field .error { font-size: .75rem; color: #ed4245; margin-top: 4px; display: none; }
+
+  .field-check { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .field-check input[type="checkbox"] { accent-color: #5865f2; width: 16px; height: 16px; }
+  .field-check label { font-size: .85rem; color: #ccc; cursor: pointer; }
+
+  .inline-fields { display: flex; gap: 12px; }
+  .inline-fields .field { flex: 1; }
+
+  /* ─── Source Rows ─────────────────── */
+  .source-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+  .source-row {
+      background: rgba(15,15,26,0.6); border: 1px solid #2a2a4a; border-radius: 10px;
+      padding: 14px; display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap;
+      transition: border-color .15s;
+  }
+  .source-row:hover { border-color: #3a3a5a; }
+  .source-row .src-fields { flex: 1; display: flex; gap: 8px; flex-wrap: wrap; min-width: 200px; }
+  .source-row .src-fields .field { margin-bottom: 8px; min-width: 140px; }
+  .source-row .src-fields .field label { font-size: .7rem; }
+  .source-row .src-fields input, .source-row .src-fields select { font-size: .8rem; padding: 6px 10px; }
+  .source-row .src-actions { display: flex; gap: 6px; align-items: center; }
+  .btn-icon {
+      width: 32px; height: 32px; border: none; border-radius: 8px; cursor: pointer;
+      font-size: 1rem; display: flex; align-items: center; justify-content: center;
+      background: #16213e; color: #ccc; transition: all .15s;
+  }
+  .btn-icon:hover { background: #2a2a4a; color: #fff; }
+  .btn-icon.danger:hover { background: #3a1e1e; color: #ed4245; }
+
+  /* ─── Buttons ─────────────────────── */
+  .btn {
+      padding: 10px 20px; border: none; border-radius: 8px; font-weight: 600;
+      cursor: pointer; transition: all .15s; font-size: .85rem; font-family: 'Inter', sans-serif;
+  }
+  .btn-primary { background: #5865f2; color: #fff; }
+  .btn-primary:hover { background: #4752c4; }
+  .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-secondary { background: #2a2a4a; color: #ccc; }
+  .btn-secondary:hover { background: #3a3a5a; color: #fff; }
+  .btn-success { background: #57f287; color: #111; }
+  .btn-success:hover { background: #46d67a; }
+  .btn-danger { background: #ed4245; color: #fff; }
+  .btn-danger:hover { background: #d43a3d; }
+  .btn-group { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+
+  /* ─── Sections & Cards ────────────── */
+  .section { margin-bottom: 24px; }
+  .section-title {
+      font-size: .9rem; font-weight: 700; color: #5865f2; margin-bottom: 12px;
+      padding-bottom: 6px; border-bottom: 1px solid #2a2a4a; text-transform: uppercase;
+      letter-spacing: .5px;
+  }
+  .sources-card {
+      background: rgba(22,33,62,0.55); border: 1px solid #2a2a4a; border-radius: 12px;
+      padding: 16px 18px; margin-bottom: 14px;
+  }
+  .sources-card-title {
+      font-size: .85rem; font-weight: 700; color: #e2e8f0; margin-bottom: 6px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  }
+  .sources-hint { font-size: .78rem; color: #888; margin-bottom: 12px; line-height: 1.45; }
+
+  /* ─── Collapsible Accordion ───────── */
+  details.accordion {
+      background: rgba(22,33,62,0.55); border: 1px solid #2a2a4a; border-radius: 12px;
+      margin-bottom: 14px; overflow: hidden; transition: border-color .15s;
+  }
+  details.accordion[open] { border-color: #3b4275; }
+  details.accordion > summary {
+      list-style: none; cursor: pointer; padding: 14px 18px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: .88rem; font-weight: 700; color: #e2e8f0; user-select: none;
+      background: rgba(15,15,26,0.35);
+  }
+  details.accordion > summary::-webkit-details-marker { display: none; }
+  details.accordion > summary:hover { background: rgba(88,101,242,0.08); }
+  details.accordion > summary .acc-left { display: flex; align-items: center; gap: 8px; }
+  details.accordion > summary .acc-meta {
+      display: flex; align-items: center; gap: 8px; font-size: .75rem; font-weight: 600; color: #9aa4bf;
+  }
+  details.accordion > summary .acc-chevron { transition: transform .2s ease; color: #888; font-size: .8rem; }
+  details.accordion[open] > summary .acc-chevron { transform: rotate(180deg); color: #5865f2; }
+  .acc-body { padding: 14px 18px 18px; border-top: 1px solid #2a2a4a; }
+
+  .order-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px;
+  }
+  .order-mode-opt:has(input:checked) { border-color: #5865f2 !important; background: rgba(88,101,242,.12) !important; }
+  .vid-form-grid {
+      display: grid; grid-template-columns: 2fr 2fr 1fr auto; gap: 8px; margin-bottom: 10px;
+  }
+  .sub-divider { border: none; border-top: 1px solid #2a2a4a; margin: 16px 0; }
+
+  /* ─── Toast ───────────────────────── */
+  .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      background: #1e3a5f; border: 1px solid #5865f2; color: #fff;
+      padding: 12px 24px; border-radius: 8px; font-size: .85rem; z-index: 8000;
+      opacity: 0; transition: opacity .3s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+  .toast.error { background: #3a1e1e; border-color: #ed4245; }
+  .toast.success { background: #1e3a2e; border-color: #57f287; }
+
+  /* ─── Status Badge ────────────────── */
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: .7rem; font-weight: 600; }
+  .badge-green { background: rgba(87,242,135,0.15); color: #57f287; }
+  .badge-yellow { background: rgba(255,195,0,0.15); color: #ffc300; }
+  .badge-red { background: rgba(237,66,69,0.15); color: #ed4245; }
+
+  /* ─── Responsive ──────────────────── */
+  @media (max-width: 600px) {
+      .top-nav .nav-links { gap: 0; }
+      .top-nav a { font-size: .7rem; padding: 4px 6px; }
+      .source-row { flex-direction: column; }
+      .btn-group { flex-direction: column; }
+      .vid-form-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<!-- ─── Top Nav ─────────────────────── -->
+<nav class="top-nav" id="top-nav" data-active="briefing"></nav>
+<template id="nav-extra-template">
+    <a href="/news-config" class="active">⚙️ Config</a>
+</template>
+<script src="/static/nav.js"></script>
+
+<div class="container">
+    <h1>📰 News Room Configuration</h1>
+    <p class="subtitle">Configure RSS sources, AI agent behavior, and briefing output</p>
+
+    <!-- Status -->
+    <div style="display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap;">
+        <span class="badge badge-green" id="statusBadge">● Ready</span>
+        <span class="badge badge-yellow" id="lastRunBadge">Last run: —</span>
+        <span class="badge" id="sourceCount">Sources: 0</span>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+        <button class="tab active" data-tab="sources"><span class="tab-icon">📡</span> Sources</button>
+        <button class="tab" data-tab="agent"><span class="tab-icon">🧠</span> Agent</button>
+        <button class="tab" data-tab="output"><span class="tab-icon">📋</span> Output</button>
+        <button class="tab" data-tab="advanced"><span class="tab-icon">⚙️</span> Advanced</button>
+    </div>
+
+    <!-- ════════ Sources Panel (unified) ════════ -->
+    <div class="panel active" id="panel-sources">
+        <!-- 1. Paquete de fuentes -->
+        <div class="sources-card">
+            <div class="sources-card-title">
+                <span>🗂️ Paquete de fuentes</span>
+                <span id="sourcePackCount" style="font-size:.75rem;color:#888;font-weight:500;"></span>
+            </div>
+            <p class="sources-hint">
+                Conjunto de fuentes que alimenta el briefing (<code>config/newsources/&lt;pack&gt;.yaml</code> en IBBEX).
+            </p>
+            <select id="sourcePackSelect" class="select" style="width:100%;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;"
+                onchange="setSourcePack(this.value)"></select>
+        </div>
+
+        <!-- 2. Prioridad de fuentes (desplegable) -->
+        <details class="accordion" id="priorityAccordion">
+            <summary>
+                <span class="acc-left">🎯 Prioridad de fuentes (orden del resumen)</span>
+                <span class="acc-meta">
+                    <span class="badge" id="prioritySummaryCount" style="background:rgba(88,101,242,0.15);color:#8fa0ff;">0 fijadas</span>
+                    <span class="acc-chevron">▼</span>
+                </span>
+            </summary>
+            <div class="acc-body">
+                <p class="sources-hint">
+                    Elige cómo se ordenan las noticias de la edición:
+                </p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+                    <label class="order-mode-opt" style="display:flex;align-items:center;gap:6px;font-size:.8rem;color:#ddd;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;cursor:pointer;">
+                        <input type="radio" name="orderMode" value="random" onchange="setOrderMode('random')"> 🎲 Aleatorio
+                    </label>
+                    <label class="order-mode-opt" style="display:flex;align-items:center;gap:6px;font-size:.8rem;color:#ddd;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;cursor:pointer;">
+                        <input type="radio" name="orderMode" value="llm" onchange="setOrderMode('llm')"> 🤖 Recomendado por LLM
+                    </label>
+                    <label class="order-mode-opt" style="display:flex;align-items:center;gap:6px;font-size:.8rem;color:#ddd;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;cursor:pointer;">
+                        <input type="radio" name="orderMode" value="user" onchange="setOrderMode('user')"> 🎯 Creado por mí
+                    </label>
+                </div>
+                <div id="llmPrefsWrap" style="display:none;margin-bottom:12px;">
+                    <p class="sources-hint" style="margin-bottom:6px;">Preferencias para el top del LLM (se suman a los likes):</p>
+                    <textarea id="llmPrefsInput" rows="2" placeholder="p. ej. quiero ver primero temas de GPU/datacenter, luego sandboxes…"
+                        style="width:100%;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.82rem;outline:none;resize:vertical;"
+                        onchange="saveLlmPrefs()"></textarea>
+                </div>
+                <div id="userOrderWrap">
+                    <p class="sources-hint" id="userOrderHint">
+                        Sin fijar, las fuentes aparecen en orden aleatorio. Marca una fuente y elige su posición (top1, top2, top3…).
+                        Si una fuente fijada no trae noticias, el resumen avisa con «topX:0 news».
+                    </p>
+                    <div id="sourceOrderList" class="order-grid"></div>
+                </div>
+            </div>
+        </details>
+
+        <!-- 3. RSS / Atom Sources (ventana desplegable) -->
+        <details class="accordion" id="rssAccordion">
+            <summary>
+                <span class="acc-left">📡 RSS / Atom Sources</span>
+                <span class="acc-meta">
+                    <span class="badge" id="rssSummaryCount" style="background:rgba(87,242,135,0.12);color:#57f287;">0 fuentes</span>
+                    <span class="acc-chevron">▼</span>
+                </span>
+            </summary>
+            <div class="acc-body">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+                    <p style="font-size:.8rem;color:#888;margin:0;">
+                        Añade, edita o desactiva feeds RSS/Atom. Solo se descargan las fuentes habilitadas.
+                    </p>
+                    <button class="btn btn-secondary" style="padding:7px 14px;font-size:.8rem;" onclick="addSource()">+ Add Source</button>
+                </div>
+                <div class="source-list" id="sourceList"></div>
+                <button class="btn btn-secondary" onclick="addSource()">+ Add Source</button>
+            </div>
+        </details>
+
+        <!-- 4. Canales de YouTube y Videos de referencia -->
+        <div class="sources-card">
+            <div class="sources-card-title"><span>📺 Canales de YouTube que te interesan</span></div>
+            <p class="sources-hint">
+                Alimenta la sección 🎥 del briefing. Pega el <code>channel_id</code> (UC…), URL del canal, URL de un video, <code>@handle</code> o el nombre.
+            </p>
+            <div style="display:flex;gap:8px;margin-bottom:10px;">
+                <input type="text" id="ytChannelInput" placeholder="UC… / https://youtube.com/@canal / https://youtu.be/VIDEO"
+                    style="flex:1;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-family:'Inter',sans-serif;font-size:.85rem;outline:none;"
+                    onkeydown="if(event.key==='Enter')addYtChannel()">
+                <button class="btn btn-primary" onclick="addYtChannel()">➕ Añadir</button>
+            </div>
+            <div id="ytChannelList" style="display:flex;flex-direction:column;gap:6px;"></div>
+
+            <hr class="sub-divider">
+
+            <div class="sources-card-title"><span>📌 Referencias y sugerencias</span></div>
+            <p class="sources-hint">
+                Guarda videos, artículos, papers o páginas web que te interesen. Se usan para ajustar
+                las recomendaciones del briefing (sección 💡): un video marcado aquí no se vuelve a
+                recomendar como video nuevo, y cada referencia alimenta la sección de recomendaciones.
+            </p>
+            <div class="vid-form-grid">
+                <input type="text" id="vidUrl" placeholder="Enlace (video, artículo, paper, web…)"
+                    style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;">
+                <input type="text" id="vidTitle" placeholder="Título (opcional)"
+                    style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;">
+                <select id="vidKind" style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 8px;color:#ddd;font-size:.82rem;outline:none;">
+                    <option value="auto">Tipo: auto</option>
+                    <option value="video">Video</option>
+                    <option value="article">Artículo</option>
+                    <option value="paper">Paper</option>
+                    <option value="web">Página web</option>
+                </select>
+                <input type="text" id="vidNote" placeholder="Nota"
+                    style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-size:.85rem;outline:none;"
+                    onkeydown="if(event.key==='Enter')addInterestingVideo()">
+                <button class="btn btn-primary" onclick="addInterestingVideo()">➕ Guardar</button>
+            </div>
+            <div id="vidRefList" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+
+        <!-- 5. Briefing, intereses y chat (desplegable) -->
+        <details class="accordion" id="briefingAccordion">
+            <summary>
+                <span class="acc-left">📰 Último Briefing, Intereses y Chat</span>
+                <span class="acc-meta">
+                    <span style="color:#888;">Vista previa · likes · Q&amp;A</span>
+                    <span class="acc-chevron">▼</span>
+                </span>
+            </summary>
+            <div class="acc-body">
+                <div class="section" style="margin-bottom:16px;">
+                    <div class="section-title">Your Interests</div>
+                    <div id="interestsBadges" style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <span class="badge badge-yellow" style="opacity:.5">No interests yet — like articles to train</span>
+                    </div>
+                </div>
+                <div class="section" style="margin-bottom:16px;">
+                    <div class="section-title">Latest Briefing</div>
+                    <div id="briefingDisplay" style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:10px;padding:16px;min-height:120px;font-size:.85rem;line-height:1.6;color:#ccc;white-space:pre-wrap;overflow-y:auto;max-height:500px;">
+                        <span style="color:#666">No briefing yet. Click "📰 Generate Briefing" below.</span>
+                    </div>
+                    <div id="articleLikes" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"></div>
+                </div>
+                <div class="section" style="margin-bottom:0;">
+                    <div class="section-title">💬 Chat — Ask about the news</div>
+                    <div id="chatHistory" style="background:#0f0f1a;border:1px solid #2a2a4a;border-radius:10px;padding:12px;min-height:60px;max-height:300px;overflow-y:auto;margin-bottom:10px;font-size:.85rem;display:none;"></div>
+                    <div style="display:flex;gap:8px;">
+                        <input type="text" id="chatInput" placeholder="Ask about the news... e.g. 'give me details about the first article'" style="flex:1;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:10px 14px;color:#ddd;font-family:'Inter',sans-serif;font-size:.85rem;outline:none;" onkeydown="if(event.key==='Enter')sendChat()">
+                        <button class="btn btn-primary" onclick="sendChat()" id="btnChat">Send</button>
+                    </div>
+                </div>
+            </div>
+        </details>
+    </div>
+
+    <!-- ════════ Agent Panel ════════ -->
+    <div class="panel" id="panel-agent">
+        <div class="section">
+            <div class="section-title">LLM Agent Configuration</div>
+
+            <div class="field">
+                <label>LLM Provider</label>
+                <select id="agent_provider">
+                    <option value="openrouter">OpenRouter</option>
+                    <option value="google_ai_studio">Google AI Studio</option>
+                    <option value="ollama">Ollama (local)</option>
+                    <option value="cerebras">Cerebras</option>
+                    <option value="groq">Groq</option>
+                    <option value="subq">SubQ Savant</option>
+                </select>
+            </div>
+
+            <div class="field">
+                <label>Model</label>
+                <select id="agent_model">
+                    <option value="meta-llama/llama-3.3-70b-instruct:free">meta-llama/llama-3.3-70b-instruct:free</option>
+                </select>
+                <div class="hint" id="agent_model_hint">Models update automatically when you change the provider above.</div>
+            </div>
+
+            <div class="inline-fields">
+                <div class="field">
+                    <label>Temperature</label>
+                    <input type="number" id="agent_temp" min="0" max="2" step="0.1" value="0.6">
+                </div>
+                <div class="field">
+                    <label>Max Tokens</label>
+                    <input type="number" id="agent_max_tokens" min="100" max="8000" step="100" value="2000">
+                </div>
+                <div class="field">
+                    <label>Target Language</label>
+                    <input type="text" id="agent_target_lang" value="es">
+                </div>
+                <div class="field">
+                    <label>Source Language</label>
+                    <input type="text" id="agent_source_lang" value="en">
+                </div>
+            </div>
+
+            <div class="field">
+                <label>Summarize Style</label>
+                <select id="agent_style">
+                    <option value="markdown_sections">Markdown sections</option>
+                    <option value="numbered_list">Numbered list</option>
+                    <option value="bullet_points">Bullet points</option>
+                    <option value="conversational">Conversational chat</option>
+                    <option value="detailed">Detailed analysis</option>
+                    <option value="quick_summary">Quick summary (TL;DR)</option>
+                </select>
+            </div>
+
+            <div class="field">
+                <label>System Prompt</label>
+                <textarea id="agent_prompt" rows="8" placeholder="System prompt for the news collection agent..."></textarea>
+                <div class="hint">This prompt guides the AI on how to collect, filter, and format the briefing. Use {target_language} for the output language variable.</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ════════ Output Panel ════════ -->
+    <div class="panel" id="panel-output">
+        <div class="section">
+            <div class="section-title">Briefing Output</div>
+
+            <div class="inline-fields">
+                <div class="field">
+                    <label>Max Items</label>
+                    <input type="number" id="output_max_items" min="1" max="20" value="6">
+                </div>
+                <div class="field">
+                    <label>Max Snippet Length (chars)</label>
+                    <input type="number" id="output_snippet_len" min="50" max="1000" value="200">
+                </div>
+            </div>
+
+            <div class="field">
+                <label>Include Sections</label>
+                <div style="display:flex; gap:16px; flex-wrap:wrap;">
+                    <div class="field-check"><input type="checkbox" id="sec_top_news" checked><label for="sec_top_news">Top News</label></div>
+                    <div class="field-check"><input type="checkbox" id="sec_suggested_tasks" checked><label for="sec_suggested_tasks">Suggested Tasks</label></div>
+                    <div class="field-check"><input type="checkbox" id="sec_vocabulary" checked><label for="sec_vocabulary">Vocabulary</label></div>
+                    <div class="field-check"><input type="checkbox" id="sec_discussion" checked><label for="sec_discussion">Discussion Questions</label></div>
+                    <div class="field-check"><input type="checkbox" id="sec_links" checked><label for="sec_links">Source Links</label></div>
+                </div>
+            </div>
+
+            <div class="field-check">
+                <input type="checkbox" id="output_snippets" checked>
+                <label for="output_snippets">Include article snippets</label>
+            </div>
+            <div class="field-check">
+                <input type="checkbox" id="output_links" checked>
+                <label for="output_links">Include original links</label>
+            </div>
+        </div>
+    </div>
+
+    <!-- ════════ Advanced Panel ════════ -->
+    <div class="panel" id="panel-advanced">
+        <div class="section">
+            <div class="section-title">Scheduling</div>
+            <div class="inline-fields">
+                <div class="field">
+                    <label>Update Hour (0-23)</label>
+                    <input type="number" id="sched_hour" min="0" max="23" value="4">
+                </div>
+                <div class="field">
+                    <label>Frequency</label>
+                    <select id="sched_freq">
+                        <option value="daily">Daily</option>
+                        <option value="hourly">Hourly</option>
+                        <option value="manual">Manual (on-demand)</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>Timezone</label>
+                    <input type="text" id="sched_tz" value="local" placeholder="local, America/Caracas, Europe/Madrid">
+                </div>
+            </div>
+            <div class="inline-fields">
+                <div class="field">
+                    <label>Cooldown (minutes)</label>
+                    <input type="number" id="sched_cooldown" min="0" max="1440" value="60">
+                </div>
+                <div class="field">
+                    <label>Max Retries</label>
+                    <input type="number" id="sched_retries" min="0" max="10" value="3">
+                </div>
+                <div class="field">
+                    <label>Retry Delay (seconds)</label>
+                    <input type="number" id="sched_retry_delay" min="1" max="120" value="10">
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">Caching &amp; Persistence</div>
+            <div class="inline-fields">
+                <div class="field">
+                    <label>Cache Hours</label>
+                    <input type="number" id="cache_hours" min="1" max="168" value="24">
+                </div>
+                <div class="field">
+                    <label>History Days</label>
+                    <input type="number" id="cache_days" min="1" max="365" value="30">
+                </div>
+                <div class="field">
+                    <label>Max History Entries</label>
+                    <input type="number" id="cache_max" min="5" max="100" value="30">
+                </div>
+            </div>
+            <div class="field-check">
+                <input type="checkbox" id="cache_obsidian" checked>
+                <label for="cache_obsidian">Persist to Obsidian vault</label>
+            </div>
+            <div class="field">
+                <label>Obsidian Folder</label>
+                <input type="text" id="cache_folder" value="KRK9/Briefings">
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">Notifications</div>
+            <div class="field-check">
+                <input type="checkbox" id="notify_ready" checked>
+                <label for="notify_ready">Notify when briefing is ready</label>
+            </div>
+            <div class="field">
+                <label>Discord Channel ID (optional)</label>
+                <input type="text" id="notify_channel" placeholder="e.g. 1523161377747763342">
+            </div>
+            <div class="field-check">
+                <input type="checkbox" id="notify_tts">
+                <label for="notify_tts">Read briefing aloud via TTS</label>
+            </div>
+            <div class="field-check">
+                <input type="checkbox" id="notify_errors" checked>
+                <label for="notify_errors">Notify on errors</label>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">Agentic Behavior</div>
+            <div class="inline-fields">
+                <div class="field">
+                    <label>Autonomous Mode</label>
+                    <select id="agentic_auto">
+                        <option value="false">Manual (requires approval)</option>
+                        <option value="true">Autonomous (acts independently)</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>Agent Depth</label>
+                    <select id="agentic_depth">
+                        <option value="shallow">Shallow (fetch + summarize)</option>
+                        <option value="medium" selected>Medium (+filter + vocabulary)</option>
+                        <option value="deep">Deep (+tasks + contextual analysis)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="inline-fields">
+                <div class="field">
+                    <label>Dedup Strategy</label>
+                    <select id="agentic_dedup">
+                        <option value="title">By title</option>
+                        <option value="link">By URL</option>
+                        <option value="hash">By content hash</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>Max Source Age (hours)</label>
+                    <input type="number" id="agentic_age" min="1" max="168" value="48">
+                </div>
+            </div>
+            <div class="field-check">
+                <input type="checkbox" id="agentic_discovery">
+                <label for="agentic_discovery">Auto-discover new RSS sources</label>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">Credentials</div>
+            <div class="field">
+                <label>NewsAPI Key</label>
+                <input type="password" id="cred_newsapi" placeholder="your-newsapi-key">
+            </div>
+            <div class="field">
+                <label>Guardian API Key</label>
+                <input type="password" id="cred_guardian" placeholder="your-guardian-key">
+            </div>
+            <div class="field">
+                <label>OpenWeather API Key (optional)</label>
+                <input type="password" id="cred_weather" placeholder="your-openweather-key">
+            </div>
+            <div class="field">
+                <label>Google AI Studio API Key (for fallback LLM)</label>
+                <input type="password" id="cred_google_ai" placeholder="AQ.***">
+                <div class="hint">Gemini API key from Google AI Studio. Used as fallback when OpenRouter is unavailable.</div>
+            </div>
+            <div class="field">
+                <label>OpenRouter API Key</label>
+                <input type="password" id="cred_openrouter" placeholder="sk-or-v1-***">
+                <div class="hint">OpenRouter API key. Required for OpenRouter, Cerebras, Groq, and Ollama providers.</div>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">Debug</div>
+            <div class="inline-fields">
+                <div class="field">
+                    <label>Log Level</label>
+                    <select id="debug_log">
+                        <option value="DEBUG">DEBUG</option>
+                        <option value="INFO" selected>INFO</option>
+                        <option value="WARNING">WARNING</option>
+                        <option value="ERROR">ERROR</option>
+                    </select>
+                </div>
+                <div class="field-check">
+                    <input type="checkbox" id="debug_dry_run">
+                    <label for="debug_dry_run">Dry run (no save, no notify)</label>
+                </div>
+                <div class="field-check">
+                    <input type="checkbox" id="debug_test_mode">
+                    <label for="debug_test_mode">Test mode (mock sources)</label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Actions -->
+    <div class="btn-group">
+        <button class="btn btn-success" id="btnSave" onclick="saveConfig()">💾 Save Configuration</button>
+        <button class="btn btn-primary" id="btnTest" onclick="testFetch()">🔄 Test Fetch</button>
+        <button class="btn btn-secondary" id="btnReset" onclick="resetConfig()">↩ Reset to Defaults</button>
+        <button class="btn btn-secondary" id="btnRefresh" onclick="refreshBriefing()">📰 Generate Briefing</button>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const USER_ID = 'legacy_vaclav';
+let currentConfig = null;
+
+// ─── Provider/Model sync ───────────────────────────
+document.getElementById('agent_provider').addEventListener('change', function() {
+    const provider = this.value;
+    const modelSelect = document.getElementById('agent_model');
+    fetch(`/api/news/models?provider=${encodeURIComponent(provider)}`)
+        .then(r => r.json())
+        .then(data => {
+            const models = data.models || [];
+            modelSelect.innerHTML = '';
+            models.forEach(m => {
+                const opt = document.createElement('option');
+                opt.value = m;
+                opt.textContent = m;
+                modelSelect.appendChild(opt);
+            });
+        })
+        .catch(() => {});
+});
+
+// ─── Toast ───────────────────────────
+function showToast(msg, type = 'info') {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'toast show ' + type;
+    setTimeout(() => t.className = 'toast', 3000);
+}
+
+// ─── Tabs ────────────────────────────
+document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        tab.classList.add('active');
+        document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
+    });
+});
+
+// ─── Load Config ─────────────────────
+async function loadConfig() {
+    try {
+        const r = await fetch(`/api/news/config?user_id=${USER_ID}`);
+        const data = await r.json();
+        currentConfig = data.config || null;
+        if (currentConfig) populateForm(currentConfig);
+        updateStatus(data);
+    } catch (e) {
+        showToast('❌ Failed to load config: ' + e.message, 'error');
+    }
+}
+
+function updateStatus(data) {
+    const badge = document.getElementById('statusBadge');
+    badge.textContent = '● Ready';
+    badge.className = 'badge badge-green';
+    document.getElementById('sourceCount').textContent = `Sources: ${(data.config?.sources || []).length}`;
+    if (data.last_run) {
+        document.getElementById('lastRunBadge').textContent = `Last run: ${new Date(data.last_run).toLocaleString()}`;
+    }
+}
+
+function populateForm(cfg) {
+    const s = cfg.scheduling || {};
+    const a = cfg.agent || {};
+    const o = cfg.output || {};
+    const c = cfg.caching || {};
+    const n = cfg.notifications || {};
+    const ag = cfg.agentic || {};
+    const cred = cfg.credentials || {};
+    const d = cfg.debug || {};
+
+    // Scheduling
+    document.getElementById('sched_hour').value = s.update_hour ?? 4;
+    document.getElementById('sched_freq').value = s.frequency ?? 'daily';
+    document.getElementById('sched_tz').value = s.timezone ?? 'local';
+    document.getElementById('sched_cooldown').value = s.cooldown_minutes ?? 60;
+    document.getElementById('sched_retries').value = s.max_retries ?? 3;
+    document.getElementById('sched_retry_delay').value = s.retry_delay_seconds ?? 10;
+
+    // Agent
+    document.getElementById('agent_provider').value = a.llm_provider ?? 'openrouter';
+    // Keep model for now — will be refreshed dynamically
+    
+    // Load models for the current provider
+    const provider = a.llm_provider ?? 'openrouter';
+    const modelSelect = document.getElementById('agent_model');
+    // Keep current selection if it's valid for this provider
+    const currentModel = a.llm_model ?? '';
+    
+    fetch(`/api/news/models?provider=${encodeURIComponent(provider)}`)
+        .then(r => r.json())
+        .then(data => {
+            const models = data.models || [];
+            modelSelect.innerHTML = '';
+            models.forEach(m => {
+                const opt = document.createElement('option');
+                opt.value = m;
+                opt.textContent = m;
+                if (m === currentModel || (!currentModel && m === data.models[0])) {
+                    opt.selected = true;
+                }
+                modelSelect.appendChild(opt);
+            });
+            // If currentModel not in list, add it
+            if (currentModel && !models.includes(currentModel)) {
+                const opt = document.createElement('option');
+                opt.value = currentModel;
+                opt.textContent = currentModel + ' (custom)';
+                opt.selected = true;
+                modelSelect.appendChild(opt);
+            }
+        })
+        .catch(() => {});
+    document.getElementById('agent_temp').value = a.temperature ?? 0.6;
+    document.getElementById('agent_max_tokens').value = a.max_tokens ?? 2000;
+    document.getElementById('agent_target_lang').value = a.target_language ?? 'es';
+    document.getElementById('agent_source_lang').value = a.source_language ?? 'en';
+    document.getElementById('agent_style').value = a.summarize_style ?? 'markdown_sections';
+    document.getElementById('agent_prompt').value = a.system_prompt ?? '';
+
+    // Output
+    document.getElementById('output_max_items').value = o.max_briefing_items ?? 6;
+    document.getElementById('output_snippet_len').value = o.max_snippet_length ?? 200;
+    document.getElementById('sec_top_news').checked = (o.sections || []).includes('top_news');
+    document.getElementById('sec_suggested_tasks').checked = (o.sections || []).includes('suggested_tasks');
+    document.getElementById('sec_vocabulary').checked = (o.sections || []).includes('vocabulary');
+    document.getElementById('sec_discussion').checked = (o.sections || []).includes('discussion_questions');
+    document.getElementById('sec_links').checked = (o.sections || []).includes('sources_links');
+    document.getElementById('output_snippets').checked = o.include_article_snippets ?? true;
+    document.getElementById('output_links').checked = o.include_original_links ?? true;
+
+    // Caching
+    document.getElementById('cache_hours').value = c.cache_hours ?? 24;
+    document.getElementById('cache_days').value = c.history_days ?? 30;
+    document.getElementById('cache_max').value = c.max_history_entries ?? 30;
+    document.getElementById('cache_obsidian').checked = c.persist_to_obsidian ?? true;
+    document.getElementById('cache_folder').value = c.obsidian_folder ?? 'KRK9/Briefings';
+
+    // Notifications
+    document.getElementById('notify_ready').checked = n.notify_on_briefing_ready ?? true;
+    document.getElementById('notify_channel').value = n.notify_discord_channel ?? '';
+    document.getElementById('notify_tts').checked = n.notify_via_tts ?? false;
+    document.getElementById('notify_errors').checked = n.error_notification ?? true;
+
+    // Agentic
+    document.getElementById('agentic_auto').value = String(ag.autonomous_mode ?? false);
+    document.getElementById('agentic_depth').value = ag.agent_depth ?? 'medium';
+    document.getElementById('agentic_dedup').value = ag.dedup_strategy ?? 'title';
+    document.getElementById('agentic_age').value = ag.max_source_age_hours ?? 48;
+    document.getElementById('agentic_discovery').checked = ag.auto_discovery ?? false;
+
+    // Credentials
+    document.getElementById('cred_newsapi').value = cred.newsapi_key ?? '';
+    document.getElementById('cred_guardian').value = cred.guardian_api_key ?? '';
+    document.getElementById('cred_weather').value = cred.openweather_api_key ?? '';
+    document.getElementById('cred_google_ai').value = cred.google_ai_studio_key ?? '';
+
+    // LLM API Keys
+    document.getElementById('cred_openrouter').value = cred.openrouter_api_key ?? '';
+
+    // Debug
+    document.getElementById('debug_log').value = d.log_level ?? 'INFO';
+    document.getElementById('debug_dry_run').checked = d.dry_run ?? false;
+    document.getElementById('debug_test_mode').checked = d.test_mode ?? false;
+
+    // Sources
+    renderSourceList(cfg.sources || []);
+    renderSourceOrder();
+}
+
+// ─── Sources ─────────────────────────
+function renderSourceList(sources) {
+    const list = document.getElementById('sourceList');
+    list.innerHTML = '';
+    sources.forEach((src, idx) => {
+        const row = document.createElement('div');
+        row.className = 'source-row';
+        row.innerHTML = `
+            <div class="src-fields">
+                <div class="field"><label>ID</label><input type="text" value="${esc(src.id)}" data-idx="${idx}" data-f="id" class="src-field"></div>
+                <div class="field"><label>Name</label><input type="text" value="${esc(src.name)}" data-idx="${idx}" data-f="name" class="src-field"></div>
+                <div class="field"><label>Type</label><select data-idx="${idx}" data-f="type" class="src-field">
+                    <option value="rss" ${src.type==='rss'?'selected':''}>RSS</option>
+                    <option value="atom" ${src.type==='atom'?'selected':''}>Atom</option>
+                    <option value="newsapi" ${src.type==='newsapi'?'selected':''}>NewsAPI</option>
+                    <option value="feedbin" ${src.type==='feedbin'?'selected':''}>Feedbin</option>
+                </select></div>
+                <div class="field"><label>URL</label><input type="text" value="${esc(src.url)}" data-idx="${idx}" data-f="url" class="src-field" style="min-width:250px"></div>
+                <div class="field"><label>Enabled</label><select data-idx="${idx}" data-f="enabled" class="src-field">
+                    <option value="true" ${src.enabled?'selected':''}>Yes</option>
+                    <option value="false" ${!src.enabled?'selected':''}>No</option>
+                </select></div>
+                <div class="field"><label>Max Items</label><input type="number" value="${src.max_items_per_source||5}" data-idx="${idx}" data-f="max_items_per_source" class="src-field" style="width:70px"></div>
+                <div class="field"><label>Keywords (comma)</label><input type="text" value="${esc(src.keywords_filter||'')}" data-idx="${idx}" data-f="keywords_filter" class="src-field"></div>
+            </div>
+            <div class="src-actions">
+                <button class="btn-icon danger" onclick="removeSource(${idx})" title="Remove">🗑</button>
+            </div>
+        `;
+        list.appendChild(row);
+    });
+    document.getElementById('sourceCount').textContent = `Sources: ${sources.length}`;
+    const rssMeta = document.getElementById('rssSummaryCount');
+    if (rssMeta) {
+        const enabledCount = sources.filter(s => s.enabled !== false).length;
+        rssMeta.textContent = `${sources.length} fuentes · ${enabledCount} activas`;
+    }
+}
+
+function addSource() {
+    if (!currentConfig) return;
+    currentConfig.sources = getSourcesFromForm();
+    const id = 'custom-' + Date.now();
+    currentConfig.sources.push({
+        id, name: '', type: 'rss', url: '', enabled: true,
+        max_items_per_source: 5, keywords_filter: '', exclude_keywords: '', language: 'en'
+    });
+    renderSourceList(currentConfig.sources);
+    renderSourceOrder();
+    const rssAcc = document.getElementById('rssAccordion');
+    if (rssAcc) rssAcc.open = true;
+}
+
+function removeSource(idx) {
+    if (!currentConfig) return;
+    currentConfig.sources = getSourcesFromForm();
+    currentConfig.sources.splice(idx, 1);
+    renderSourceList(currentConfig.sources);
+    renderSourceOrder();
+}
+
+function getSourcesFromForm() {
+    if (!currentConfig) return [];
+    const rows = document.querySelectorAll('#sourceList .source-row');
+    return Array.from(rows).map((row, rowIdx) => {
+        const base = (currentConfig.sources && currentConfig.sources[rowIdx]) ? { ...currentConfig.sources[rowIdx] } : {};
+        row.querySelectorAll('.src-field').forEach(f => {
+            const field = f.dataset.f;
+            if (field === 'enabled') {
+                base[field] = f.value === 'true';
+            } else if (field === 'max_items_per_source') {
+                const parsed = parseInt(f.value, 10);
+                base[field] = Number.isNaN(parsed) ? 5 : Math.max(1, parsed);
+            } else {
+                base[field] = f.value;
+            }
+        });
+        return base;
+    });
+}
+
+function readNum(id, fallback, isFloat = false) {
+    const raw = document.getElementById(id)?.value;
+    const val = isFloat ? parseFloat(raw) : parseInt(raw, 10);
+    return Number.isNaN(val) ? fallback : val;
+}
+
+// ─── Save Config ─────────────────────
+async function saveConfig() {
+    if (!currentConfig) { showToast('No config loaded', 'error'); return; }
+
+    // Read scheduling
+    currentConfig.scheduling = {
+        update_hour: readNum('sched_hour', 4),
+        frequency: document.getElementById('sched_freq').value,
+        timezone: document.getElementById('sched_tz').value || 'local',
+        cooldown_minutes: readNum('sched_cooldown', 60),
+        max_retries: readNum('sched_retries', 3),
+        retry_delay_seconds: readNum('sched_retry_delay', 10),
+    };
+
+    // Read agent
+    currentConfig.agent = {
+        llm_provider: document.getElementById('agent_provider').value,
+        llm_model: document.getElementById('agent_model').value,
+        temperature: readNum('agent_temp', 0.6, true),
+        max_tokens: readNum('agent_max_tokens', 2000),
+        target_language: document.getElementById('agent_target_lang').value || 'es',
+        source_language: document.getElementById('agent_source_lang').value || 'en',
+        summarize_style: document.getElementById('agent_style').value,
+        system_prompt: document.getElementById('agent_prompt').value,
+    };
+
+    // Read output
+    const sections = [];
+    if (document.getElementById('sec_top_news').checked) sections.push('top_news');
+    if (document.getElementById('sec_suggested_tasks').checked) sections.push('suggested_tasks');
+    if (document.getElementById('sec_vocabulary').checked) sections.push('vocabulary');
+    if (document.getElementById('sec_discussion').checked) sections.push('discussion_questions');
+    if (document.getElementById('sec_links').checked) sections.push('sources_links');
+
+    currentConfig.output = {
+        max_briefing_items: readNum('output_max_items', 6),
+        sections,
+        include_article_snippets: document.getElementById('output_snippets').checked,
+        max_snippet_length: readNum('output_snippet_len', 200),
+        include_original_links: document.getElementById('output_links').checked,
+    };
+
+    // Read caching
+    currentConfig.caching = {
+        cache_hours: readNum('cache_hours', 24),
+        history_days: readNum('cache_days', 30),
+        max_history_entries: readNum('cache_max', 30),
+        persist_to_obsidian: document.getElementById('cache_obsidian').checked,
+        obsidian_folder: document.getElementById('cache_folder').value || 'KRK9/Briefings',
+    };
+
+    // Read notifications
+    currentConfig.notifications = {
+        notify_on_briefing_ready: document.getElementById('notify_ready').checked,
+        notify_discord_channel: document.getElementById('notify_channel').value,
+        notify_via_tts: document.getElementById('notify_tts').checked,
+        tts_voice: currentConfig.notifications?.tts_voice || 'en-US-AndrewNeural',
+        error_notification: document.getElementById('notify_errors').checked,
+    };
+
+    // Read agentic
+    currentConfig.agentic = {
+        autonomous_mode: document.getElementById('agentic_auto').value === 'true',
+        agent_depth: document.getElementById('agentic_depth').value,
+        auto_discovery: document.getElementById('agentic_discovery').checked,
+        dedup_strategy: document.getElementById('agentic_dedup').value,
+        max_source_age_hours: readNum('agentic_age', 48),
+    };
+
+    // Read credentials
+    currentConfig.credentials = {
+        newsapi_key: document.getElementById('cred_newsapi').value,
+        guardian_api_key: document.getElementById('cred_guardian').value,
+        openweather_api_key: document.getElementById('cred_weather').value,
+        openrouter_api_key: document.getElementById('cred_openrouter').value,
+        google_ai_studio_key: document.getElementById('cred_google_ai').value,
+    };
+
+    // Read debug
+    currentConfig.debug = {
+        dry_run: document.getElementById('debug_dry_run').checked,
+        log_level: document.getElementById('debug_log').value,
+        test_mode: document.getElementById('debug_test_mode').checked,
+    };
+
+    // Read sources from form
+    currentConfig.sources = getSourcesFromForm();
+
+    // Validate
+    try {
+        const vr = await fetch('/api/news/config-validate', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ config: currentConfig })
+        });
+        const vd = await vr.json();
+        if (!vd.valid) {
+            showToast('❌ Validation: ' + (vd.error || 'invalid config'), 'error');
+            return;
+        }
+    } catch (e) { /* skip validation on network error */ }
+
+    // Save
+    try {
+        const r = await fetch('/api/news/config', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ user_id: USER_ID, config: currentConfig })
+        });
+        const d = await r.json();
+        if (d.ok) {
+            renderSourceOrder();
+            showToast('✅ Configuration saved', 'success');
+        } else {
+            showToast('❌ ' + (d.error || 'Save failed'), 'error');
+        }
+    } catch (e) {
+        showToast('❌ Network error: ' + e.message, 'error');
+    }
+}
+
+// ─── Test Fetch ──────────────────────
+async function testFetch() {
+    showToast('⏳ Testing source connectivity...', 'info');
+    try {
+        const sources = getSourcesFromForm();
+        const r = await fetch('/api/news/test-fetch', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ user_id: USER_ID, sources })
+        });
+        const d = await r.json();
+        if (d.ok) {
+            showToast(`✅ Fetched ${d.items_count} items from ${d.sources_ok}/${d.sources_total} sources`, 'success');
+        } else {
+            showToast('❌ ' + (d.error || 'Fetch failed'), 'error');
+        }
+    } catch (e) {
+        showToast('❌ ' + e.message, 'error');
+    }
+}
+
+// ─── Reset ───────────────────────────
+async function resetConfig() {
+    if (!confirm('Reset all news configuration to defaults?')) return;
+    try {
+        const r = await fetch('/api/news/config-reset', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ user_id: USER_ID })
+        });
+        const d = await r.json();
+        if (d.ok) { loadConfig(); showToast('✅ Reset to defaults', 'success'); }
+        else showToast('❌ ' + (d.error || 'reset failed'), 'error');
+    } catch (e) { showToast('❌ ' + e.message, 'error'); }
+}
+
+// ─── Refresh Briefing ────────────────
+let lastArticles = [];
+
+async function refreshBriefing() {
+    showToast('⏳ Generating briefing...', 'info');
+    try {
+        const r = await fetch('/api/news/refresh', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ user_id: USER_ID })
+        });
+        if (!r.ok) { const tx = await r.text(); throw new Error(`${r.status}: ${tx}`); }
+        const d = await r.json();
+        if (d.ok) {
+            showToast('✅ Briefing generated!', 'success');
+            const el = document.getElementById('briefingDisplay');
+            if (el) el.textContent = d.briefing;
+            // Switch to sources tab and open briefing accordion
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+            document.querySelector('[data-tab="sources"]').classList.add('active');
+            document.getElementById('panel-sources').classList.add('active');
+            const brAcc = document.getElementById('briefingAccordion');
+            if (brAcc) {
+                brAcc.open = true;
+                brAcc.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+            // Clear chat
+            const ch = document.getElementById('chatHistory');
+            ch.style.display = 'none'; ch.innerHTML = '';
+            // Render like buttons from state
+            loadBriefingArticles();
+            loadInterests();
+        } else {
+            showToast('❌ ' + (d.error || 'Generation failed'), 'error');
+        }
+    } catch (e) { showToast('❌ ' + e.message, 'error'); }
+}
+
+async function loadLatestBriefing() {
+    try {
+        const r = await fetch(`/api/news/briefing?user_id=${USER_ID}`);
+        const d = await r.json();
+        if (d.briefing) {
+            const el = document.getElementById('briefingDisplay');
+            if (el) el.textContent = d.briefing;
+            renderArticleLikes(d.briefing);
+        }
+    } catch (e) {}
+}
+
+function renderArticleLikes(md) {
+    const el = document.getElementById('articleLikes');
+    if (!el) return;
+    const lines = (md || '').split('\n').filter(l => l.match(/^\*\*|^\d+\.|^•|^-\s+\*\*/));
+    const count = Math.min(lines.length || 6, 6);
+    el.innerHTML = '';
+    for (let i = 0; i < count; i++) {
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-secondary';
+        btn.style.cssText = 'font-size:.75rem;padding:5px 10px;';
+        btn.textContent = `❤️ Article ${i+1}`;
+        btn.onclick = () => likeArticle(i);
+        el.appendChild(btn);
+    }
+}
+
+async function loadBriefingArticles(cachedMd = null) {
+    if (cachedMd !== null) {
+        renderArticleLikes(cachedMd);
+        return;
+    }
+    try {
+        const r = await fetch(`/api/news/briefing?user_id=${USER_ID}`);
+        const d = await r.json();
+        renderArticleLikes(d.briefing || '');
+    } catch(e) {}
+}
+
+// ─── Chat ────────────────────────────
+async function sendChat() {
+    const input = document.getElementById('chatInput');
+    const msg = (input.value || '').trim();
+    if (!msg) return;
+    input.value = '';
+    const ch = document.getElementById('chatHistory');
+    ch.style.display = 'block';
+    ch.innerHTML += `<div style="margin-bottom:8px"><span style="color:#5865f2;font-weight:600">You:</span> ${esc(msg)}</div>`;
+    ch.innerHTML += `<div style="margin-bottom:8px;color:#666" id="chatTyping">⏳ Thinking...</div>`;
+    ch.scrollTop = ch.scrollHeight;
+    try {
+        const r = await fetch('/api/news/chat', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ user_id: USER_ID, message: msg })
+        });
+        const d = await r.json();
+        const typing = document.getElementById('chatTyping');
+        if (typing) typing.remove();
+        const reply = d.reply || d.error || 'No response';
+        ch.innerHTML += `<div style="margin-bottom:8px"><span style="color:#57f287;font-weight:600">KRK-9:</span> ${esc(reply)}</div>`;
+        if (d.sources && d.sources.length) {
+            const links = d.sources.map(s => `<a href="${esc(s.link)}" target="_blank" style="color:#5865f2;font-size:.75rem">${esc(s.title)}</a>`).join(', ');
+            ch.innerHTML += `<div style="margin-bottom:8px;font-size:.75rem;color:#888">📎 ${links}</div>`;
+        }
+        ch.scrollTop = ch.scrollHeight;
+    } catch (e) {
+        const typing = document.getElementById('chatTyping');
+        if (typing) typing.remove();
+        ch.innerHTML += `<div style="color:#ed4245;margin-bottom:8px">❌ ${esc(e.message)}</div>`;
+    }
+}
+
+// ─── Like ────────────────────────────
+async function likeArticle(idx) {
+    try {
+        const r = await fetch('/api/news/like', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ user_id: USER_ID, article_index: idx })
+        });
+        const d = await r.json();
+        if (d.ok) {
+            showToast(`❤️ Liked: ${d.article_title || 'Article ' + (idx+1)}`, 'success');
+            loadInterests();
+        } else {
+            showToast('❌ ' + (d.error || 'Like failed'), 'error');
+        }
+    } catch (e) { showToast('❌ ' + e.message, 'error'); }
+}
+
+// ─── Interests ───────────────────────
+async function loadInterests() {
+    try {
+        const r = await fetch(`/api/news/interests?user_id=${USER_ID}`);
+        const d = await r.json();
+        const el = document.getElementById('interestsBadges');
+        if (!el) return;
+        const topics = d.top_topics || [];
+        if (topics.length === 0) {
+            el.innerHTML = '<span class="badge badge-yellow" style="opacity:.5">No interests yet — like articles to train</span>';
+        } else {
+            el.innerHTML = topics.map(t =>
+                `<span class="badge badge-green">${esc(t)}</span>`
+            ).join('') + `<span class="badge" style="background:rgba(88,101,242,0.15);color:#5865f2">${d.liked_count || 0} liked</span>`;
+        }
+    } catch(e) {}
+}
+
+// ─── Helpers ─────────────────────────
+function esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+
+// Init
+loadConfig();
+loadInterests();
+loadBriefingInterests();
+loadLatestBriefing();
+// ─── Briefing interests: canales de YouTube y videos de referencia ─────────
+let ytChannels = [];
+let interestingVideos = [];
+
+function renderYtChannels() {
+    const box = document.getElementById('ytChannelList');
+    box.innerHTML = ytChannels.length ? ytChannels.map((c, i) =>
+        `<div style="display:flex;align-items:center;gap:8px;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;font-size:.82rem;color:#ccc;">
+            <span>📺 ${c.name ? esc(c.name) + ' · ' : ''}<code style="color:#999;">${esc(c.channel_id)}</code></span>
+            <button class="btn btn-secondary" style="margin-left:auto;padding:3px 10px;font-size:.72rem;" onclick="removeYtChannel(${i})">✕</button>
+        </div>`).join('')
+        : '<span style="font-size:.8rem;color:#666;">Sin canales todavía.</span>';
+}
+
+async function addYtChannel() {
+    const input = document.getElementById('ytChannelInput');
+    const value = (input.value || '').trim();
+    if (!value) return;
+    try {
+        const r = await fetch(`/api/news/youtube/resolve?value=${encodeURIComponent(value)}`);
+        const d = await r.json();
+        if (!d.ok) { showToast(d.error || 'No se pudo resolver el canal', 'error'); return; }
+        if (ytChannels.some(c => c.channel_id === d.channel_id)) { showToast('Ese canal ya está en la lista', 'error'); return; }
+        ytChannels.push({ channel_id: d.channel_id, name: d.name || '' });
+    } catch (e) {
+        showToast('Error resolviendo el canal', 'error'); return;
+    }
+    input.value = '';
+    renderYtChannels();
+    saveBriefingInterests();
+}
+
+function removeYtChannel(i) {
+    ytChannels.splice(i, 1);
+    renderYtChannels();
+    saveBriefingInterests();
+}
+
+function vidKindOf(v) {
+    if (v.kind && v.kind !== 'auto') return v.kind;
+    const u = (v.url || '').toLowerCase();
+    if (u.includes('youtube.com') || u.includes('youtu.be')) return 'video';
+    if (u.includes('arxiv.org')) return 'paper';
+    if (/\.(md|txt|pdf)(\?|$)/.test(u)) return 'documento';
+    return 'web';
+}
+const VID_KIND_ICON = { video: '🎬', article: '📄', paper: '📑', web: '🌐', documento: '📃' };
+
+function renderInterestingVideos() {
+    const box = document.getElementById('vidRefList');
+    box.innerHTML = interestingVideos.length ? interestingVideos.map((v, i) => {
+        const kind = vidKindOf(v);
+        const editing = vidEditIdx === i;
+        if (editing) {
+            return `<div style="display:flex;flex-direction:column;gap:6px;background:#0f0f1a;border:1px solid #5865f2;border-radius:8px;padding:10px 12px;font-size:.82rem;">
+                <input id="editVidUrl" value="${esc(v.url)}" placeholder="Enlace" style="background:#16162a;border:1px solid #2a2a4a;border-radius:6px;padding:6px 10px;color:#ddd;">
+                <input id="editVidTitle" value="${esc(v.title || '')}" placeholder="Título" style="background:#16162a;border:1px solid #2a2a4a;border-radius:6px;padding:6px 10px;color:#ddd;">
+                <input id="editVidNote" value="${esc(v.note || '')}" placeholder="Nota" style="background:#16162a;border:1px solid #2a2a4a;border-radius:6px;padding:6px 10px;color:#ddd;">
+                <div style="display:flex;gap:6px;justify-content:flex-end;">
+                    <button class="btn btn-secondary" style="padding:3px 10px;font-size:.72rem;" onclick="cancelEditVideo()">Cancelar</button>
+                    <button class="btn btn-primary" style="padding:3px 10px;font-size:.72rem;" onclick="saveEditVideo(${i})">Guardar</button>
+                </div>
+            </div>`;
+        }
+        return `<div style="display:flex;align-items:center;gap:8px;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:8px;padding:8px 12px;font-size:.82rem;color:#ccc;">
+            <span style="flex-shrink:0;">${VID_KIND_ICON[kind] || '🔗'}</span>
+            <a href="${esc(v.url)}" target="_blank" rel="noopener" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8fa0ff;text-decoration:none;" title="${esc(v.url)}">${esc(v.title || v.url)}</a>
+            ${v.note ? `<em style="color:#888;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">(${esc(v.note)})</em>` : ''}
+            <span style="margin-left:auto;display:flex;gap:4px;flex-shrink:0;">
+                <button class="btn btn-secondary" style="padding:3px 8px;font-size:.72rem;" title="Editar" onclick="startEditVideo(${i})">✏️</button>
+                <button class="btn btn-secondary" style="padding:3px 8px;font-size:.72rem;" title="Borrar" onclick="removeInterestingVideo(${i})">✕</button>
+            </span>
+        </div>`;
+    }).join('')
+        : '<span style="font-size:.8rem;color:#666;">Sin referencias todavía.</span>';
+}
+
+let vidEditIdx = -1;
+function startEditVideo(i) { vidEditIdx = i; renderInterestingVideos(); }
+function cancelEditVideo() { vidEditIdx = -1; renderInterestingVideos(); }
+function saveEditVideo(i) {
+    const v = interestingVideos[i];
+    if (!v) return;
+    const url = (document.getElementById('editVidUrl').value || '').trim();
+    if (!url) { showToast('El enlace no puede quedar vacío', 'error'); return; }
+    v.url = url;
+    v.title = (document.getElementById('editVidTitle').value || '').trim();
+    v.note = (document.getElementById('editVidNote').value || '').trim();
+    vidEditIdx = -1;
+    renderInterestingVideos();
+    saveBriefingInterests();
+}
+
+function addInterestingVideo() {
+    const url = (document.getElementById('vidUrl').value || '').trim();
+    if (!url) { showToast('Pega el enlace', 'error'); return; }
+    if (interestingVideos.some(v => v.url === url)) { showToast('Ese enlace ya está guardado', 'error'); return; }
+    const kindSel = (document.getElementById('vidKind')?.value || 'auto');
+    interestingVideos.push({
+        url,
+        title: (document.getElementById('vidTitle').value || '').trim(),
+        note: (document.getElementById('vidNote').value || '').trim(),
+        kind: kindSel === 'auto' ? '' : kindSel,
+        added: new Date().toISOString(),
+    });
+    ['vidUrl', 'vidTitle', 'vidNote'].forEach(id => document.getElementById(id).value = '');
+    if (document.getElementById('vidKind')) document.getElementById('vidKind').value = 'auto';
+    renderInterestingVideos();
+    saveBriefingInterests();
+}
+
+function removeInterestingVideo(i) {
+    if (!confirm('¿Borrar esta referencia?')) return;
+    interestingVideos.splice(i, 1);
+    vidEditIdx = -1;
+    renderInterestingVideos();
+    saveBriefingInterests();
+}
+
+async function saveBriefingInterests() {
+    try {
+        const r = await fetch('/api/news/briefing-interests', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: USER_ID, youtube_channels: ytChannels, interesting_videos: interestingVideos,
+                                   source_order: sourceOrder, order_mode: orderMode, llm_prefs: llmPrefs }),
+        });
+        const d = await r.json();
+        if (d.ok) showToast('✅ Intereses del briefing guardados', 'success');
+        else showToast(d.error || 'No se pudo guardar', 'error');
+    } catch (e) {
+        showToast('Error guardando los intereses del briefing', 'error');
+    }
+}
+
+async function loadBriefingInterests() {
+    try {
+        const r = await fetch(`/api/news/briefing-interests?user_id=${USER_ID}`);
+        const d = await r.json();
+        const bi = d.briefing_interests || {};
+        ytChannels = bi.youtube_channels || [];
+        interestingVideos = bi.interesting_videos || [];
+        currentSourcePack = bi.source_pack || 'default';
+        sourceOrder = bi.source_order || {};
+        orderMode = bi.order_mode || 'random';
+        llmPrefs = bi.llm_prefs || '';
+    } catch (e) {
+        ytChannels = []; interestingVideos = []; currentSourcePack = 'default'; sourceOrder = {};
+        orderMode = 'random'; llmPrefs = '';
+    }
+    renderYtChannels();
+    renderInterestingVideos();
+    renderSourceOrder();
+    // Restaurar el modo de orden en la UI
+    document.querySelectorAll('input[name="orderMode"]').forEach(r => { r.checked = r.value === orderMode; });
+    document.getElementById('llmPrefsWrap').style.display = orderMode === 'llm' ? '' : 'none';
+    document.getElementById('userOrderWrap').style.display = orderMode === 'user' ? '' : 'none';
+    document.getElementById('llmPrefsInput').value = llmPrefs;
+    await renderSourcePacks();
+}
+
+// ─── Prioridad de fuentes: modo de orden + botón por fuente + posición top ─
+let sourceOrder = {};   // {nombre de fuente: posición}
+let sourceOrderNames = [];
+let orderMode = 'random';   // random | llm | user
+let llmPrefs = '';
+
+function setOrderMode(mode) {
+    orderMode = mode;
+    document.querySelectorAll('input[name="orderMode"]').forEach(r => { r.checked = r.value === mode; });
+    document.getElementById('llmPrefsWrap').style.display = mode === 'llm' ? '' : 'none';
+    document.getElementById('userOrderWrap').style.display = mode === 'user' ? '' : 'none';
+    saveBriefingInterests();
+}
+
+function saveLlmPrefs() {
+    llmPrefs = (document.getElementById('llmPrefsInput').value || '').trim();
+    saveBriefingInterests();
+}
+
+function renderSourceOrder() {
+    const list = document.getElementById('sourceOrderList');
+    if (!list) return;
+    sourceOrderNames = (currentConfig?.sources || []).map(s => s.name || s.id).filter(Boolean);
+    const prioMeta = document.getElementById('prioritySummaryCount');
+    if (prioMeta) {
+        const pinnedCount = sourceOrderNames.filter(n => (sourceOrder[n] || 0) >= 1).length;
+        prioMeta.textContent = `${pinnedCount} fijada${pinnedCount === 1 ? '' : 's'}`;
+    }
+    if (!sourceOrderNames.length) {
+        list.innerHTML = '<span style="font-size:.78rem;color:#666;">Añade fuentes en RSS / Atom Sources.</span>';
+        return;
+    }
+    list.innerHTML = sourceOrderNames.map((name, idx) => {
+        const pos = sourceOrder[name] || 0;
+        return `<div style="display:flex;gap:8px;align-items:center;background:#0f0f1a;border:1px solid ${pos ? '#4b5599' : '#2a2a4a'};border-radius:8px;padding:8px 10px;">
+            <label style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;font-size:.8rem;color:#ddd;cursor:pointer;">
+                <input type="checkbox" ${pos ? 'checked' : ''} onchange="toggleSourcePriorityByIdx(${idx}, this.checked)">
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(name)}">${esc(name)}</span>
+            </label>
+            <span style="font-size:.72rem;color:#888;">top</span>
+            <input type="number" min="1" max="20" value="${pos || ''}" placeholder="–" ${pos ? '' : 'disabled'}
+                onchange="setSourcePriorityByIdx(${idx}, this.value)"
+                style="width:54px;background:#16162a;border:1px solid #2a2a4a;border-radius:6px;padding:4px 6px;color:#ddd;font-size:.78rem;">
+        </div>`;
+    }).join('');
+}
+
+function toggleSourcePriorityByIdx(idx, on) {
+    const name = sourceOrderNames[idx];
+    if (!name) return;
+    if (on) { sourceOrder[name] = sourceOrder[name] || nextFreeTop(); }
+    else { delete sourceOrder[name]; }
+    renderSourceOrder();
+    saveBriefingInterests();
+}
+
+function setSourcePriorityByIdx(idx, value) {
+    const name = sourceOrderNames[idx];
+    if (!name) return;
+    const pos = parseInt(value, 10) || 0;
+    if (pos >= 1) sourceOrder[name] = pos; else delete sourceOrder[name];
+    renderSourceOrder();
+    saveBriefingInterests();
+}
+
+function nextFreeTop() {
+    const used = new Set(Object.values(sourceOrder));
+    let p = 1;
+    while (used.has(p)) p++;
+    return p;
+}
+
+let currentSourcePack = 'default';
+let availablePacks = ['default'];
+
+async function renderSourcePacks() {
+    try {
+        const r = await fetch('/api/news/source-packs');
+        const d = await r.json();
+        availablePacks = d.packs && d.packs.length ? d.packs : ['default'];
+    } catch (e) { availablePacks = ['default']; }
+    const sel = document.getElementById('sourcePackSelect');
+    if (!sel) return;
+    sel.innerHTML = availablePacks.map(p =>
+        `<option value="${p}" ${p === currentSourcePack ? 'selected' : ''}>${p === 'default' ? 'default (el actual)' : p}</option>`).join('');
+    document.getElementById('sourcePackCount').textContent =
+        availablePacks.length > 1 ? `${availablePacks.length} paquetes disponibles` : 'solo el actual por ahora';
+}
+
+async function setSourcePack(pack) {
+    try {
+        const r = await fetch('/api/news/briefing-interests', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: USER_ID, source_pack: pack }),
+        });
+        const d = await r.json();
+        if (d.ok) { currentSourcePack = pack; showToast(`✅ Paquete de fuentes: ${pack}`, 'success'); }
+        else showToast(d.error || 'No se pudo guardar el paquete', 'error');
+    } catch (e) { showToast('Error guardando el paquete de fuentes', 'error'); }
+}
+</script>
+</body>
+</html>

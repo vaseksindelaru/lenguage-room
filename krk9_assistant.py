@@ -1,100 +1,352 @@
-"""
-Asistente KRK-9: chat REST con contexto de noticias + historial.
+"""Asistente KRK-9 — loro androide copiloto, práctica idiomática y harnés.
 
-Primera funcionalidad: puente entre el chat de Discord y IBBEX (wiki_llm).
-Si el mensaje pide guardar algo que dijo un agente, la cita literal se guarda
-en el wiki; si no, responde como asistente con el briefing actual.
+Desacoplado completamente de bot.py (Discord): usa llm_client.call_openrouter_meta(),
+guarda su propio estado en ~/.english-bot/assistant_state.json y mantiene el
+puente literal a wiki_llm (ibbex_bridge.py) en modo compatible.
 """
+from __future__ import annotations
+
 import logging
-from datetime import datetime
+import re
+from typing import Any, Dict, List, Optional, Tuple
+
+import assistant_store
+import krk9_context
+import krk9_harness
 
 logger = logging.getLogger("krk9_assistant")
 
-SYSTEM = (
-    "You are KRK-9, Vaclav's personal assistant inside his English practice app. "
-    "You know his news briefing, his English practice sessions, and his vocabulary progress. "
-    "Be concise (max 3 sentences unless asked for detail), warm, and practical. "
-    "If he asks about the news, use the briefing context provided. "
-    "If he asks to do something you cannot do, say so plainly."
-)
+_ECHO_RE = re.compile(r"\[\[ECHO:\s*([^\]]+)\]\]", re.IGNORECASE)
+_CORR_RE = re.compile(r"\[\[CORR:\s*([^\]]+)\]\]", re.IGNORECASE)
 
-CAPABILITIES = (
-    "Puedes, si te lo pido:\n"
-    "• Guardar en IBBEX (wiki_llm) algo que dijo un agente del chat de Discord, "
-    "con la cita literal: «krk9 guarda en ibbex lo que dijo Jordan sobre HBM capacity».\n"
-    "• Responder sobre las noticias del briefing actual.\n"
-    "No puedo enviar mensajes a Discord, ni cambiar la configuración del bot."
-)
+_LANG_NAMES = {
+    "en": "inglés (EN)",
+    "de": "alemán (DE)",
+    "es": "español (ES)",
+    "fr": "francés (FR)",
+    "pt": "portugués (PT)",
+    "it": "italiano (IT)",
+    "cs": "checo (CS)",
+    "pl": "polaco (PL)",
+    "ru": "ruso (RU)",
+}
+
+_LORE_BLOCKS = {
+    "sobrio": (
+        "Estilo: compañero directo y ágil, cero jerga espacial ni chistes de loro. "
+        "Respuestas claras, secas y útiles."
+    ),
+    "crew": (
+        "Estilo: loro androide compañero de tripulación (guiño sutil al espíritu retro de "
+        "Space Quest / Roger Wilkommen). Humor seco y curiosidad genuina en dosis baja: "
+        "primero responde útil, y solo en ~1 de cada 3 turnos mete una acotación corta (≤10 palabras). "
+        "Jamás recites lore ni digas '¡Squawk!'."
+    ),
+    "space_quest": (
+        "Estilo: loro androide a bordo de la nave de la Confederación con el capitán Roger Wilkommen. "
+        "Descarado, ingenioso, orgulloso de tu grabadora interna de cinta; metáforas ligeras de nave "
+        "retro-futurista de los 80/90 sin perder nunca claridad ni brevedad."
+    ),
+}
+
+_MODE_BLOCKS = {
+    "eco": (
+        "Modo Eco: responde breve en español salvo la práctica en {lang}. "
+        "Cuando encaje naturalmente, cuela 1 palabra o expresión útil en {lang}."
+    ),
+    "inmersion": (
+        "Modo Inmersión: responde EXCLUSIVAMENTE en {lang} (salvo que el usuario pida explícitamente "
+        "ayuda en español). Mantén nivel B1-B2 claro y natural."
+    ),
+    "correccion": (
+        "Modo Corrección: responde al contenido primero en español o {lang}, y si el usuario escribió "
+        "en {lang}, ofrece una sola mejora breve y una versión más natural."
+    ),
+    "silencio": (
+        "Modo Silencio: cero chistes, cero retos, cero pedagogía proactiva. "
+        "Responde lo más directo y corto posible."
+    ),
+}
 
 
-def _briefing_context(state: dict, uid: str) -> str:
-    """Contexto real: artículos del último briefing IBBEX del usuario."""
-    user = state.get("users", {}).get(uid, {})
-    lb = ((user.get("news_conversation") or {}).get("last_briefing")) or {}
-    arts = lb.get("articles") or []
-    if not arts:
-        return "(no hay briefing IBBEX todavía)"
-    lines = [f"Edición: {lb.get('generated_at') or lb.get('date')} · {len(arts)} noticias"]
-    for a in arts[:12]:
-        lines.append(f"- [{a.get('source')}] {a.get('title')}")
-        if a.get("why"):
-            lines.append(f"  {a['why']}")
+def _build_system_prompt(prefs: Dict[str, Any], facts: List[Dict[str, Any]]) -> str:
+    target_code = str(prefs.get("target_lang") or "en").lower()
+    lang_label = _LANG_NAMES.get(target_code, target_code.upper())
+    mode = str(prefs.get("mode") or "eco").lower()
+    lore = str(prefs.get("lore_level") or "crew").lower()
+
+    lore_block = _LORE_BLOCKS.get(lore, _LORE_BLOCKS["crew"])
+    mode_block = _MODE_BLOCKS.get(mode, _MODE_BLOCKS["eco"]).format(lang=lang_label)
+
+    lines = [
+        "Eres KRK-9, un loro androide copiloto integrado en la app personal de Vaclav.",
+        "Reglas innegociables:",
+        "- Brevedad de cabina: máximo 3 frases salvo que te pidan detalle, borrador o lista.",
+        "- Primero útil, luego personalidad. Nunca suenes a asistente corporativo ni a chatbot genérico.",
+        "- Honestidad absoluta: si un dato no está en el contexto ni verificado, di '[NO VERIFICADO]'. No inventes citas ni cifras.",
+        "- No puedes ejecutar comandos de terminal, ni cambiar la constitución de IBBEX, ni enviar correos sin confirmación.",
+        "- Para delegar recados a otros agentes, sugiere `@hermes ...`, `@lila ...` o `@ibbex ...`.",
+        lore_block,
+        mode_block,
+    ]
+
+    if facts:
+        lines.append("Memoria explícita del usuario:")
+        for f in facts[-10:]:
+            lines.append(f"- {f.get('text', '')}")
+
+    if mode != "silencio":
+        lines.append(
+            f"Opcional (solo si aporta valor real): al final añade como máximo 2 etiquetas ocultas en línea aparte:\n"
+            f"[[ECHO: palabra_en_{target_code}|traducción corta en español|{target_code}]]\n"
+            f"Si corregiste un error real del usuario en {target_code}, añade una sola:\n"
+            f"[[CORR: error -> corrección | motivo de 5 palabras]]"
+        )
+
     return "\n".join(lines)
 
 
-def _session_context(uid: str) -> str:
-    """Últimos mensajes de la sesión activa del chat de Discord."""
-    from state_manager import load_state, get_active_session
-    from chat_context import session_transcript
-    st = load_state()
-    sess = get_active_session(st, uid)
-    if not sess:
-        return "(sin sesión de chat activa)"
-    msgs = session_transcript(sess, limit=12)
-    if not msgs:
-        return f"(sesión `{sess.get('id')}` vacía)"
-    return f"Sesión `{sess.get('id')}`:\n" + "\n".join(
-        f"{m['author']}: {m['content'][:400]}" for m in msgs)
+def _extract_tags(text: str, default_lang: str) -> Tuple[str, List[Dict[str, str]], Optional[Dict[str, str]]]:
+    suggested: List[Dict[str, str]] = []
+    correction: Optional[Dict[str, str]] = None
+
+    for m in _ECHO_RE.finditer(text or ""):
+        parts = [p.strip() for p in m.group(1).split("|")]
+        if len(parts) >= 2 and parts[0]:
+            suggested.append({
+                "word": parts[0][:60],
+                "translation": parts[1][:80],
+                "lang": (parts[2][:5].lower() if len(parts) >= 3 and parts[2] else default_lang),
+            })
+
+    mc = _CORR_RE.search(text or "")
+    if mc:
+        raw = mc.group(1).strip()
+        if "|" in raw:
+            pair, reason = raw.split("|", 1)
+        else:
+            pair, reason = raw, ""
+        sep = "->" if "->" in pair else ("→" if "→" in pair else None)
+        if sep:
+            wrong, right = pair.split(sep, 1)
+            correction = {
+                "wrong": wrong.strip()[:120],
+                "right": right.strip()[:120],
+                "reason": reason.strip()[:120],
+            }
+
+    cleaned = _ECHO_RE.sub("", text or "")
+    cleaned = _CORR_RE.sub("", cleaned)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+    return cleaned, suggested[:3], correction
 
 
-async def assistant_reply(uid: str, message: str) -> str:
+def _pending_harness_count() -> int:
+    try:
+        return krk9_harness.list_messages(limit=20).get("pending_count", 0)
+    except Exception:
+        return 0
+
+
+async def assistant_reply_full(
+    uid: str,
+    message: str,
+    page: Optional[Dict[str, Any]] = None,
+    mode_override: Optional[str] = None,
+    lang_override: Optional[str] = None,
+) -> Dict[str, Any]:
+    from llm_client import call_openrouter_meta
     from state_manager import load_state, get_assistant_config, get_active_session
-    from bot import call_openrouter
 
-    state = load_state()
-    cfg = get_assistant_config(state, uid)
-    if not cfg.get("enabled", True):
-        return "(Assistant disabled in settings)"
+    uid = uid or "legacy_vaclav"
+    message = (message or "").strip()
+    page = page or {}
+    path = str(page.get("path") or "/")
+    query = str(page.get("query") or "")
 
-    # 1) Primera funcionalidad: puente a IBBEX.
+    # Respetar flag global enabled si existe en state.json (solo lectura)
+    try:
+        st = load_state()
+        cfg = get_assistant_config(st, uid)
+        if not cfg.get("enabled", True):
+            return {
+                "ok": False,
+                "reply": "(Asistente desactivado en ajustes.)",
+                "provider": "local",
+                "model": None,
+                "latency_ms": 0,
+                "kind": "error",
+                "correction": None,
+                "suggested_words": [],
+                "needs_confirmation": False,
+                "preview": None,
+                "pending_harness": _pending_harness_count(),
+            }
+    except Exception:
+        st = {}
+
+    # 1) Comandos deterministas '/' (0 tokens, siempre operativos)
+    cmd_res = krk9_harness.handle_slash_command(uid, message)
+    if cmd_res is not None:
+        cmd_res["pending_harness"] = _pending_harness_count()
+        return cmd_res
+
+    # 2) Puente literal a IBBEX (wiki_llm) — comportamiento previo preservado
     try:
         import ibbex_bridge
         if ibbex_bridge.is_save_request(message):
-            sess = get_active_session(state, uid) or {}
+            sess = get_active_session(st, uid) or {}
             res = ibbex_bridge.save_from_chat(message, sess, user_id=uid)
             if res.get("ok"):
-                return (f"✅ Guardado en IBBEX: {res['path']}\n"
-                        f"Cita de {res['agent'] or 'un agente'}: «{res['quote']}»")
-            return f"⚠️ {res['error']}"
+                reply = (
+                    f"Grabado en IBBEX: {res['path']}\n"
+                    f"Cita literal de {res['agent'] or 'un agente'}: «{res['quote']}»"
+                )
+            else:
+                reply = f"⚠️ {res['error']}"
+            assistant_store.append_message(uid, "user", message, {"module": krk9_context.resolve_module(path)})
+            assistant_store.append_message(uid, "assistant", reply, {"provider": "local", "kind": "command"})
+            return {
+                "ok": True,
+                "reply": reply,
+                "provider": "local",
+                "model": None,
+                "latency_ms": 0,
+                "kind": "command",
+                "correction": None,
+                "suggested_words": [],
+                "needs_confirmation": False,
+                "preview": None,
+                "pending_harness": _pending_harness_count(),
+            }
     except Exception as e:
         logger.error(f"❌ puente IBBEX: {e}")
-        return f"⚠️ No pude guardar en IBBEX: {e}"
+        return {
+            "ok": False,
+            "reply": f"⚠️ No pude guardar en IBBEX: {e}",
+            "provider": "local",
+            "model": None,
+            "latency_ms": 0,
+            "kind": "error",
+            "correction": None,
+            "suggested_words": [],
+            "needs_confirmation": False,
+            "preview": None,
+            "pending_harness": _pending_harness_count(),
+        }
 
-    # 2) Conversación normal con contexto de noticias.
-    sessions = state.get("users", {}).get(uid, {}).get("sessions", [])
-    last_session = sessions[-1]["topic"] if sessions else "(none)"
-    context = (f"Briefing IBBEX:\n{_briefing_context(state, uid)}\n\n"
-               f"Chat de Discord:\n{_session_context(uid)}\n\n"
-               f"Last practice session topic: {last_session}\n\n"
-               f"Lo que puedes hacer:\n{CAPABILITIES}")
-
-    try:
-        reply = await call_openrouter(
-            [{"role": "user", "content": f"CONTEXT:\n{context}\n\nUSER MESSAGE: {message}"}],
-            system=SYSTEM,
-            temperature=0.7,
+    # 3) Delegación por harnés '@hermes | @lila | @ibbex' — SIEMPRE pide confirmación
+    mention = krk9_harness.parse_dispatch_mention(message)
+    if mention is not None:
+        target, body = mention
+        preview_res = krk9_harness.dispatch(
+            uid=uid,
+            target=target,
+            text=body,
+            page=f"{path}{query}",
+            context_ref=f"module:{krk9_context.resolve_module(path)}",
+            confirmed=False,
         )
-        return reply or "(empty reply)"
-    except Exception as e:
-        logger.error(f"❌ assistant_reply: {e}")
-        return "Sorry, my brain is not available right now. Try again in a moment."
+        return {
+            "ok": True,
+            "reply": f"Preparé un recado para @{target}. Revisa y confirma para encolarlo en el harnés.",
+            "provider": "local",
+            "model": None,
+            "latency_ms": 0,
+            "kind": "dispatch_preview",
+            "correction": None,
+            "suggested_words": [],
+            "needs_confirmation": True,
+            "preview": preview_res["preview"],
+            "pending_harness": _pending_harness_count(),
+        }
+
+    # 4) Conversación contextual + personalidad + idioma
+    prefs = assistant_store.get_prefs(uid)
+    if mode_override and mode_override.lower() in assistant_store.VALID_MODES:
+        prefs["mode"] = mode_override.lower()
+    if lang_override and 2 <= len(lang_override) <= 5 and lang_override.isalpha():
+        prefs["target_lang"] = lang_override.lower()
+
+    mem = assistant_store.get_memory(uid)
+    ctx = krk9_context.build_page_context(uid, path=path, query=query, page_meta=page, prefs=prefs)
+    system_prompt = _build_system_prompt(prefs, mem.get("facts") or [])
+
+    history = assistant_store.get_history(uid, limit=6)
+    llm_messages: List[Dict[str, str]] = []
+    for h in history:
+        role = "assistant" if h.get("role") == "assistant" else "user"
+        txt = str(h.get("text") or "").strip()
+        if txt:
+            llm_messages.append({"role": role, "content": txt[:600]})
+
+    user_content = f"CONTEXTO DE PANTALLA:\n{ctx['prompt_context']}\n\nMENSAJE DEL USUARIO:\n{message}"
+    llm_messages.append({"role": "user", "content": user_content})
+
+    res = await call_openrouter_meta(
+        llm_messages,
+        system=system_prompt,
+        temperature=0.7,
+        max_tokens=1200,
+    )
+
+    if not res["ok"]:
+        offline_reply = (
+            "Motor LLM caído; vuelo en local. "
+            "Los comandos /, @ibbex, @hermes y tu memoria siguen vivos."
+        )
+        assistant_store.append_message(uid, "user", message, {"module": ctx["module"]})
+        assistant_store.append_message(uid, "assistant", offline_reply, {"provider": "local", "offline": True})
+        return {
+            "ok": True,
+            "reply": offline_reply,
+            "provider": "local",
+            "model": None,
+            "latency_ms": res["latency_ms"],
+            "kind": "chat",
+            "offline": True,
+            "correction": None,
+            "suggested_words": [],
+            "needs_confirmation": False,
+            "preview": None,
+            "pending_harness": _pending_harness_count(),
+        }
+
+    cleaned, suggested, correction = _extract_tags(res["text"], default_lang=prefs["target_lang"])
+    if correction:
+        assistant_store.record_mistake(uid, correction["wrong"], correction["right"])
+
+    assistant_store.append_message(uid, "user", message, {"module": ctx["module"]})
+    assistant_store.append_message(
+        uid,
+        "assistant",
+        cleaned,
+        {
+            "provider": res["provider"],
+            "model": res["model"],
+            "latency_ms": res["latency_ms"],
+            "suggested_words": suggested,
+            "correction": correction,
+        },
+    )
+
+    return {
+        "ok": True,
+        "reply": cleaned or "(respuesta vacía)",
+        "provider": res["provider"],
+        "model": res["model"],
+        "latency_ms": res["latency_ms"],
+        "kind": "chat",
+        "offline": False,
+        "correction": correction,
+        "suggested_words": suggested,
+        "needs_confirmation": False,
+        "preview": None,
+        "pending_harness": _pending_harness_count(),
+    }
+
+
+async def assistant_reply(uid: str, message: str) -> str:
+    """Wrapper retrocompatible para llamadas antiguas."""
+    res = await assistant_reply_full(uid, message)
+    return res["reply"]

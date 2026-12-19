@@ -124,7 +124,7 @@ let _bubble = null;
 
 const BUBBLE_CSS = `
 #parrot-bubble-global {
-  position: fixed; right: 20px; bottom: 24px; max-width: 320px;
+  position: fixed; right: 18px; bottom: 88px; max-width: 320px;
   background: #1e293b; border: 1px solid #facc15; border-radius: 12px;
   padding: 10px 14px; z-index: 9000; color: #f1f5f9; font-family: Inter, sans-serif;
   opacity: 0; transform: translateY(8px); transition: opacity .25s, transform .25s;
@@ -343,6 +343,8 @@ export function openParrotConfig() {
 /* Arranque automático en cualquier página que importe este módulo. */
 if (typeof window !== 'undefined') {
   window.__parrot = { startParrot, stopParrot, parrotSpeak, peekParrot, openParrotConfig, getParrotConfig, saveParrotConfig };
+  document.addEventListener('krk9:assistant-open', () => stopParrot());
+  document.addEventListener('krk9:assistant-close', () => startParrot());
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => startParrot());
   else startParrot();
 }
