@@ -16,6 +16,7 @@ import krk9_harness
 
 logger = logging.getLogger("krk9_assistant")
 
+_MEM_RE = re.compile(r"\[\[MEM:\s*([^\]]+)\]\]", re.IGNORECASE)
 _ECHO_RE = re.compile(r"\[\[ECHO:\s*([^\]]+)\]\]", re.IGNORECASE)
 _CORR_RE = re.compile(r"\[\[CORR:\s*([^\]]+)\]\]", re.IGNORECASE)
 
@@ -103,6 +104,15 @@ def _build_system_prompt(prefs: Dict[str, Any], facts: List[Dict[str, Any]]) -> 
             f"[[CORR: error -> corrección | motivo de 5 palabras]]"
         )
 
+    lines.append(
+        "Memoria duradera: si el usuario te cuenta algo estable sobre él (su nombre, "
+        "sus preferencias, sus proyectos, cómo trabaja), o si una decisión de una sección "
+        "de KRK-9 queda tomada, guarda el hecho con una etiqueta oculta en línea aparte "
+        "(máximo 2 por respuesta):\n"
+        "[[MEM: hecho corto y autosuficiente]]\n"
+        "No guardes detalles pasajeros ni el contenido de esta conversación."
+    )
+
     return "\n".join(lines)
 
 
@@ -137,6 +147,7 @@ def _extract_tags(text: str, default_lang: str) -> Tuple[str, List[Dict[str, str
 
     cleaned = _ECHO_RE.sub("", text or "")
     cleaned = _CORR_RE.sub("", cleaned)
+    cleaned = _MEM_RE.sub("", cleaned)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
     return cleaned, suggested[:3], correction
 
@@ -315,6 +326,11 @@ async def assistant_reply_full(
     cleaned, suggested, correction = _extract_tags(res["text"], default_lang=prefs["target_lang"])
     if correction:
         assistant_store.record_mistake(uid, correction["wrong"], correction["right"])
+    # Memoria duradera: los [[MEM: …]] de la respuesta se guardan como hechos.
+    for m in _MEM_RE.finditer(res["text"] or ""):
+        fact = m.group(1).strip()
+        if 3 <= len(fact) <= 280:
+            assistant_store.add_fact(uid, fact)
 
     assistant_store.append_message(uid, "user", message, {"module": ctx["module"]})
     assistant_store.append_message(
