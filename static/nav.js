@@ -380,7 +380,10 @@
             document.body.appendChild(script);
         }
         // Widgets del escritorio (radio, mercado, notificaciones) en todas las páginas.
-        if (!window.KRK9Widgets && !document.getElementById('krk9-widgets-js')) {
+        // Se marca ANTES de cargar: el script en curso aún no define KRK9Widgets y
+        // sin esto una segunda llamada a renderNav lo cargaría dos veces.
+        if (!window.KRK9Widgets && !document.getElementById('krk9-widgets-js') && !window.__kdwLoading) {
+            window.__kdwLoading = true;
             const ws = document.createElement('script');
             ws.id = 'krk9-widgets-js';
             ws.src = '/static/krk9_widgets.js';

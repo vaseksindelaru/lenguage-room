@@ -230,13 +230,17 @@
             if (!current) {
                 await loadRadioState();          // lo que está puesto en el servidor
                 if (!current) { playIndex(0, true); return; }
-                player.loadVideoById(current.id);
-                player.setVolume(savedVolume());
-                player.playVideo();
-                report({ track: current, playing: true });
-                return;
             }
-            resumeOrPlay();
+            try {
+                const st = player.getPlayerState();
+                if (st === 1) { player.pauseVideo(); report({ playing: false }); }
+                else if (st === -1 || st === 5 || st === 0) {
+                    // Nada cargado: carga la canción y arranca.
+                    player.loadVideoById(current.id);
+                    player.setVolume(savedVolume());
+                    report({ track: current, playing: true });
+                } else resumeOrPlay();
+            } catch (err) { resumeOrPlay(); }
         });
         document.getElementById('kdw-r-stop').addEventListener('click', () => {
             if (ytReady) player.stopVideo();
@@ -349,19 +353,28 @@
         curIndex = Math.max(0, ((st && st.tracks) || []).findIndex(t => current && t.id === current.id));
         renderRadioNow(current);
         // Cambio hecho en otra vista (/radio, otra pestaña): se copia aquí.
-        if (sync && current && current.id !== prevId && ytReady) {
-            player.loadVideoById(current.id);
-            if (radioState.current && radioState.current.playing) {
-                player.setVolume(savedVolume());
-                player.playVideo();
-            } else player.pauseVideo();
+        if (sync && current && ytReady) {
+            const c = radioState.current || {};
+            if (current.id !== prevId) player.loadVideoById(current.id);
+            if (c.playing) { player.setVolume(savedVolume()); player.playVideo(); }
+            else if (current.id !== prevId) player.pauseVideo();
+            const b = document.getElementById('kdw-r-play');
+            if (b) b.innerHTML = svgIcon(c.playing ? 'pause' : 'play');
         }
     }
 
-    // Sincronización entre vistas del mismo navegador: /radio avisa con su report().
+    // Sincronización entre vistas: 'storage' entre pestañas y 'krk9:radiosync'
+    // dentro de la misma (storage no dispara en la pestaña que escribe).
+    const onSync = (msg) => {
+        if (!msg || msg.from === 'widget') return;
+        if (document.getElementById('kdw-radio')) loadRadioState(true);
+    };
     window.addEventListener('storage', (e) => {
-        if (e.key === 'krk9_radio_sync' && document.getElementById('kdw-radio')) loadRadioState(true);
+        if (e.key === 'krk9_radio_sync') {
+            try { onSync(JSON.parse(e.newValue || '{}')); } catch (err) {}
+        }
     });
+    document.addEventListener('krk9:radiosync', (e) => onSync(e.detail));
 
     function renderRadioNow(t) {
         const thumb = document.getElementById('kdw-r-thumb');
@@ -418,16 +431,24 @@
         while (i === curIndex) i = Math.floor(Math.random() * len);
         return i;
     }
+    function realIndex() {
+        const st = activeStation();
+        const tracks = (st && st.tracks) || [];
+        const i = current ? tracks.findIndex(t => t.id === current.id) : -1;
+        return i >= 0 ? i : curIndex;
+    }
     function nextTrack() {
         const st = activeStation();
         const len = ((st && st.tracks) || []).length;
-        playIndex(isShuffle() && len > 1 ? randomIndex(len) : curIndex + 1, true);
+        playIndex(isShuffle() && len > 1 ? randomIndex(len) : realIndex() + 1, true);
     }
-    function prevTrack() { playIndex(curIndex - 1, true); }
+    function prevTrack() { playIndex(realIndex() - 1, true); }
     async function report(body) {
         try {
             await fetch('/api/radio/current', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-            localStorage.setItem('krk9_radio_sync', JSON.stringify({ at: Date.now(), from: 'widget', ...body }));
+            const msg = { at: Date.now(), from: 'widget', ...body };
+            localStorage.setItem('krk9_radio_sync', JSON.stringify(msg));
+            document.dispatchEvent(new CustomEvent('krk9:radiosync', { detail: msg }));
         } catch (e) {}
     }
 

@@ -183,7 +183,10 @@ async function load() {
   STATE = await api('/api/radio/state');
   renderStations();
   renderQueue();
-  if (STATE.current && STATE.current.track) showNow(STATE.current.track);
+  if (STATE.current && STATE.current.track) {
+    showNow(STATE.current.track);
+    setPlayIcon(!!STATE.current.playing);
+  }
   // Estado compartido: si otra vista (widget) cambió la canción, esta se copia.
   if (STATE.current && STATE.current.track && YT_READY && (!CURRENT || CURRENT.id !== STATE.current.track.id)) {
     cueTrack(STATE.current.track, STATE.current.playing);
@@ -204,6 +207,9 @@ function cueTrack(t, playing) {
 // Sincronización entre pestañas/vistas: un cambio en cualquiera se copia aquí.
 window.addEventListener('storage', (e) => {
   if (e.key === 'krk9_radio_sync') load();
+});
+document.addEventListener('krk9:radiosync', (e) => {
+  if (e.detail && e.detail.from !== 'radio') load();
 });
 
 function renderStations() {
@@ -283,6 +289,7 @@ function playIndex(i, user) {
   AUTOPLAY = !!user;
   PLAYER.loadVideoById(t.id);
   if (!user) PLAYER.pauseVideo();
+  setPlayIcon(!!user);
   report({ track: t, playing: !!user });
 }
 function showNow(t) {
@@ -304,24 +311,31 @@ function paintControls() {
   setPlayIcon(false);
 }
 paintControls();
+function currentIndex() {
+  const st = activeStation();
+  const tracks = (st && st.tracks) || [];
+  const i = CURRENT ? tracks.findIndex(t => t.id === CURRENT.id) : -1;
+  return i >= 0 ? i : ((CURRENT && CURRENT._index) || 0);
+}
 function next() {
   const st = activeStation();
   const tracks = (st && st.tracks) || [];
   if (!tracks.length) return;
-  playIndex(isShuffle() && tracks.length > 1 ? randomIndex(tracks.length)
-                                            : ((CURRENT && CURRENT._index) || 0) + 1, true);
+  playIndex(isShuffle() && tracks.length > 1 ? randomIndex(tracks.length) : currentIndex() + 1, true);
 }
 function prev() {
   const st = activeStation();
   const tracks = (st && st.tracks) || [];
   if (!tracks.length) return;
-  playIndex(((CURRENT && CURRENT._index) || 0) - 1, true);
+  playIndex(currentIndex() - 1, true);
 }
 async function report(body) {
   try {
     await api('/api/radio/current', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     // Aviso a otras vistas del mismo navegador para que se sincronicen.
-    localStorage.setItem('krk9_radio_sync', JSON.stringify({ at: Date.now(), ...body }));
+    const msg = { at: Date.now(), from: 'radio', ...body };
+    localStorage.setItem('krk9_radio_sync', JSON.stringify(msg));
+    document.dispatchEvent(new CustomEvent('krk9:radiosync', { detail: msg }));
   } catch (e) {}
 }
 
@@ -348,7 +362,13 @@ $('btnPlay').addEventListener('click', () => {
   }
   const s = PLAYER.getPlayerState();
   if (s === YT.PlayerState.PLAYING) { PLAYER.pauseVideo(); setPlayIcon(false); report({ playing: false }); }
-  else {
+  else if (s === -1 || s === 5 || s === 0) {
+    // Nada cargado aún: carga la canción y arranca.
+    PLAYER.loadVideoById(CURRENT.id);
+    PLAYER.setVolume(savedVolume());
+    setPlayIcon(true);
+    report({ track: CURRENT, playing: true });
+  } else {
     PLAYER.setVolume(savedVolume()); PLAYER.playVideo(); setPlayIcon(true);
     report({ track: CURRENT, playing: true });
   }
