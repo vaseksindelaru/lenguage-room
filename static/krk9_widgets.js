@@ -226,6 +226,13 @@
           </div>
           <div id="kdw-r-holder" style="width:0;height:0;overflow:hidden"><div id="kdw-r-player"></div></div>`;
         document.getElementById('kdw-r-play').addEventListener('click', async () => {
+            if (ensureBg()) {
+                const bus = bgBus();
+                if (bus.available) {
+                    bus.send({ type: current && document.getElementById('kdw-r-play').innerHTML.includes('M6.5') ? 'pause' : 'play' });
+                    return;
+                }
+            }
             if (!ytReady) return;
             if (!current) {
                 await loadRadioState();          // lo que está puesto en el servidor
@@ -247,8 +254,16 @@
             document.getElementById('kdw-r-play').innerHTML = svgIcon('play');
             report({ playing: false, position: 0 });
         });
-        document.getElementById('kdw-r-next').addEventListener('click', nextTrack);
-        document.getElementById('kdw-r-prev').addEventListener('click', prevTrack);
+        document.getElementById('kdw-r-next').addEventListener('click', () => {
+            const bus = bgBus();
+            if (ensureBg() && bus.available) { bus.send({ type: 'next' }); return; }
+            nextTrack();
+        });
+        document.getElementById('kdw-r-prev').addEventListener('click', () => {
+            const bus = bgBus();
+            if (ensureBg() && bus.available) { bus.send({ type: 'prev' }); return; }
+            prevTrack();
+        });
         const shuffleBtn = document.getElementById('kdw-r-shuffle');
         shuffleBtn.addEventListener('click', () => setShuffle(!isShuffle()));
         syncShuffleBtn();
@@ -261,6 +276,43 @@
             window.onYouTubeIframeAPIReady = () => initRadioPlayer();
         } else initRadioPlayer();
         loadRadioState();
+        wireBackground();
+    }
+
+    // ─── Radio de fondo (ventana permanente) ──────────────────
+    // Si la ventana /radio-bg está abierta (o se abre desde aquí), ella manda:
+    // el sonido no se corta al cambiar de página. Si no, el widget reproduce.
+    function bgBus() { return window.KRK9RadioBus || null; }
+    let bgAvailable = false;
+    function wireBackground() {
+        const bus = bgBus();
+        if (!bus) return;
+        bus.onState((s) => {
+            bgAvailable = true;
+            if (!s || !s.track) return;
+            current = s.track;
+            renderRadioNow(current);
+            const b = document.getElementById('kdw-r-play');
+            if (b) b.innerHTML = svgIcon(s.playing ? 'pause' : 'play');
+            // La ventana de fondo es la que suena: el reproductor local se calla
+            // para que no haya audio duplicado.
+            try { if (ytReady && player) player.pauseVideo(); } catch (err) {}
+        });
+        // Sondeo breve: si la ventana ya estaba abierta, responde enseguida.
+        let tries = 0;
+        const t = setInterval(() => {
+            bus.send({ type: 'who' });
+            if (++tries > 4) clearInterval(t);
+        }, 700);
+    }
+    function ensureBg() {
+        const bus = bgBus();
+        if (!bus) return false;
+        if (!bus.available) {
+            const w = bus.ensure();
+            if (!w || w.closed) return false;
+        }
+        return true;
     }
 
     // La corneta de la barra silencia temporalmente todo (la radio sigue encendida).

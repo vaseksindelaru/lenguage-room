@@ -126,7 +126,10 @@
   </aside>
 
   <main class="panel player">
-    <h2 style="font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:#8a93b5">Reproduciendo</h2>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <h2 style="font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:#8a93b5">Reproduciendo</h2>
+      <button class="mini" id="btnBg" style="margin-left:auto" title="Reproduce la radio en una ventana aparte que no se corta al cambiar de página">🎵 Fondo musical: sin cortes</button>
+    </div>
     <div class="now">
       <img id="nowThumb" alt="">
       <div style="flex:1;min-width:0">
@@ -438,6 +441,33 @@ document.addEventListener('krk9:radiomute', (e) => {
     }
   } catch (err) {}
 });
+
+// ─── Fondo musical (ventana permanente) ─────────────────────
+// Con la ventana /radio-bg abierta, la música no se corta al navegar:
+// esta página manda órdenes y copia el estado que publica la ventana.
+$('btnBg').addEventListener('click', () => {
+  const bus = window.KRK9RadioBus;
+  if (!bus) { toast('El navegador no soporta la radio de fondo', true); return; }
+  const w = bus.ensure();
+  if (!w || w.closed) { toast('Permite ventanas emergentes para KRK-9', true); return; }
+  toast('Fondo musical abierto: sigue sonando al cambiar de página');
+  if (CURRENT) bus.send({ type: 'load', trackId: CURRENT.id, autoplay: true });
+});
+if (window.KRK9RadioBus) {
+  window.KRK9RadioBus.onState((s) => {
+    if (!s || !s.track) return;
+    CURRENT = s.track;
+    showNow(s.track);
+    setPlayIcon(!!s.playing);
+    const st = activeStation();
+    if (st) CURRENT._index = Math.max(0, (st.tracks || []).findIndex(t => t.id === s.track.id));
+    $('btnBg').classList.add('on-bg');
+    $('btnBg').textContent = '🎵 Fondo musical: activo';
+    renderQueue();
+    // La ventana de fondo es la que suena: se evita el audio duplicado aquí.
+    try { if (YT_READY) PLAYER.pauseVideo(); } catch (err) {}
+  });
+}
 
 // ─── Estaciones y contenido ─────────────────────────────────
 $('btnStation').addEventListener('click', async () => {

@@ -379,6 +379,16 @@
             script.defer = true;
             document.body.appendChild(script);
         }
+        // Bus de la radio de fondo: la música suena en una ventana aparte que
+        // sobrevive a la navegación (si el navegador no lo permite, cada vista
+        // reproduce por su cuenta).
+        if (!window.KRK9RadioBus && !document.getElementById('krk9-radio-bus-js')) {
+            const bs = document.createElement('script');
+            bs.id = 'krk9-radio-bus-js';
+            bs.src = '/static/krk9_radio_bus.js';
+            bs.defer = true;
+            document.body.appendChild(bs);
+        }
         // Widgets del escritorio (radio, mercado, notificaciones) en todas las páginas.
         // Se marca ANTES de cargar: el script en curso aún no define KRK9Widgets y
         // sin esto una segunda llamada a renderNav lo cargaría dos veces.

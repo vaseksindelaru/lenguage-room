@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📻 KRK-9 · Radio de fondo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+      font-family: Inter, system-ui, sans-serif; background: #0b0f1e; color: #dbe2ff;
+      min-height: 100vh; display: flex; align-items: center; padding: 10px 12px;
+      user-select: none;
+  }
+  .card { display: flex; gap: 10px; align-items: center; width: 100%; }
+  .thumb { width: 46px; height: 46px; border-radius: 8px; object-fit: cover; background: #12172c; flex-shrink: 0; }
+  .info { flex: 1; min-width: 0; }
+  .title { font-size: .78rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .artist { font-size: .68rem; color: #7b84a3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .controls { display: flex; gap: 5px; margin-top: 6px; }
+  .controls button {
+      flex: 1; height: 24px; border-radius: 7px; border: 1px solid #333d6b;
+      background: linear-gradient(180deg, #1b2240 0%, #131830 100%);
+      color: #dbe2ff; cursor: pointer; font-size: .68rem; line-height: 1;
+      display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 1px 3px rgba(0,0,0,.35);
+  }
+  .controls button.main {
+      background: linear-gradient(180deg, #6b77f7 0%, #5865f2 55%, #4a56d6 100%);
+      border-color: #6f7af8; color: #fff;
+  }
+  .controls button svg { width: 11px; height: 11px; display: block; }
+  .controls button.main svg { width: 12px; height: 12px; }
+  .controls button:hover { border-color: #5865f2; }
+  #ytHolder { position: fixed; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <img class="thumb" id="thumb" alt="">
+    <div class="info">
+      <div class="title" id="title">Cargando radio…</div>
+      <div class="artist" id="artist">Esta ventana mantiene la música al cambiar de página</div>
+      <div class="controls">
+        <button id="prev" title="Anterior" aria-label="Anterior"></button>
+        <button id="play" class="main" title="Reproducir / pausa" aria-label="Reproducir o pausar"></button>
+        <button id="stop" title="Detener" aria-label="Detener"></button>
+        <button id="next" title="Siguiente" aria-label="Siguiente"></button>
+      </div>
+    </div>
+  </div>
+  <div id="ytHolder"><div id="ytPlayer"></div></div>
+
+<script>
+// Ventana de radio permanente: sobrevive a la navegación de KRK-9.
+// Recibe órdenes por BroadcastChannel y publica su estado a todas las vistas.
+const CHANNEL = 'krk9-radio-bg';
+const bc = 'BroadcastChannel' in window ? new BroadcastChannel(CHANNEL) : null;
+
+const SVG = {
+  prev: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="2.5" height="14" rx="1"/><path d="M20 5v14L8 12z"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 4.5v15L20 12z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+  next: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5v14l12-7z"/><rect x="16.5" y="5" width="2.5" height="14" rx="1"/></svg>',
+};
+
+let player = null, ready = false, state = null;
+let current = null, index = 0, playing = false, muted = false;
+const VOL_KEY = 'krk9_radio_volume';
+const SHUF_KEY = 'krk9_radio_shuffle';
+const $ = (id) => document.getElementById(id);
+
+function volume() {
+  try {
+    const v = JSON.parse(localStorage.getItem(VOL_KEY) || 'null');
+    return typeof v === 'number' && v > 0 ? v : 80;
+  } catch (e) { return 80; }
+}
+function shuffleOn() { try { return !!JSON.parse(localStorage.getItem(SHUF_KEY) || 'false'); } catch (e) { return false; } }
+function tracks() {
+  const st = state && (state.stations || []).find(s => s.id === state.active);
+  return (st && st.tracks) || [];
+}
+function paint() {
+  $('thumb').src = (current && current.thumb) || '';
+  $('title').textContent = (current && current.title) || 'Sin canción';
+  $('artist').textContent = (current && current.artist)
+      || 'Esta ventana mantiene la música al cambiar de página';
+  $('play').innerHTML = playing ? SVG.pause : SVG.play;
+  $('prev').innerHTML = SVG.prev;
+  $('stop').innerHTML = SVG.stop;
+  $('next').innerHTML = SVG.next;
+  document.title = (playing ? '▶ ' : '📻 ') + ((current && current.title) || 'KRK-9 Radio');
+}
+function publish() {
+  const msg = { type: 'state', track: current, playing, muted, index,
+                at: Date.now() };
+  if (bc) bc.postMessage(msg);
+}
+async function report(body) {
+  try {
+    await fetch('/api/radio/current', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {}
+}
+async function loadState() {
+  try { state = await (await fetch('/api/radio/state')).json(); }
+  catch (e) { state = { stations: [], active: '', current: {} }; }
+  const saved = (state.current && state.current.track) || tracks()[0] || null;
+  current = saved;
+  index = Math.max(0, tracks().findIndex(t => saved && t.id === saved.id));
+  playing = !!(state.current && state.current.playing);
+}
+
+function playAt(i, autoplay) {
+  const list = tracks();
+  if (!list.length || !ready) return;
+  index = Math.max(0, Math.min(i, list.length - 1));
+  current = list[index];
+  player.loadVideoById(current.id);
+  player.setVolume(muted ? 0 : volume());
+  if (!autoplay) player.pauseVideo();
+  playing = !!autoplay;
+  paint(); publish();
+  report({ track: current, playing });
+}
+function nextTrack() {
+  const len = tracks().length;
+  if (!len) return;
+  if (shuffleOn() && len > 1) {
+    let i = index;
+    while (i === index) i = Math.floor(Math.random() * len);
+    playAt(i, true);
+  } else playAt(index + 1, true);
+}
+
+function onMessage(e) {
+  const d = e.data || {};
+  switch (d.type) {
+    case 'who': publish(); break;
+    case 'load': {
+      const i = tracks().findIndex(t => t.id === d.trackId);
+      if (i >= 0) playAt(i, d.autoplay !== false);
+      break;
+    }
+    case 'play': if (ready) { player.playVideo(); playing = true; paint(); publish(); report({ track: current, playing: true }); } break;
+    case 'pause': if (ready) { player.pauseVideo(); playing = false; paint(); publish(); report({ playing: false }); } break;
+    case 'stop': if (ready) { player.stopVideo(); playing = false; paint(); publish(); report({ playing: false, position: 0 }); } break;
+    case 'next': nextTrack(); break;
+    case 'prev': playAt(index - 1, true); break;
+    case 'mute':
+      muted = !!d.muted;
+      if (ready) player.setVolume(muted ? 0 : volume());
+      paint(); publish();
+      break;
+  }
+}
+if (bc) bc.onmessage = onMessage;
+
+$('play').addEventListener('click', () => {
+  if (!ready) return;
+  if (playing) { player.pauseVideo(); playing = false; report({ playing: false }); }
+  else {
+    if (player.getPlayerState() === -1 || player.getPlayerState() === 5 || player.getPlayerState() === 0) {
+      const target = current || tracks()[index];
+      if (target) { player.loadVideoById(target.id); current = target; }
+    }
+    player.setVolume(muted ? 0 : volume());
+    player.playVideo(); playing = true; report({ track: current, playing: true });
+  }
+  paint(); publish();
+});
+$('stop').addEventListener('click', () => { if (ready) player.stopVideo(); playing = false; paint(); publish(); report({ playing: false }); });
+$('next').addEventListener('click', nextTrack);
+$('prev').addEventListener('click', () => playAt(index - 1, true));
+
+function initPlayer() {
+  player = new YT.Player('ytPlayer', {
+    height: '1', width: '1', videoId: '',
+    playerVars: { playsinline: 1 },
+    events: {
+      onReady: async () => {
+        ready = true;
+        await loadState();
+        paint(); publish();
+        if (current && playing) { player.loadVideoById(current.id); player.setVolume(muted ? 0 : volume()); }
+      },
+      onStateChange: (e) => {
+        if (e.data === YT.PlayerState.ENDED) nextTrack();
+        if (e.data === YT.PlayerState.PLAYING) { playing = true; paint(); publish(); }
+        if (e.data === YT.PlayerState.PAUSED) { playing = false; paint(); publish(); }
+      },
+    },
+  });
+}
+window.onYouTubeIframeAPIReady = initPlayer;
+const api = document.createElement('script');
+api.src = 'https://www.youtube.com/iframe_api';
+document.head.appendChild(api);
+
+paint();
+</script>
+</body>
+</html>

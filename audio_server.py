@@ -1093,6 +1093,7 @@ async def start_audio_server():
     from radio_routes import register_radio_routes
     register_radio_routes(app, cors=cors)
     app.router.add_get('/widgets', lambda r: web.FileResponse('./widgets_page.html'))
+    app.router.add_get('/radio-bg', lambda r: web.FileResponse('./radio_bg.html'))
 
     from iex_routes import register_iex_routes
     register_iex_routes(app, cors=cors)
