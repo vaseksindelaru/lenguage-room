@@ -272,6 +272,7 @@ $('btnMute').addEventListener('click', () => {
 
 // Corneta de la barra: silencio temporal de todo (la radio sigue encendida).
 // Al quitar el silencio se reanuda la reproducción si estaba sonando.
+const isActiveState = (s) => s === 1 || s === 3;  // PLAYING o BUFFERING
 let RESUME_AFTER_UNMUTE = false;
 document.addEventListener('krk9:radiomute', (e) => {
   const muted = !!(e.detail && e.detail.muted);
@@ -279,11 +280,21 @@ document.addEventListener('krk9:radiomute', (e) => {
   $('btnMute').textContent = muted ? '🔇' : '🔊';
   if (!YT_READY) return;
   if (muted) {
-    RESUME_AFTER_UNMUTE = PLAYER.getPlayerState() === YT.PlayerState.PLAYING;
+    RESUME_AFTER_UNMUTE = isActiveState(PLAYER.getPlayerState());
     PLAYER.mute();
   } else {
     PLAYER.unmute();
-    if (RESUME_AFTER_UNMUTE) PLAYER.playVideo();
+    if (RESUME_AFTER_UNMUTE) {
+      PLAYER.playVideo();
+      setTimeout(() => {
+        try {
+          if (PLAYER.isMuted() && CURRENT) {
+            const pos = Math.floor(PLAYER.getCurrentTime() || 0);
+            PLAYER.loadVideoById({ videoId: CURRENT.id, startSeconds: pos });
+          }
+        } catch (err) {}
+      }, 300);
+    }
     RESUME_AFTER_UNMUTE = false;
   }
 });

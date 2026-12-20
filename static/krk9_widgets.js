@@ -218,6 +218,8 @@
 
     // La corneta de la barra silencia temporalmente todo (la radio sigue encendida).
     // Al quitar el silencio se reanuda la reproducción si estaba sonando.
+    // Estados 1 (PLAYING) y 3 (BUFFERING) cuentan como "sonando".
+    const isActiveState = (s) => s === 1 || s === 3;
     let resumeAfterUnmute = false;
     document.addEventListener('krk9:radiomute', (e) => {
         const muted = !!(e.detail && e.detail.muted);
@@ -225,11 +227,23 @@
         if (b) { b.classList.toggle('muted', muted); b.textContent = muted ? '🔇' : '🔊'; }
         if (ytReady && player) {
             if (muted) {
-                resumeAfterUnmute = player.getPlayerState() === YT.PlayerState.PLAYING;
+                resumeAfterUnmute = isActiveState(player.getPlayerState());
                 player.mute();
             } else {
                 player.unmute();
-                if (resumeAfterUnmute) player.playVideo();
+                if (resumeAfterUnmute) {
+                    player.playVideo();
+                    // Algunos navegadores ignoran el unmute del iframe sin gesto
+                    // interno: si sigue mudo, se recarga el vídeo en su posición.
+                    setTimeout(() => {
+                        try {
+                            if (player.isMuted() && current) {
+                                const pos = Math.floor(player.getCurrentTime() || 0);
+                                player.loadVideoById({ videoId: current.id, startSeconds: pos });
+                            }
+                        } catch (err) {}
+                    }, 300);
+                }
                 resumeAfterUnmute = false;
             }
         }
