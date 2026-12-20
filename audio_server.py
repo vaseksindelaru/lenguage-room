@@ -852,6 +852,40 @@ async def dict_image_import_handler(request):
     )
 
 
+# ─── Juego AstroFleet: proxy hacia el servidor del juego (Gemini) ───
+GAME_PROXY_URL = "http://127.0.0.1:8080"
+
+
+async def game_npc_handler(request):
+    return await _game_proxy(request, 'npc')
+
+
+async def game_narrate_handler(request):
+    return await _game_proxy(request, 'narrate')
+
+
+async def _game_proxy(request, tail):
+    body = await request.read()
+    headers = {"Content-Type": request.headers.get("Content-Type", "application/json")}
+    secret = request.headers.get("x-astrofleet-secret")
+    if secret:
+        headers["x-astrofleet-secret"] = secret
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as session:
+            async with session.post(f"{GAME_PROXY_URL}/{tail}", data=body, headers=headers) as resp:
+                return web.Response(
+                    body=await resp.read(),
+                    status=resp.status,
+                    content_type=resp.content_type or 'application/json',
+                )
+    except Exception as e:
+        logger.warning(f"⚠️ AstroFleet proxy no disponible: {e}")
+        return web.json_response(
+            {"error": "El servidor del juego no está activo. Arranca proxy/server.js en el puerto 8080."},
+            status=502,
+        )
+
+
 # ─── Server Setup ──────────────────────────────────────────────────────────
 @web.middleware
 async def no_cache_static_middleware(request, handler):
@@ -1023,6 +1057,9 @@ async def start_audio_server():
 
     # ─── Entry/Page Routes (nuevas páginas) ──────────────────────────
     assistant_route = app.router.add_get('/assistant', lambda r: web.FileResponse("./assistant_page.html"))
+    games_route = app.router.add_get('/games/astrofleet', lambda r: web.FileResponse("./games/astrofleet/index.html"))
+    games_route_slash = app.router.add_get('/games/astrofleet/', lambda r: web.FileResponse("./games/astrofleet/index.html"))
+    games_static = app.router.add_static('/games/astrofleet/', path='./games/astrofleet', name='astrofleet')
     news_route = app.router.add_get('/news', lambda r: web.FileResponse("./news_page.html"))
     dictionary_route = app.router.add_get('/dictionary', lambda r: web.FileResponse("./dictionary_page.html"))
     story_route = app.router.add_get('/story', lambda r: web.FileResponse("./story_page.html"))
@@ -1030,6 +1067,8 @@ async def start_audio_server():
     dict_data_static = app.router.add_static('/dict-data/', path='./dict-data', name='dictdata')
     dict_translate_route = app.router.add_post('/api/dictionary/translate', dict_translate_handler)
     dict_image_route = app.router.add_post('/api/dictionary/import/image', dict_image_import_handler)
+    game_npc_route = app.router.add_post('/api/game/npc', game_npc_handler)
+    game_narrate_route = app.router.add_post('/api/game/narrate', game_narrate_handler)
     rooms_get_route = app.router.add_get('/api/rooms', rooms_get_handler)
     rooms_post_route = app.router.add_post('/api/rooms', rooms_post_handler)
     rooms_delete_route = app.router.add_delete('/api/rooms/{room_id}', rooms_delete_handler)
