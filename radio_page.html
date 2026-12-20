@@ -42,27 +42,42 @@
      área fija, así todos los glifos quedan a la misma altura aunque difieran
      en tamaño. */
   .controls {
-      display: flex; gap: 8px; align-items: stretch;
-      background: #0b0f1e; border: 1px solid #2a2a4a; border-radius: 14px;
-      padding: 7px; width: fit-content;
+      display: flex; gap: 7px; align-items: stretch;
+      background: #0b0f1e; border: 1px solid #2a2a4a; border-radius: 16px;
+      padding: 6px; width: fit-content;
   }
+  /* Controles más bajos, muy redondeados y con relieve de superficie
+     (luz arriba, sombra abajo, hundido al pulsar). */
   .ctl {
       display: inline-flex; align-items: center; justify-content: center;
-      min-width: 52px; height: 40px; padding: 0 16px;
-      border-radius: 10px; border: 1px solid #2a2a4a; background: #12172c;
+      min-width: 50px; height: 34px; padding: 0 16px;
+      border-radius: 13px; border: 1px solid #333d6b;
+      background: linear-gradient(180deg, #1b2240 0%, #131830 100%);
       color: #dbe2ff; font-size: 1rem; line-height: 1; cursor: pointer;
-      transition: background .15s, border-color .15s, color .15s, transform .1s;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 2px 4px rgba(0,0,0,.35);
+      transition: background .15s, border-color .15s, color .15s, transform .1s, box-shadow .1s;
   }
-  .ctl svg { width: 17px; height: 17px; display: block; }
-  .ctl.main svg { width: 20px; height: 20px; }
-  .ctl:hover { border-color: #5865f2; background: #1a2140; }
-  .ctl:active { transform: scale(.97); }
+  .ctl svg { width: 15px; height: 15px; display: block; }
+  .ctl.main svg { width: 18px; height: 18px; }
+  .ctl:hover {
+      border-color: #5865f2; color: #fff;
+      background: linear-gradient(180deg, #252e57 0%, #1a2143 100%);
+  }
+  .ctl:active {
+      transform: translateY(1px);
+      box-shadow: inset 0 2px 5px rgba(0,0,0,.5);
+  }
   .ctl.main {
-      min-width: 96px; height: 40px; padding: 0 28px;
-      background: #5865f2; border-color: #5865f2; color: #fff; font-size: 1.05rem;
-      box-shadow: 0 4px 14px rgba(88,101,242,.35);
+      min-width: 92px; height: 34px; padding: 0 26px;
+      background: linear-gradient(180deg, #6b77f7 0%, #5865f2 55%, #4a56d6 100%);
+      border-color: #6f7af8; color: #fff; font-size: 1.05rem;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 3px 12px rgba(88,101,242,.45);
   }
-  .ctl.main:hover { background: #6572f5; border-color: #6572f5; }
+  .ctl.main:hover {
+      background: linear-gradient(180deg, #7a85fa 0%, #6572f5 55%, #5561e0 100%);
+      border-color: #7a85fa;
+  }
+  .ctl.main:active { box-shadow: inset 0 3px 6px rgba(0,0,0,.35); }
   .ctl.muted { color: #f2a5b0; border-color: #6b2233; }
   .ctl.active-shuf { color: #8fb3ff; border-color: #5865f2; background: rgba(88,101,242,.18); }
   #ytHolder { width: 0; height: 0; overflow: hidden; }

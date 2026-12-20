@@ -46,18 +46,23 @@
                         display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
           .kdw-now .a { color: #7b84a3; font-size: .68rem; margin-top: 2px; }
           /* Controles alargados; icono centrado con flex en un área fija. */
-          .kdw-ctl { display: flex; gap: 5px; justify-content: stretch; align-items: stretch;
-                     background: #0b0f1e; border: 1px solid #2a2a4a; border-radius: 10px; padding: 4px; }
-          .kdw-ctl button { flex: 1; min-width: 0; height: 30px; padding: 0 6px;
-                            background: #12172c; border: 1px solid #2a2a4a; color: #dbe2ff;
-                            border-radius: 7px; cursor: pointer; font-size: .74rem; line-height: 1;
+          .kdw-ctl { display: flex; gap: 4px; justify-content: stretch; align-items: stretch;
+                     background: #0b0f1e; border: 1px solid #2a2a4a; border-radius: 12px; padding: 4px; }
+          .kdw-ctl button { flex: 1; min-width: 0; height: 25px; padding: 0 5px;
+                            background: linear-gradient(180deg, #1b2240 0%, #131830 100%);
+                            border: 1px solid #333d6b; color: #dbe2ff;
+                            border-radius: 9px; cursor: pointer; font-size: .74rem; line-height: 1;
                             display: inline-flex; align-items: center; justify-content: center;
-                            transition: background .15s, border-color .15s; }
-          .kdw-ctl button.main { flex: 1.6; background: #5865f2; border-color: #5865f2; color: #fff; font-size: .82rem; }
-          .kdw-ctl button svg { width: 13px; height: 13px; display: block; }
-          .kdw-ctl button.main svg { width: 15px; height: 15px; }
-          .kdw-ctl button:hover { border-color: #5865f2; background: #1a2140; }
-          .kdw-ctl button.main:hover { background: #6572f5; }
+                            box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 1px 3px rgba(0,0,0,.35);
+                            transition: background .15s, border-color .15s, box-shadow .1s; }
+          .kdw-ctl button.main { flex: 1.6; color: #fff;
+                                 background: linear-gradient(180deg, #6b77f7 0%, #5865f2 55%, #4a56d6 100%);
+                                 border-color: #6f7af8;
+                                 box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 2px 8px rgba(88,101,242,.4); }
+          .kdw-ctl button svg { width: 12px; height: 12px; display: block; }
+          .kdw-ctl button.main svg { width: 14px; height: 14px; }
+          .kdw-ctl button:hover { border-color: #5865f2; }
+          .kdw-ctl button:active { box-shadow: inset 0 2px 4px rgba(0,0,0,.5); transform: translateY(1px); }
           .kdw-ctl button.muted { color: #f2a5b0; border-color: #6b2233; }
           .kdw-ctl button.on { color: #8fb3ff; border-color: #5865f2; background: rgba(88,101,242,.18); }
           .kdw canvas { width: 100%; height: 64px; display: block; background: #0b0f1e; border-radius: 8px; }
