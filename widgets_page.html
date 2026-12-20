@@ -34,6 +34,8 @@
   <div class="subtitle">Attach in screen: cada tarjeta con un proceso vivo puede flotar sobre tu escritorio mientras trabajas en otros proyectos.</div>
   <div class="grid" id="grid"></div>
 
+  <div style="margin-top:12px"><button class="btn secondary" id="btnResetPos">↺ Restablecer posiciones de los widgets</button></div>
+
   <div class="dock-preview">
     <span class="lbl">Vista previa del botón de radio (esquina superior derecha):</span>
     <button class="dock-btn" id="previewMute" title="Silenciar radio">🔊</button>
@@ -75,6 +77,10 @@ function render() {
 document.getElementById('previewMute').addEventListener('click', () => {
   window.KRK9Widgets.toggle('radio');
   render();
+});
+document.getElementById('btnResetPos').addEventListener('click', () => {
+  try { localStorage.removeItem('krk9_desktop_widget_pos'); } catch (e) {}
+  location.reload();
 });
 render();
 </script>

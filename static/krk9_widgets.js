@@ -26,14 +26,17 @@
         const s = document.createElement('style');
         s.id = 'kdw-styles';
         s.textContent = `
-          .kdw-stack { position: fixed; right: 14px; bottom: 86px; z-index: 990;
-                       display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
+          .kdw-stack { position: static; z-index: 990; }
           .kdw { background: rgba(16,21,43,.97); border: 1px solid #3b4275; border-radius: 12px;
                  box-shadow: 0 10px 28px rgba(0,0,0,.45); color: #dbe2ff; width: 260px;
-                 font-family: Inter, system-ui, sans-serif; font-size: .78rem; overflow: hidden; }
+                 font-family: Inter, system-ui, sans-serif; font-size: .78rem; overflow: hidden;
+                 position: fixed; z-index: 990; touch-action: none; }
+          .kdw.dragging { box-shadow: 0 16px 40px rgba(0,0,0,.6); border-color: #5865f2; opacity: .96; }
           .kdw-head { display: flex; align-items: center; gap: 6px; padding: 7px 10px;
                       background: rgba(88,101,242,.12); border-bottom: 1px solid #2a3157;
-                      font-weight: 700; font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: #9aa4c0; }
+                      font-weight: 700; font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: #9aa4c0;
+                      cursor: grab; user-select: none; }
+          .kdw-head:active { cursor: grabbing; }
           .kdw-head .x { margin-left: auto; background: none; border: none; color: #889; cursor: pointer; font-size: .8rem; }
           .kdw-head .x:hover { color: #f2a5b0; }
           .kdw-body { padding: 9px 10px; }
@@ -78,6 +81,57 @@
         }
     }
 
+    // ─── Posiciones movibles ──────────────────────────────────
+    const POS_KEY = 'krk9_desktop_widget_pos';
+    const ORDER = ['radio', 'charts', 'notifications'];
+    function readPositions() {
+        try { return JSON.parse(localStorage.getItem(POS_KEY) || '{}') || {}; } catch (e) { return {}; }
+    }
+    function writePositions(p) {
+        try { localStorage.setItem(POS_KEY, JSON.stringify(p)); } catch (e) {}
+    }
+    function defaultPos(id) {
+        const w = 260, h = 200;
+        const i = Math.max(0, ORDER.indexOf(id));
+        const top = Math.max(70, window.innerHeight - 86 - (i + 1) * (h + 10) + (ORDER.length - 1 - i) * 0);
+        return { left: Math.max(8, window.innerWidth - w - 14), top };
+    }
+    function place(el, id) {
+        const saved = readPositions()[id];
+        const pos = saved || defaultPos(id);
+        el.style.left = clamp(pos.left, 0, window.innerWidth - 60) + 'px';
+        el.style.top = clamp(pos.top, 0, window.innerHeight - 40) + 'px';
+    }
+    function clamp(v, a, b) { return Math.min(Math.max(Number(v) || 0, a), Math.max(a, b)); }
+
+    function makeDraggable(el, id) {
+        const head = el.querySelector('.kdw-head');
+        place(el, id);
+        head.addEventListener('pointerdown', (e) => {
+            if (e.target.closest('button')) return;  // el ✕ no arrastra
+            const r = el.getBoundingClientRect();
+            const dx = e.clientX - r.left, dy = e.clientY - r.top;
+            el.classList.add('dragging');
+            try { head.setPointerCapture(e.pointerId); } catch (err) { /* puntero sintético o ya liberado */ }
+            const move = (ev) => {
+                el.style.left = clamp(ev.clientX - dx, 0, window.innerWidth - 100) + 'px';
+                el.style.top = clamp(ev.clientY - dy, 0, window.innerHeight - 36) + 'px';
+            };
+            const up = () => {
+                el.classList.remove('dragging');
+                head.removeEventListener('pointermove', move);
+                head.removeEventListener('pointerup', up);
+                head.removeEventListener('pointercancel', up);
+                const p = readPositions();
+                p[id] = { left: parseInt(el.style.left, 10), top: parseInt(el.style.top, 10) };
+                writePositions(p);
+            };
+            head.addEventListener('pointermove', move);
+            head.addEventListener('pointerup', up);
+            head.addEventListener('pointercancel', up);
+        });
+    }
+
     function panel(id, title, icon) {
         let el = document.getElementById('kdw-' + id);
         if (!el) {
@@ -88,6 +142,7 @@
                 <button class="x" title="Apagar widget" data-off="${id}">✕</button></div>
                 <div class="kdw-body"></div>`;
             stack.appendChild(el);
+            makeDraggable(el, id);
             el.querySelector('[data-off]').addEventListener('click', () => toggle(id, false));
         }
         return el.querySelector('.kdw-body');
