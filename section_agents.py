@@ -315,8 +315,11 @@ def meeting(sections_filter: list | None = None) -> dict:
     local = _local_challenges()
     # Los retos de KRK-9 y los del calendario se juntan sin duplicar.
     cal = agenda.get("challenges") or []
-    seen = {(c.get("title") or "").lower() for c in cal}
-    merged = local + [c for c in cal if ((c.get("title") or "").replace("Reto: ", "").lower() not in seen)]
+    def _key(t: str) -> str:
+        t = (t or "").strip().lower()
+        return t[5:].strip() if t.startswith("reto:") else t
+    seen = {_key(c.get("title")) for c in local}
+    merged = local + [c for c in cal if _key(c.get("title")) not in seen]
     return {
         "at": _now(), "health": overall, "counts": counts,
         "reports": reports, "pending": pending, "questions": questions,
