@@ -1101,6 +1101,10 @@ async def start_audio_server():
     from assistant_routes import register_assistant_routes
     register_assistant_routes(app, cors=cors)
 
+    # ─── Agentes de sección y reunión del Puente ──────────────────────
+    from agents_routes import register_agents_routes
+    register_agents_routes(app, cors=cors)
+
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, '0.0.0.0', 8081)

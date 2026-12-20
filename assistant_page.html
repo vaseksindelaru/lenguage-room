@@ -174,6 +174,7 @@
     </div>
     <div class="tabs">
       <button class="tab-btn active" data-tab="chat">💬 Chat</button>
+      <button class="tab-btn" data-tab="meeting">🗓 Reunión</button>
       <button class="tab-btn" data-tab="memory">🧠 Memoria</button>
       <button class="tab-btn" data-tab="harness">📮 Recados</button>
       <button class="tab-btn" data-tab="settings">⚙️ Ajustes</button>
@@ -188,6 +189,23 @@
       <button class="btn secondary" id="btnClear" title="Limpiar hilo local">🧹</button>
       <textarea id="input" rows="1" placeholder="Escribe, usa /ayuda o @hermes <orden>…"></textarea>
       <button class="btn" id="btnSend">Enviar ➤</button>
+    </div>
+  </section>
+
+  <!-- REUNIÓN: cada sección reporta su estado; el orquestador resume -->
+  <section class="panel" id="tab-meeting">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      <button class="btn" id="meetRun">🗓 Convocar la reunión</button>
+      <span id="meetSummary" style="color:#8a93b5;font-size:.8rem"></span>
+    </div>
+    <div id="meetReports" class="grid-2"></div>
+    <div class="card" style="margin-top:12px">
+      <h3>Propuestas del orquestador</h3>
+      <div id="meetQuestions" style="font-size:.82rem;color:#aab2cf">Convocar la reunión para ver qué falta en cada sección.</div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h3>Diario de decisiones</h3>
+      <div id="meetJournal" style="font-size:.8rem;color:#8a93b5">Aún no hay decisiones anotadas.</div>
     </div>
   </section>
 
@@ -297,11 +315,81 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'meeting') loadMeeting();
     if (btn.dataset.tab === 'memory') loadMemory();
     if (btn.dataset.tab === 'harness') loadHarness();
     if (btn.dataset.tab === 'settings') loadSettings();
   });
 });
+
+// ─── Reunión: agentes de sección ─────────────────────────────
+const HEALTH_COLORS = { ok: '#22c55e', warn: '#f59e0b', error: '#ef4444', off: '#64748b' };
+
+async function loadMeeting() {
+  document.getElementById('meetRun').onclick = runMeeting;
+  await loadJournal();
+}
+async function runMeeting() {
+  const btn = document.getElementById('meetRun');
+  btn.disabled = true;
+  document.getElementById('meetSummary').textContent = 'Reuniendo informes…';
+  let data;
+  try {
+    const r = await fetch('/api/agents/meeting', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    data = (await r.json()).meeting;
+  } catch (e) {
+    document.getElementById('meetSummary').textContent = 'No se pudo convocar la reunión';
+    btn.disabled = false;
+    return;
+  }
+  const c = data.counts || {};
+  document.getElementById('meetSummary').innerHTML =
+    `<span style="color:${HEALTH_COLORS[data.health] || '#8a93b5'}">●</span> ` +
+    `${data.reports.length} secciones · ok ${c.ok || 0} · aviso ${c.warn || 0} · error ${c.error || 0}`;
+  document.getElementById('meetReports').innerHTML = data.reports.map(r => {
+    const m = Object.entries(r.metrics || {}).map(([k, v]) =>
+      `<div style="display:flex;justify-content:space-between;gap:8px"><span style="color:#7b84a3">${esc(k)}</span><span>${esc(typeof v === 'object' ? JSON.stringify(v) : String(v))}</span></div>`).join('');
+    const pend = (r.pending || []).map(p => `<div style="color:#f59e0b">⚠ ${esc(p)}</div>`).join('');
+    return `<div class="card">
+      <h3 style="display:flex;justify-content:space-between;align-items:center">
+        <span>${esc(r.label)}</span>
+        <span style="color:${HEALTH_COLORS[r.health] || '#8a93b5'}">●</span>
+      </h3>
+      <div style="font-size:.76rem;line-height:1.6">${m}${pend}</div>
+    </div>`;
+  }).join('');
+  const qs = (data.questions || []).map(q =>
+    `<div style="display:flex;gap:8px;align-items:flex-start;margin:6px 0">
+       <span>❓ ${esc(q)}</span>
+     </div>`).join('');
+  document.getElementById('meetQuestions').innerHTML = qs ||
+    'Nada pendiente: todas las secciones están bien.';
+
+  // El orquestador (el propio asistente) resume la reunión en el chat.
+  const lines = data.reports.map(r => `${r.label}: ${r.health}` + ((r.pending || []).length ? ` (${r.pending.join('; ')})` : '')).join('\n');
+  // Se escribe en el chat y se envía con el flujo normal de la página.
+  const chatTab = document.querySelector('.tab-btn[data-tab="chat"]');
+  if (chatTab) chatTab.click();
+  const inp = document.getElementById('input');
+  if (inp) {
+    inp.value = `Resume esta reunión de mis secciones y propone máx. 3 decisiones concretas:\n${lines}`;
+    send();
+  }
+  btn.disabled = false;
+  await loadJournal();
+}
+async function loadJournal() {
+  try {
+    const r = await fetch('/api/agents/decisions?limit=10');
+    const list = (await r.json()).decisions || [];
+    document.getElementById('meetJournal').innerHTML = list.length ? list.map(d =>
+      `<div style="margin:6px 0;padding-bottom:6px;border-bottom:1px solid #1e2542">
+         <b>${esc(d.section)}</b> · ${esc(d.decision)}
+         ${d.reason ? `<div style="color:#7b84a3">${esc(d.reason)}</div>` : ''}
+         <div style="color:#4d5573;font-size:.7rem">${esc((d.at || '').slice(0, 16).replace('T', ' '))} · ${esc(d.approved_by || '')}</div>
+       </div>`).join('') : 'Aún no hay decisiones anotadas.';
+  } catch (e) {}
+}
 
 function renderMsg(role, text, opts = {}) {
   const div = document.createElement('div');
