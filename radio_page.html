@@ -38,12 +38,31 @@
   .now img { width: 76px; height: 76px; border-radius: 10px; object-fit: cover; background: #0f0f1a; }
   .now .t { font-weight: 700; font-size: 1rem; line-height: 1.3; }
   .now .a { color: #98a0b8; font-size: .8rem; margin-top: 3px; }
-  .controls { display: flex; gap: 8px; align-items: center; }
-  .ctl { width: 42px; height: 42px; border-radius: 50%; border: 1px solid #2a2a4a; background: #0f0f1a; color: #dbe2ff; font-size: 1rem; cursor: pointer;
-         display: inline-flex; align-items: center; justify-content: center; padding: 0; line-height: 1; }
-  .ctl.main { width: 54px; height: 54px; background: #5865f2; border-color: #5865f2; color: #fff; font-size: 1.2rem;
-               display: inline-flex; align-items: center; justify-content: center; }
-  .ctl:hover { border-color: #5865f2; }
+  /* Controles alargados (píldora). El icono se centra con flex dentro de un
+     área fija, así todos los glifos quedan a la misma altura aunque difieran
+     en tamaño. */
+  .controls {
+      display: flex; gap: 8px; align-items: stretch;
+      background: #0b0f1e; border: 1px solid #2a2a4a; border-radius: 14px;
+      padding: 7px; width: fit-content;
+  }
+  .ctl {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 52px; height: 40px; padding: 0 16px;
+      border-radius: 10px; border: 1px solid #2a2a4a; background: #12172c;
+      color: #dbe2ff; font-size: 1rem; line-height: 1; cursor: pointer;
+      transition: background .15s, border-color .15s, color .15s, transform .1s;
+  }
+  .ctl svg { width: 17px; height: 17px; display: block; }
+  .ctl.main svg { width: 20px; height: 20px; }
+  .ctl:hover { border-color: #5865f2; background: #1a2140; }
+  .ctl:active { transform: scale(.97); }
+  .ctl.main {
+      min-width: 96px; height: 40px; padding: 0 28px;
+      background: #5865f2; border-color: #5865f2; color: #fff; font-size: 1.05rem;
+      box-shadow: 0 4px 14px rgba(88,101,242,.35);
+  }
+  .ctl.main:hover { background: #6572f5; border-color: #6572f5; }
   .ctl.muted { color: #f2a5b0; border-color: #6b2233; }
   .ctl.active-shuf { color: #8fb3ff; border-color: #5865f2; background: rgba(88,101,242,.18); }
   #ytHolder { width: 0; height: 0; overflow: hidden; }
@@ -101,11 +120,11 @@
       </div>
     </div>
     <div class="controls">
-      <button class="ctl" id="btnPrev" title="Anterior">⏮</button>
-      <button class="ctl main" id="btnPlay" title="Reproducir / pausa">▶</button>
-      <button class="ctl" id="btnStop" title="Detener">⏹</button>
-      <button class="ctl" id="btnNext" title="Siguiente">⏭</button>
-      <button class="ctl" id="btnShuffle" title="Reproducción aleatoria">🔀</button>
+      <button class="ctl" id="btnPrev" title="Anterior" aria-label="Anterior"></button>
+      <button class="ctl main" id="btnPlay" title="Reproducir / pausa" aria-label="Reproducir o pausar"></button>
+      <button class="ctl" id="btnStop" title="Detener" aria-label="Detener"></button>
+      <button class="ctl" id="btnNext" title="Siguiente" aria-label="Siguiente"></button>
+      <button class="ctl" id="btnShuffle" title="Reproducción aleatoria" aria-label="Reproducción aleatoria"></button>
     </div>
     <div id="ytHolder"><div id="ytPlayer"></div></div>
     <h2 style="font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:#8a93b5;margin-top:6px">Lista de la estación</h2>
@@ -118,6 +137,15 @@
 <script src="/static/nav.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
+const ICONS = {
+  prev: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="2.5" height="14" rx="1"/><path d="M20 5v14L8 12z"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 4.5v15L20 12z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+  next: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 5v14l12-7z"/><rect x="16.5" y="5" width="2.5" height="14" rx="1"/></svg>',
+  shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l10 10h3"/><path d="M4 17h3L17 7h3"/><path d="M17 4l3 3-3 3"/><path d="M17 14l3 3-3 3"/></svg>',
+};
+const icon = (name) => ICONS[name] || '';
 let STATE = { stations: [], active: '', current: {} };
 let PLAYER = null, YT_READY = false, CURRENT = null, AUTOPLAY = false;
 
@@ -230,7 +258,18 @@ function showNow(t) {
   $('nowArtist').textContent = t.artist || '';
   document.title = '▶ ' + (t.title || 'Radio') + ' · KRK-9 Radio';
 }
-function setPlayIcon(playing) { $('btnPlay').textContent = playing ? '⏸' : '▶'; }
+function setPlayIcon(playing) {
+  $('btnPlay').innerHTML = icon(playing ? 'pause' : 'play');
+  $('btnPlay').title = playing ? 'Pausa' : 'Reproducir';
+}
+function paintControls() {
+  $('btnPrev').innerHTML = icon('prev');
+  $('btnStop').innerHTML = icon('stop');
+  $('btnNext').innerHTML = icon('next');
+  $('btnShuffle').innerHTML = icon('shuffle');
+  setPlayIcon(false);
+}
+paintControls();
 function next() {
   const st = activeStation();
   const tracks = (st && st.tracks) || [];

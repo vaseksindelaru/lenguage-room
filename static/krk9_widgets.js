@@ -45,15 +45,19 @@
           .kdw-now .t { font-weight: 600; font-size: .76rem; line-height: 1.25;
                         display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
           .kdw-now .a { color: #7b84a3; font-size: .68rem; margin-top: 2px; }
-          .kdw-ctl { display: flex; gap: 6px; justify-content: center; }
-          .kdw-ctl { align-items: center; }
-          .kdw-ctl button { background: #0f0f1a; border: 1px solid #2a2a4a; color: #dbe2ff;
-                            border-radius: 50%; width: 30px; height: 30px; cursor: pointer; font-size: .72rem;
+          /* Controles alargados; icono centrado con flex en un área fija. */
+          .kdw-ctl { display: flex; gap: 5px; justify-content: stretch; align-items: stretch;
+                     background: #0b0f1e; border: 1px solid #2a2a4a; border-radius: 10px; padding: 4px; }
+          .kdw-ctl button { flex: 1; min-width: 0; height: 30px; padding: 0 6px;
+                            background: #12172c; border: 1px solid #2a2a4a; color: #dbe2ff;
+                            border-radius: 7px; cursor: pointer; font-size: .74rem; line-height: 1;
                             display: inline-flex; align-items: center; justify-content: center;
-                            padding: 0; line-height: 1; }
-          .kdw-ctl button.main { background: #5865f2; border-color: #5865f2; color: #fff; width: 36px; height: 36px; font-size: .85rem;
-                                  display: inline-flex; align-items: center; justify-content: center; }
-          .kdw-ctl button:hover { border-color: #5865f2; }
+                            transition: background .15s, border-color .15s; }
+          .kdw-ctl button.main { flex: 1.6; background: #5865f2; border-color: #5865f2; color: #fff; font-size: .82rem; }
+          .kdw-ctl button svg { width: 13px; height: 13px; display: block; }
+          .kdw-ctl button.main svg { width: 15px; height: 15px; }
+          .kdw-ctl button:hover { border-color: #5865f2; background: #1a2140; }
+          .kdw-ctl button.main:hover { background: #6572f5; }
           .kdw-ctl button.muted { color: #f2a5b0; border-color: #6b2233; }
           .kdw-ctl button.on { color: #8fb3ff; border-color: #5865f2; background: rgba(88,101,242,.18); }
           .kdw canvas { width: 100%; height: 64px; display: block; background: #0b0f1e; border-radius: 8px; }
@@ -171,6 +175,17 @@
     let radioState = null, player = null, ytReady = false, current = null;
     const YT_API = 'https://www.youtube.com/iframe_api';
 
+    // Iconos SVG: misma geometría y caja para todos, así el centrado es exacto.
+    const SVG_ICONS = {
+        prev: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="2.5" height="14" rx="1"/><path d="M20 5v14L8 12z"/></svg>',
+        play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 4.5v15L20 12z"/></svg>',
+        pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></svg>',
+        stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+        next: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 5v14l12-7z"/><rect x="16.5" y="5" width="2.5" height="14" rx="1"/></svg>',
+        shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l10 10h3"/><path d="M4 17h3L17 7h3"/><path d="M17 4l3 3-3 3"/><path d="M17 14l3 3-3 3"/></svg>',
+    };
+    const svgIcon = (name) => SVG_ICONS[name] || '';
+
     function buildRadio() {
         const body = panel('radio', 'Radio', '📻');
         body.innerHTML = `
@@ -178,11 +193,11 @@
             <div style="min-width:0"><div class="t" id="kdw-r-title">Sin canción</div>
             <div class="a" id="kdw-r-artist"></div></div></div>
           <div class="kdw-ctl">
-            <button id="kdw-r-prev" title="Anterior">⏮</button>
-            <button id="kdw-r-play" class="main" title="Reproducir / pausa">▶</button>
-            <button id="kdw-r-stop" title="Detener">⏹</button>
-            <button id="kdw-r-next" title="Siguiente">⏭</button>
-            <button id="kdw-r-shuffle" title="Reproducción aleatoria">🔀</button>
+            <button id="kdw-r-prev" title="Anterior" aria-label="Anterior">${svgIcon('prev')}</button>
+            <button id="kdw-r-play" class="main" title="Reproducir / pausa" aria-label="Reproducir o pausar">${svgIcon('play')}</button>
+            <button id="kdw-r-stop" title="Detener" aria-label="Detener">${svgIcon('stop')}</button>
+            <button id="kdw-r-next" title="Siguiente" aria-label="Siguiente">${svgIcon('next')}</button>
+            <button id="kdw-r-shuffle" title="Reproducción aleatoria" aria-label="Reproducción aleatoria">${svgIcon('shuffle')}</button>
           </div>
           <div id="kdw-r-holder" style="width:0;height:0;overflow:hidden"><div id="kdw-r-player"></div></div>`;
         document.getElementById('kdw-r-play').addEventListener('click', () => {
@@ -192,7 +207,7 @@
         });
         document.getElementById('kdw-r-stop').addEventListener('click', () => {
             if (ytReady) player.stopVideo();
-            document.getElementById('kdw-r-play').textContent = '▶';
+            document.getElementById('kdw-r-play').innerHTML = svgIcon('play');
             report({ playing: false, position: 0 });
         });
         document.getElementById('kdw-r-next').addEventListener('click', nextTrack);
@@ -280,9 +295,10 @@
             events: {
                 onReady: () => { ytReady = true; if (radioState && radioState.current) applySaved(); },
                 onStateChange: (e) => {
+                    const b = document.getElementById('kdw-r-play');
                     if (e.data === YT.PlayerState.ENDED) nextTrack();
-                    if (e.data === YT.PlayerState.PLAYING) document.getElementById('kdw-r-play').textContent = '⏸';
-                    if (e.data === YT.PlayerState.PAUSED) document.getElementById('kdw-r-play').textContent = '▶';
+                    if (e.data === YT.PlayerState.PLAYING && b) { b.innerHTML = svgIcon('pause'); b.title = 'Pausa'; }
+                    if (e.data === YT.PlayerState.PAUSED && b) { b.innerHTML = svgIcon('play'); b.title = 'Reproducir'; }
                 },
             },
         });
