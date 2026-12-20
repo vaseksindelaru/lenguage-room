@@ -187,8 +187,7 @@
         document.getElementById('kdw-r-play').addEventListener('click', () => {
             if (!current) { playIndex(0, true); return; }
             if (!ytReady) { return; }
-            if (player.getPlayerState() === YT.PlayerState.PLAYING) { player.pauseVideo(); }
-            else { player.playVideo(); }
+            resumeOrPlay();
         });
         document.getElementById('kdw-r-stop').addEventListener('click', () => {
             if (ytReady) player.stopVideo();
@@ -199,11 +198,12 @@
         document.getElementById('kdw-r-prev').addEventListener('click', prevTrack);
         document.getElementById('kdw-r-mute').addEventListener('click', () => {
             if (!ytReady) return;
-            const m = !player.isMuted();
-            m ? player.mute() : player.unmute();
-            const b = document.getElementById('kdw-r-mute');
-            b.classList.toggle('muted', m); b.textContent = m ? '🔇' : '🔊';
-            report({ muted: m });
+            let muted = false;
+            try { muted = !!JSON.parse(localStorage.getItem('krk9_radio_muted') || 'false'); } catch (e) {}
+            muted = !muted;
+            try { localStorage.setItem('krk9_radio_muted', JSON.stringify(muted)); } catch (e) {}
+            document.dispatchEvent(new CustomEvent('krk9:radiomute', { detail: { muted } }));
+            report({ muted });
         });
         if (!window.YT || !window.YT.Player) {
             if (!document.getElementById('kdw-yt-api')) {
@@ -218,37 +218,65 @@
 
     // La corneta de la barra silencia temporalmente todo (la radio sigue encendida).
     // Al quitar el silencio se reanuda la reproducción si estaba sonando.
-    // Estados 1 (PLAYING) y 3 (BUFFERING) cuentan como "sonando".
-    const isActiveState = (s) => s === 1 || s === 3;
-    let resumeAfterUnmute = false;
+    // ─── Silencio temporal (corneta de la barra) ─────────────
+    // No se usa mute() del iframe: tras desmutear, YouTube a veces deja el
+    // reproductor muerto. En su lugar se BAJA EL VOLUMEN a 0 y se sube al
+    // quitar el silencio, reanudando la reproducción si estaba sonando.
+    const isActiveState = (s) => s === 1 || s === 3;  // PLAYING o BUFFERING
+    const VOL_KEY = 'krk9_radio_volume';
+    function savedVolume() {
+        try {
+            const v = JSON.parse(localStorage.getItem(VOL_KEY) || 'null');
+            return typeof v === 'number' && v > 0 ? v : 80;
+        } catch (e) { return 80; }
+    }
+    let wantPlaying = false;   // reproducción deseada mientras dura el silencio
+
+    function parkCurrent() {
+        // Deja el vídeo cargado en su minuto exacto y en pausa (listo para play).
+        try {
+            if (!current) return;
+            const pos = Math.floor(player.getCurrentTime() || 0);
+            player.loadVideoById({ videoId: current.id, startSeconds: pos });
+            player.pauseVideo();
+        } catch (err) {}
+    }
+
     document.addEventListener('krk9:radiomute', (e) => {
         const muted = !!(e.detail && e.detail.muted);
         const b = document.getElementById('kdw-r-mute');
         if (b) { b.classList.toggle('muted', muted); b.textContent = muted ? '🔇' : '🔊'; }
         if (ytReady && player) {
-            if (muted) {
-                resumeAfterUnmute = isActiveState(player.getPlayerState());
-                player.mute();
-            } else {
-                player.unmute();
-                if (resumeAfterUnmute) {
-                    player.playVideo();
-                    // Algunos navegadores ignoran el unmute del iframe sin gesto
-                    // interno: si sigue mudo, se recarga el vídeo en su posición.
-                    setTimeout(() => {
-                        try {
-                            if (player.isMuted() && current) {
-                                const pos = Math.floor(player.getCurrentTime() || 0);
-                                player.loadVideoById({ videoId: current.id, startSeconds: pos });
-                            }
-                        } catch (err) {}
-                    }, 300);
+            try {
+                if (muted) {
+                    wantPlaying = isActiveState(player.getPlayerState());
+                    player.setVolume(0);
+                } else {
+                    player.setVolume(savedVolume());
+                    if (wantPlaying) player.playVideo();
+                    wantPlaying = false;
                 }
-                resumeAfterUnmute = false;
-            }
+            } catch (err) {}
         }
         try { localStorage.setItem('krk9_radio_muted', JSON.stringify(muted)); } catch (err) {}
     });
+
+    // Botón play del widget: si el reproductor estaba en silencio por la corneta,
+    // primero se quita el silencio; si el iframe no responde, recarga y reproduce.
+    function resumeOrPlay() {
+        let muted = false;
+        try { muted = !!JSON.parse(localStorage.getItem('krk9_radio_muted') || 'false'); } catch (e) {}
+        if (muted) {
+            try { localStorage.setItem('krk9_radio_muted', 'false'); } catch (e) {}
+            document.dispatchEvent(new CustomEvent('krk9:radiomute', { detail: { muted: false } }));
+        }
+        try {
+            const st = player.getPlayerState();
+            if (st === 1) { player.pauseVideo(); }
+            else if (st === 2 || st === 5 || st === 0) { player.playVideo(); }
+            else { player.setVolume(savedVolume()); player.playVideo(); }
+        } catch (err) { parkCurrent(); }
+    }
 
     function initRadioPlayer() {
         if (ytReady || !document.getElementById('kdw-r-player')) return;

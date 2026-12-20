@@ -250,9 +250,11 @@ async function report(body) {
 $('btnPlay').addEventListener('click', () => {
   if (!CURRENT) { playIndex(0, true); return; }
   if (!YT_READY) { toast('Reproductor aún cargando…'); return; }
+  // Si estaba silenciado por la corneta, primero se quita el silencio.
+  if (isMasterMuted()) setMasterMuted(false);
   const s = PLAYER.getPlayerState();
   if (s === YT.PlayerState.PLAYING) { PLAYER.pauseVideo(); setPlayIcon(false); report({ playing: false }); }
-  else { PLAYER.playVideo(); setPlayIcon(true); report({ playing: true }); }
+  else { PLAYER.setVolume(savedVolume()); PLAYER.playVideo(); setPlayIcon(true); report({ playing: true }); }
 });
 $('btnStop').addEventListener('click', () => {
   if (YT_READY) { PLAYER.stopVideo(); setPlayIcon(false); }
@@ -263,10 +265,8 @@ $('btnNext').addEventListener('click', next);
 $('btnPrev').addEventListener('click', prev);
 $('btnMute').addEventListener('click', () => {
   if (!YT_READY) return;
-  const muted = !PLAYER.isMuted();
-  muted ? PLAYER.mute() : PLAYER.unmute();
-  $('btnMute').classList.toggle('muted', muted);
-  $('btnMute').textContent = muted ? '🔇' : '🔊';
+  const muted = !isMasterMuted();
+  setMasterMuted(muted);
   report({ muted });
 });
 
@@ -274,29 +274,36 @@ $('btnMute').addEventListener('click', () => {
 // Al quitar el silencio se reanuda la reproducción si estaba sonando.
 const isActiveState = (s) => s === 1 || s === 3;  // PLAYING o BUFFERING
 let RESUME_AFTER_UNMUTE = false;
+const VOL_KEY = 'krk9_radio_volume';
+function savedVolume() {
+  try {
+    const v = JSON.parse(localStorage.getItem(VOL_KEY) || 'null');
+    return typeof v === 'number' && v > 0 ? v : 80;
+  } catch (e) { return 80; }
+}
+function isMasterMuted() {
+  try { return !!JSON.parse(localStorage.getItem('krk9_master_muted') || 'false'); } catch (e) { return false; }
+}
+function setMasterMuted(muted) {
+  try { localStorage.setItem('krk9_master_muted', JSON.stringify(muted)); } catch (e) {}
+  document.dispatchEvent(new CustomEvent('krk9:radiomute', { detail: { muted } }));
+}
+// Silencio por volumen (no mute): tras desmutear, YouTube deja el reproductor muerto a veces.
 document.addEventListener('krk9:radiomute', (e) => {
   const muted = !!(e.detail && e.detail.muted);
   $('btnMute').classList.toggle('muted', muted);
   $('btnMute').textContent = muted ? '🔇' : '🔊';
   if (!YT_READY) return;
-  if (muted) {
-    RESUME_AFTER_UNMUTE = isActiveState(PLAYER.getPlayerState());
-    PLAYER.mute();
-  } else {
-    PLAYER.unmute();
-    if (RESUME_AFTER_UNMUTE) {
-      PLAYER.playVideo();
-      setTimeout(() => {
-        try {
-          if (PLAYER.isMuted() && CURRENT) {
-            const pos = Math.floor(PLAYER.getCurrentTime() || 0);
-            PLAYER.loadVideoById({ videoId: CURRENT.id, startSeconds: pos });
-          }
-        } catch (err) {}
-      }, 300);
+  try {
+    if (muted) {
+      RESUME_AFTER_UNMUTE = isActiveState(PLAYER.getPlayerState());
+      PLAYER.setVolume(0);
+    } else {
+      PLAYER.setVolume(savedVolume());
+      if (RESUME_AFTER_UNMUTE) PLAYER.playVideo();
+      RESUME_AFTER_UNMUTE = false;
     }
-    RESUME_AFTER_UNMUTE = false;
-  }
+  } catch (err) {}
 });
 
 // ─── Estaciones y contenido ─────────────────────────────────
