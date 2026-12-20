@@ -26,13 +26,13 @@
         ],
         [
             { id: 'assistant',  label: '🦜 Puente',     href: '/assistant' },
-            { id: 'library',    label: '📚 Library',    href: '#', disabled: true },
+            { id: 'library',    label: '📚 Library',    href: '/library' },
             { id: 'games',      label: '🎮 Games',      href: '/games/astrofleet' },
         ],
     ];
 
     // Módulos con variedad: al pasar el cursor despliegan su lista real + «Crear».
-    const WITH_SUBMENU = new Set(['projects', 'ideas', 'news', 'briefing', 'story', 'chat', 'charts', 'dictionary', 'calendar', 'mail', 'games']);
+    const WITH_SUBMENU = new Set(['projects', 'ideas', 'news', 'briefing', 'story', 'chat', 'charts', 'dictionary', 'calendar', 'mail', 'games', 'library']);
 
     function injectStyles() {
         if (document.getElementById('krk9-nav-styles')) return;

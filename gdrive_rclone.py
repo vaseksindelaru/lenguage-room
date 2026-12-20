@@ -455,6 +455,7 @@ def import_file(
             "file_id": fid,
             "name": final_name,
             "content": text,
+            "raw_bytes": raw,
             "size": fsize,
             "mime_type": mime,
             "url": _drive_url(fid, mime) if fid else "",

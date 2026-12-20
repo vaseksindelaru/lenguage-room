@@ -21,6 +21,7 @@
         calendar: { title: 'Calendar', route: '/calendar', create: 'Nuevo evento', api: '/api/calendar/events?user_id=' + USER_ID, pick: d => (d.events || []).slice(0, 6).map((e, i) => ({ name: e.summary || e.title, href: `/calendar?event=${i}` })) },
         mail:     { title: 'Correos',  route: '/mail',     create: 'Escribir / enviar', api: '/api/mail/mailboxes', pick: d => (Array.isArray(d) ? d : d.mailboxes || []).slice(0, 6).map(m => { const b = String(m.name || m).replace(/^raw_/, ''); return { name: b, href: `/mail?mailbox=${u(b)}` }; }) },
         games:    { title: 'Games', route: '/games/astrofleet', create: 'Jugar', api: '', pick: () => [], staticItems: [{ name: '🚀 AstroFleet: Language Quest', href: '/games/astrofleet' }] },
+        library:  { title: 'Library', route: '/library', create: 'Añadir material', api: '/api/library/data', pick: d => (d.items || []).slice(0, 12).map(it => ({ name: `${(d.fields?.[it.field]?.icon) || '🗂'} ${it.title}`, href: `/library?field=${u(it.field)}` })) },
     };
 
     // La barra llama «Briefing» a /news: mismo grupo.

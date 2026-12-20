@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📚 KRK-9 — Library</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', sans-serif; background: #12121f; color: #eee; min-height: 100vh; }
+  .container { max-width: 1180px; margin: 20px auto; padding: 0 16px; }
+
+  .lib-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  h1 { color: #5865f2; font-size: 1.4rem; }
+  .subtitle { color: #888; font-size: .8rem; margin-top: 3px; }
+  .root-path { font-family: monospace; font-size: .7rem; color: #666; }
+
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .bar input[type=search] {
+      flex: 1; min-width: 200px; background: #0f0f1a; border: 1px solid #2a2a4a;
+      border-radius: 10px; padding: 9px 13px; color: #ddd; font-size: .85rem; outline: none;
+  }
+  .bar input[type=search]:focus { border-color: #5865f2; }
+  .btn { background: #5865f2; color: #fff; border: none; border-radius: 9px; padding: 9px 14px; font-size: .8rem; font-weight: 600; cursor: pointer; }
+  .btn.secondary { background: #0f0f1a; color: #ccc; border: 1px solid #2a2a4a; }
+  .btn.danger { background: #3a1620; color: #f2a5b0; border: 1px solid #6b2233; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  .layout { display: grid; grid-template-columns: 230px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 820px) { .layout { grid-template-columns: 1fr; } }
+
+  .fields { background: #171726; border: 1px solid #262640; border-radius: 14px; padding: 10px; position: sticky; top: 14px; }
+  .field-row {
+      display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px;
+      cursor: pointer; font-size: .83rem; color: #ccc; border: 1px solid transparent;
+  }
+  .field-row:hover { background: #1e1e33; }
+  .field-row.active { background: rgba(88,101,242,.18); border-color: #5865f2; color: #fff; }
+  .field-row .count { margin-left: auto; font-size: .7rem; color: #889; background: #0f0f1a; border-radius: 20px; padding: 1px 8px; }
+  .field-row .ico { width: 20px; text-align: center; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 12px; }
+  .card {
+      background: #171726; border: 1px solid #262640; border-radius: 14px; padding: 13px 14px;
+      display: flex; flex-direction: column; gap: 7px; min-height: 118px;
+      transition: border-color .15s, transform .15s;
+  }
+  .card:hover { border-color: #5865f2; transform: translateY(-2px); }
+  .card-top { display: flex; align-items: flex-start; gap: 8px; }
+  .card-ico { font-size: 1.3rem; line-height: 1; }
+  .card-title { font-weight: 700; font-size: .92rem; line-height: 1.3; flex: 1; word-break: break-word; }
+  .card-desc { color: #98a0b8; font-size: .76rem; line-height: 1.45; flex: 1; }
+  .card-meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: .68rem; color: #777; }
+  .chip { background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 20px; padding: 2px 8px; font-size: .66rem; color: #9aa4c0; }
+  .chip.link { color: #8fb3ff; border-color: #2f3d66; }
+  .card-actions { display: flex; gap: 6px; margin-top: 2px; }
+  .mini { background: none; border: 1px solid #2a2a4a; border-radius: 7px; color: #aaa; font-size: .7rem; padding: 3px 8px; cursor: pointer; }
+  .mini:hover { color: #fff; border-color: #5865f2; }
+  .mini.del:hover { color: #f2a5b0; border-color: #6b2233; }
+  .empty { color: #777; font-size: .85rem; padding: 40px 10px; text-align: center; grid-column: 1/-1; }
+
+  dialog { background: #171726; color: #eee; border: 1px solid #2a2a4a; border-radius: 16px; padding: 0; width: min(560px, 94vw); }
+  dialog::backdrop { background: rgba(5,7,14,.72); }
+  .dlg { padding: 18px; }
+  .dlg h3 { font-size: 1rem; margin-bottom: 12px; color: #fff; }
+  .dlg label { display: block; font-size: .72rem; color: #888; margin: 10px 0 4px; }
+  .dlg input, .dlg select, .dlg textarea {
+      width: 100%; background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 9px;
+      padding: 8px 10px; color: #ddd; font-size: .82rem; outline: none; font-family: inherit;
+  }
+  .dlg textarea { min-height: 120px; resize: vertical; }
+  .dlg input:focus, .dlg select:focus, .dlg textarea:focus { border-color: #5865f2; }
+  .dlg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .dlg-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .hint { font-size: .7rem; color: #666; margin-top: 4px; }
+  .drop {
+      border: 1px dashed #333a55; border-radius: 10px; padding: 14px; text-align: center;
+      color: #777; font-size: .76rem; cursor: pointer;
+  }
+  .drop.over { border-color: #5865f2; color: #8fb3ff; background: rgba(88,101,242,.08); }
+  .drive-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid #23233a; font-size: .8rem; }
+  .drive-row .grow { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .drive-list { max-height: 240px; overflow: auto; margin-top: 8px; border: 1px solid #23233a; border-radius: 9px; padding: 4px 8px; }
+  .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #171726; border: 1px solid #5865f2; color: #dbe2ff; border-radius: 10px;
+      padding: 9px 16px; font-size: .8rem; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 50;
+  }
+  .toast.show { opacity: 1; }
+  .toast.err { border-color: #6b2233; color: #f2a5b0; }
+</style>
+</head>
+<body>
+<div id="top-nav" class="top-nav" data-active="library"></div>
+<div class="container">
+
+  <div class="lib-head">
+    <div>
+      <h1>📚 Library</h1>
+      <div class="subtitle">Tu material en un solo almacén · misma estructura que wiki-llm (KRK-9 es su antesala)</div>
+    </div>
+    <div style="text-align:right">
+      <div class="root-path" id="rootPath">…</div>
+      <div style="margin-top:6px;display:flex;gap:6px;justify-content:flex-end">
+        <button class="btn secondary" id="btnStructure" title="Ver la estructura compartida">🧬 Estructura</button>
+        <button class="btn secondary" id="btnSeed" title="Sembrar desde tus proyectos">🌱 Sembrar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <input type="search" id="search" placeholder="Buscar en toda la Library…">
+    <button class="btn" id="btnNew">＋ Añadir</button>
+    <button class="btn secondary" id="btnDrive">☁ Importar de Drive</button>
+  </div>
+
+  <div class="layout">
+    <aside class="fields" id="fields"></aside>
+    <main id="cards" class="cards"></main>
+  </div>
+</div>
+
+<!-- Añadir / editar -->
+<dialog id="dlgItem">
+  <form class="dlg" id="formItem" method="dialog">
+    <h3 id="dlgItemTitle">Añadir a la Library</h3>
+    <div class="dlg-row">
+      <div><label>Categoría</label><select id="fField"></select></div>
+      <div><label>Tipo</label><select id="fKind">
+        <option>documento</option><option>libro</option><option>capítulo</option><option>juego</option>
+        <option>pintura</option><option>canción</option><option>playlist</option><option>conversación</option>
+        <option>ejecución</option><option>colección</option><option>nota</option>
+      </select></div>
+    </div>
+    <label>Título</label><input id="fTitle" required placeholder="Nombre de la pieza">
+    <label>Descripción</label><textarea id="fDesc" placeholder="Qué es y por qué importa" style="min-height:64px"></textarea>
+    <div class="dlg-row">
+      <div><label>Enlazar a</label><select id="fLinkKind">
+        <option value="">— nada —</option><option value="project">Proyecto</option>
+        <option value="subproject">Caso / subproyecto</option><option value="room">Sala</option>
+      </select></div>
+      <div><label>Identificador</label><input id="fLinkId" placeholder="p.ej. ib, cga, don"></div>
+    </div>
+    <label>Etiquetas (separadas por coma)</label><input id="fTags" placeholder="contrato, 2026, personal">
+    <label>Texto (nota) o ficheros</label>
+    <textarea id="fText" placeholder="Pega aquí el texto, o suelta ficheros abajo"></textarea>
+    <div class="drop" id="drop">Arrastra ficheros aquí o haz clic para elegirlos</div>
+    <input type="file" id="fFiles" multiple hidden>
+    <div class="hint" id="fileHint"></div>
+    <div class="dlg-foot">
+      <button type="button" class="btn secondary" id="btnCancel">Cancelar</button>
+      <button type="submit" class="btn" id="btnSave">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Importar de Drive -->
+<dialog id="dlgDrive">
+  <div class="dlg">
+    <h3>☁ Importar de Google Drive</h3>
+    <div class="dlg-row">
+      <div><label>Categoría destino</label><select id="dField"></select></div>
+      <div><label>Filtrar</label><input id="dQuery" placeholder="nombre…"></div>
+    </div>
+    <div class="drive-list" id="driveList">Cargando…</div>
+    <div class="dlg-foot">
+      <button type="button" class="btn secondary" id="btnDriveCancel">Cerrar</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Estructura -->
+<dialog id="dlgStructure">
+  <div class="dlg">
+    <h3>🧬 Estructura del almacén</h3>
+    <div id="structureBody" style="font-family:monospace;font-size:.76rem;line-height:1.7;color:#b6bed8;white-space:pre-wrap;"></div>
+    <div class="dlg-foot"><button type="button" class="btn secondary" onclick="this.closest('dialog').close()">Cerrar</button></div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script src="/static/nav_submenu.js"></script>
+<script src="/static/nav.js"></script>
+<script>
+const USER_ID = 'legacy_vaclav';
+let DATA = { fields: {}, counts: {}, items: [] };
+let ACTIVE_FIELD = '';
+let FIELDS = {};
+const $ = (id) => document.getElementById(id);
+
+function toast(msg, err) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (err ? ' err' : '');
+  clearTimeout(t._t);
+  t._t = setTimeout(() => { t.className = 'toast'; }, 2600);
+}
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+  return d;
+}
+
+async function load() {
+  const q = $('search').value.trim();
+  const params = new URLSearchParams();
+  if (ACTIVE_FIELD) params.set('field', ACTIVE_FIELD);
+  if (q) params.set('q', q);
+  DATA = await api('/api/library/data?' + params.toString());
+  FIELDS = DATA.fields || {};
+  $('rootPath').textContent = DATA.root || '';
+  fillFieldSelects();
+  renderFields();
+  renderCards();
+}
+
+function fieldIcon(f) { return (FIELDS[f] || {}).icon || '🗂'; }
+function fieldLabel(f) { return (FIELDS[f] || {}).label || f; }
+
+function renderFields() {
+  const total = Object.values(DATA.counts || {}).reduce((a, b) => a + b, 0);
+  const rows = [`<div class="field-row ${ACTIVE_FIELD ? '' : 'active'}" data-f="">
+      <span class="ico">🌟</span> Todo <span class="count">${total}</span></div>`];
+  for (const [f, info] of Object.entries(FIELDS)) {
+    rows.push(`<div class="field-row ${ACTIVE_FIELD === f ? 'active' : ''}" data-f="${f}" title="${info.desc || ''}">
+      <span class="ico">${info.icon}</span> ${info.label} <span class="count">${DATA.counts[f] || 0}</span></div>`);
+  }
+  $('fields').innerHTML = rows.join('');
+  $('fields').querySelectorAll('.field-row').forEach(el => {
+    el.addEventListener('click', () => { ACTIVE_FIELD = el.dataset.f; load(); });
+  });
+}
+
+function renderCards() {
+  if (!DATA.items.length) {
+    $('cards').innerHTML = `<div class="empty">Aún no hay nada${ACTIVE_FIELD ? ' en ' + fieldLabel(ACTIVE_FIELD) : ''}.
+      Usa ＋ Añadir, ☁ Importar de Drive o 🌱 Sembrar para empezar.</div>`;
+    return;
+  }
+  $('cards').innerHTML = DATA.items.map(it => `
+    <div class="card" data-id="${it.id}">
+      <div class="card-top"><span class="card-ico">${fieldIcon(it.field)}</span>
+        <div class="card-title">${escapeHtml(it.title)}</div></div>
+      <div class="card-desc">${escapeHtml(it.description || '') || '<span style="color:#555">Sin descripción</span>'}</div>
+      <div class="card-meta">
+        <span class="chip">${fieldLabel(it.field)}</span>
+        ${(it.files || []).length ? `<span class="chip">${it.files.length} fichero${it.files.length > 1 ? 's' : ''}</span>` : ''}
+        ${(it.links || []).map(l => `<span class="chip link">↗ ${escapeHtml(l.name || l.id)}</span>`).join('')}
+        ${(it.tags || []).slice(0, 3).map(t => `<span class="chip">#${escapeHtml(t)}</span>`).join('')}
+      </div>
+      <div class="card-actions">
+        ${(it.files || []).slice(0, 1).map(f => `<a class="mini" href="/api/library/items/${it.id}/file/${encodeURIComponent(f.name)}" target="_blank">👁 ${escapeHtml(f.name).slice(0, 22)}</a>`).join('')}
+        <button class="mini edit">✎ Editar</button>
+        <button class="mini del">🗑</button>
+      </div>
+    </div>`).join('');
+  $('cards').querySelectorAll('.card').forEach(card => {
+    const id = card.dataset.id;
+    const it = DATA.items.find(x => x.id === id);
+    card.querySelector('.del').addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (!confirm(`¿Borrar «${it.title}» del catálogo? (los ficheros se conservan salvo que confirmes)`)) return;
+      const files = confirm('¿Borrar también sus ficheros guardados en el almacén?');
+      await api(`/api/library/items/${id}?files=${files ? 1 : 0}`, { method: 'DELETE' });
+      toast('Pieza borrada');
+      load();
+    });
+    card.querySelector('.edit').addEventListener('click', (e) => {
+      e.stopPropagation();
+      // Reutiliza el diálogo de alta con los datos cargados.
+      openItemDialog(null, it);
+    });
+  });
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// ─── Alta ─────────────────────────────────────────────────────
+let pendingFiles = [];
+
+function fillFieldSelects() {
+  const opts = Object.entries(FIELDS).map(([f, i]) => `<option value="${f}">${i.icon} ${i.label}</option>`).join('');
+  $('fField').innerHTML = opts;
+  $('dField').innerHTML = opts;
+}
+
+function openItemDialog(e, item) {
+  fillFieldSelects();
+  pendingFiles = [];
+  $('fileHint').textContent = '';
+  $('fText').value = '';
+  $('fTitle').value = item ? item.title : '';
+  $('fDesc').value = item ? (item.description || '') : '';
+  $('fTags').value = item ? (item.tags || []).join(', ') : '';
+  $('fField').value = item ? item.field : (ACTIVE_FIELD || 'otros');
+  $('fKind').value = item ? item.kind : 'documento';
+  const link = (item && item.links && item.links[0]) || null;
+  $('fLinkKind').value = link ? link.kind : '';
+  $('fLinkId').value = link ? link.id : '';
+  $('dlgItemTitle').textContent = item ? `Editar «${item.title}»` : 'Añadir a la Library';
+  $('btnSave').dataset.itemId = item ? item.id : '';
+  $('dlgItem').showModal();
+}
+
+$('btnNew').addEventListener('click', () => openItemDialog(null, null));
+$('btnCancel').addEventListener('click', () => $('dlgItem').close());
+
+$('drop').addEventListener('click', () => $('fFiles').click());
+$('fFiles').addEventListener('change', () => {
+  pendingFiles = Array.from($('fFiles').files);
+  $('fileHint').textContent = pendingFiles.map(f => f.name).join(' · ');
+});
+['dragover', 'dragleave', 'drop'].forEach(ev => $('drop').addEventListener(ev, e => {
+  e.preventDefault();
+  $('drop').classList.toggle('over', ev === 'dragover');
+  if (ev === 'drop') {
+    pendingFiles = Array.from(e.dataTransfer.files || []);
+    $('fileHint').textContent = pendingFiles.map(f => f.name).join(' · ');
+  }
+}));
+
+$('formItem').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = $('btnSave').dataset.itemId;
+  try {
+    if (id) {
+      await api(`/api/library/items/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: $('fTitle').value, description: $('fDesc').value, field: $('fField').value,
+          kind: $('fKind').value, tags: $('fTags').value.split(',').map(s => s.trim()).filter(Boolean),
+          links: $('fLinkKind').value && $('fLinkId').value ? [{ kind: $('fLinkKind').value, id: $('fLinkId').value }] : [],
+        }),
+      });
+      toast('Pieza actualizada');
+    } else {
+      const fd = new FormData();
+      fd.append('title', $('fTitle').value);
+      fd.append('field', $('fField').value);
+      fd.append('kind', $('fKind').value);
+      fd.append('description', $('fDesc').value);
+      fd.append('tags', $('fTags').value);
+      if ($('fLinkKind').value && $('fLinkId').value) {
+        fd.append('link_kind', $('fLinkKind').value);
+        fd.append('link_id', $('fLinkId').value);
+      }
+      if ($('fText').value.trim()) fd.append('text', $('fText').value);
+      pendingFiles.forEach(f => fd.append('file', f, f.name));
+      await api('/api/library/items', { method: 'POST', body: fd });
+      toast('Añadido a la Library');
+    }
+    $('dlgItem').close();
+    load();
+  } catch (err) { toast(err.message, true); }
+});
+
+// ─── Drive ────────────────────────────────────────────────────
+$('btnDrive').addEventListener('click', async () => {
+  fillFieldSelects();
+  $('dlgDrive').showModal();
+  $('driveList').textContent = 'Cargando…';
+  await loadDrive('');
+});
+$('btnDriveCancel').addEventListener('click', () => $('dlgDrive').close());
+let driveTimer;
+$('dQuery').addEventListener('input', () => { clearTimeout(driveTimer); driveTimer = setTimeout(() => loadDrive($('dQuery').value), 350); });
+
+async function loadDrive(q) {
+  try {
+    const d = await api('/api/drive/list?q=' + encodeURIComponent(q));
+    const items = (d.items || []).filter(i => i.supported || i.is_dir);
+    $('driveList').innerHTML = items.length ? items.map(i => `
+      <div class="drive-row">
+        <span>${i.is_dir ? '📁' : '📄'}</span>
+        <span class="grow" title="${escapeHtml(i.path)}">${escapeHtml(i.name)}</span>
+        ${i.is_dir ? '' : `<button class="mini imp" data-id="${i.id}" data-name="${escapeHtml(i.name)}" data-mime="${escapeHtml(i.mime_type)}" data-size="${i.size}">Importar</button>`}
+      </div>`).join('') : '<div style="padding:10px;color:#777">Sin archivos compatibles.</div>';
+    $('driveList').querySelectorAll('.imp').forEach(b => b.addEventListener('click', async () => {
+      b.disabled = true; b.textContent = '…';
+      try {
+        const size = Number(b.dataset.size);
+        await api('/api/library/import/drive', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: b.dataset.id, name: b.dataset.name, mime_type: b.dataset.mime,
+                                 field: $('dField').value, size: Number.isFinite(size) ? size : 0 }),
+        });
+        toast('Importado: ' + b.dataset.name);
+        load();
+      } catch (err) { toast(err.message, true); b.disabled = false; b.textContent = 'Importar'; }
+    }));
+  } catch (err) {
+    $('driveList').innerHTML = `<div style="padding:10px;color:#f2a5b0">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+// ─── Estructura y semilla ─────────────────────────────────────
+$('btnStructure').addEventListener('click', async () => {
+  const d = await api('/api/library/structure');
+  $('structureBody').textContent =
+    `Raíz: ${d.root}\nCompartida con: ${d.shared_with}\n\n` +
+    d.layout.join('\n') +
+    `\n\nCategorías:\n` + Object.entries(d.fields).map(([f, i]) => `  ${i.icon} ${f} → raw/${f}/`).join('\n') +
+    `\n\nContenido actual:\n` + Object.entries(d.tree).map(([k, v]) => `  ${k}/ (${v.length})`).join('\n');
+  $('dlgStructure').showModal();
+});
+
+$('btnSeed').addEventListener('click', async () => {
+  if (!confirm('¿Sembrar el catálogo inicial desde tus proyectos (cgAlpha, IBBEX, Don Quijote, Roger…)?')) return;
+  const d = await api('/api/library/seed', { method: 'POST' });
+  toast(d.added ? `${d.added} piezas sembradas` : 'Nada nuevo que sembrar');
+  load();
+});
+
+let searchTimer;
+$('search').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(load, 250); });
+
+load();
+</script>
+</body>
+</html>
