@@ -43,6 +43,7 @@ async def assistant_chat_handler(request: web.Request) -> web.Response:
             page=body.get("page") if isinstance(body.get("page"), dict) else None,
             mode_override=body.get("mode"),
             lang_override=body.get("lang"),
+            session_id=body.get("session_id"),
         )
         return web.json_response(res)
     except Exception as e:
@@ -142,7 +143,8 @@ async def assistant_history_handler(request: web.Request) -> web.Response:
         limit = int(request.query.get("limit", "24"))
     except ValueError:
         limit = 24
-    return web.json_response({"ok": True, "messages": assistant_store.get_history(uid, limit=limit)})
+    sid = request.query.get("session_id") or None
+    return web.json_response({"ok": True, "messages": assistant_store.get_history(uid, limit=limit, session_id=sid)})
 
 
 async def assistant_clear_handler(request: web.Request) -> web.Response:
@@ -151,8 +153,68 @@ async def assistant_clear_handler(request: web.Request) -> web.Response:
     except Exception:
         body = {}
     uid = _uid_from_req(request, body)
-    assistant_store.clear_history(uid)
+    assistant_store.clear_history(uid, session_id=body.get("session_id"))
     return web.json_response({"ok": True})
+
+
+# ─── Sesiones de chat ────────────────────────────────────────
+
+async def sessions_list_handler(request: web.Request) -> web.Response:
+    uid = _uid_from_req(request)
+    data = assistant_store.list_sessions(uid)
+    data["ok"] = True
+    return web.json_response(data)
+
+
+async def sessions_create_handler(request: web.Request) -> web.Response:
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    uid = _uid_from_req(request, body)
+    try:
+        res = assistant_store.create_session(uid, body.get("title") or "Nueva sesión")
+    except Exception as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=400)
+    res["ok"] = True
+    return web.json_response(res)
+
+
+async def sessions_activate_handler(request: web.Request) -> web.Response:
+    sid = request.match_info.get("sid", "")
+    uid = _uid_from_req(request)
+    try:
+        res = assistant_store.set_active_session(uid, sid)
+    except Exception as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=404)
+    res["ok"] = True
+    return web.json_response(res)
+
+
+async def sessions_rename_handler(request: web.Request) -> web.Response:
+    sid = request.match_info.get("sid", "")
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    uid = _uid_from_req(request, body)
+    try:
+        res = assistant_store.rename_session(uid, sid, body.get("title") or "")
+    except Exception as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=404)
+    res["ok"] = True
+    return web.json_response(res)
+
+
+async def sessions_delete_handler(request: web.Request) -> web.Response:
+    sid = request.match_info.get("sid", "")
+    uid = _uid_from_req(request)
+    try:
+        res = assistant_store.delete_session(uid, sid)
+    except Exception as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=400)
+    res["ok"] = True
+    return web.json_response(res)
 
 
 async def harness_messages_handler(request: web.Request) -> web.Response:
@@ -204,6 +266,11 @@ def register_assistant_routes(app: web.Application, cors=None) -> None:
         app.router.add_post("/api/assistant/echo", assistant_word_echo_handler),
         app.router.add_get("/api/assistant/history", assistant_history_handler),
         app.router.add_post("/api/assistant/clear", assistant_clear_handler),
+        app.router.add_get("/api/assistant/sessions", sessions_list_handler),
+        app.router.add_post("/api/assistant/sessions", sessions_create_handler),
+        app.router.add_post("/api/assistant/sessions/{sid}/activate", sessions_activate_handler),
+        app.router.add_patch("/api/assistant/sessions/{sid}", sessions_rename_handler),
+        app.router.add_delete("/api/assistant/sessions/{sid}", sessions_delete_handler),
         app.router.add_get("/api/harness/messages", harness_messages_handler),
         app.router.add_post("/api/harness/dispatch", harness_dispatch_handler),
     ]

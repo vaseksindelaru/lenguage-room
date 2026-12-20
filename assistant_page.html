@@ -184,6 +184,13 @@
 
   <!-- CHAT -->
   <section class="panel active" id="tab-chat">
+    <div id="sessionBar" style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+      <select id="sessionSelect" style="flex:1;min-width:180px;max-width:340px;padding:6px 8px;border-radius:8px;border:1px solid #2b345c;background:#0e1428;color:#dbe2ff;font-size:.8rem"></select>
+      <button class="btn secondary" id="sessionNew" title="Nueva sesión" style="padding:5px 10px">＋ Nueva</button>
+      <button class="btn secondary" id="sessionRename" title="Renombrar la sesión" style="padding:5px 10px">✎</button>
+      <button class="btn secondary" id="sessionDelete" title="Borrar la sesión" style="padding:5px 10px">🗑</button>
+      <span id="sessionInfo" style="color:#5c6590;font-size:.7rem"></span>
+    </div>
     <div class="messages" id="messages"></div>
     <div class="input-bar">
       <button class="btn secondary" id="btnClear" title="Limpiar hilo local">🧹</button>
@@ -315,6 +322,8 @@
 
 <script>
 const USER_ID = 'legacy_vaclav';
+// Sesión de chat activa: cada sesión tiene su propio hilo; la memoria es común.
+let ACTIVE_SESSION = localStorage.getItem('krk9_chat_session') || '';
 const msgsEl = document.getElementById('messages');
 
 function esc(s) {
@@ -543,8 +552,28 @@ function renderMsg(role, text, opts = {}) {
   msgsEl.scrollTop = msgsEl.scrollHeight;
 }
 
+async function loadSessions() {
+  const sel = document.getElementById('sessionSelect');
+  try {
+    const r = await fetch(`/api/assistant/sessions?user_id=${USER_ID}`);
+    const d = await r.json();
+    const list = d.sessions || [];
+    if (!ACTIVE_SESSION || !list.some(s => s.id === ACTIVE_SESSION)) ACTIVE_SESSION = d.active || (list[0] || {}).id || '';
+    localStorage.setItem('krk9_chat_session', ACTIVE_SESSION);
+    sel.innerHTML = list.map(s =>
+      `<option value="${esc(s.id)}" ${s.id === ACTIVE_SESSION ? 'selected' : ''}>${esc(s.title)} (${s.count})</option>`).join('');
+    document.getElementById('sessionInfo').textContent = list.length + ' sesiones';
+  } catch (e) { sel.innerHTML = ''; }
+}
+async function switchSession(sid) {
+  ACTIVE_SESSION = sid;
+  localStorage.setItem('krk9_chat_session', sid);
+  await fetch(`/api/assistant/sessions/${encodeURIComponent(sid)}/activate`, { method: 'POST' });
+  await loadHistory();
+}
+
 async function loadHistory() {
-  const r = await fetch(`/api/assistant/history?user_id=${USER_ID}&limit=40`);
+  const r = await fetch(`/api/assistant/history?user_id=${USER_ID}&limit=40${ACTIVE_SESSION ? '&session_id=' + encodeURIComponent(ACTIVE_SESSION) : ''}`);
   const d = await r.json();
   msgsEl.innerHTML = '';
   const list = d.messages || [];
@@ -569,7 +598,7 @@ async function send() {
   try {
     const r = await fetch('/api/assistant/chat', {
       method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ user_id: USER_ID, message: text, page: { path: '/assistant', query: '' } })
+      body: JSON.stringify({ user_id: USER_ID, message: text, session_id: ACTIVE_SESSION || undefined, page: { path: '/assistant', query: '' } })
     });
     const d = await r.json();
     renderMsg('assistant', d.reply || d.error || 'Sin respuesta', d);
@@ -586,8 +615,27 @@ document.getElementById('input').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
 });
 document.getElementById('btnClear').onclick = async () => {
-  await fetch('/api/assistant/clear', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ user_id: USER_ID }) });
-  loadHistory();
+  await fetch('/api/assistant/clear', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ user_id: USER_ID, session_id: ACTIVE_SESSION }) });
+  loadHistory(); loadSessions();
+};
+document.getElementById('sessionSelect').onchange = (e) => switchSession(e.target.value);
+document.getElementById('sessionNew').onclick = async () => {
+  const r = await fetch('/api/assistant/sessions', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ user_id: USER_ID, title: 'Nueva sesión' }) });
+  const d = await r.json();
+  if (d.ok) { ACTIVE_SESSION = d.id; localStorage.setItem('krk9_chat_session', d.id); await loadSessions(); await loadHistory(); }
+};
+document.getElementById('sessionRename').onclick = async () => {
+  const cur = document.getElementById('sessionSelect');
+  const title = prompt('Nuevo nombre de la sesión:', (cur.options[cur.selectedIndex] || {}).text.replace(/ \(\d+\)$/, '') || '');
+  if (!title) return;
+  await fetch(`/api/assistant/sessions/${encodeURIComponent(ACTIVE_SESSION)}`, { method: 'PATCH', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ user_id: USER_ID, title }) });
+  loadSessions();
+};
+document.getElementById('sessionDelete').onclick = async () => {
+  if (!confirm('¿Borrar esta sesión y su hilo? La memoria duradera no se toca.')) return;
+  const r = await fetch(`/api/assistant/sessions/${encodeURIComponent(ACTIVE_SESSION)}?user_id=${USER_ID}`, { method: 'DELETE' });
+  const d = await r.json();
+  if (d.ok) { ACTIVE_SESSION = d.active || ''; localStorage.setItem('krk9_chat_session', ACTIVE_SESSION); await loadSessions(); await loadHistory(); }
 };
 
 async function loadMemory() {
@@ -696,7 +744,7 @@ document.getElementById('btnSavePrefs').onclick = async () => {
   setTimeout(() => msg.textContent = '', 2000);
 };
 
-loadHistory();
+loadSessions().then(loadHistory);
 </script>
 <script type="module" src="/static/dict/parrot.js"></script>
 </body>

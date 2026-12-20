@@ -91,7 +91,31 @@ def get_user_bucket(data: Dict[str, Any], uid: str) -> Dict[str, Any]:
     learning.setdefault("by_module", {})
     bucket.setdefault("facts", [])
     bucket.setdefault("messages", [])
+    # Sesiones de chat: la lista y cuál está activa. El hilo antiguo (messages)
+    # se migra a una sesión "Principal" la primera vez.
+    sessions = bucket.setdefault("sessions", [])
+    if not sessions:
+        sessions.append({
+            "id": "s_principal", "title": "Principal",
+            "created": _now_iso(), "updated": _now_iso(),
+            "messages": list(bucket.get("messages") or []),
+        })
+        bucket["messages"] = []
+    bucket.setdefault("active_session", sessions[0]["id"])
+    if not any(s["id"] == bucket["active_session"] for s in sessions):
+        bucket["active_session"] = sessions[0]["id"]
     return bucket
+
+
+MAX_SESSIONS = 40
+
+
+def _session(bucket: Dict[str, Any], sid: Optional[str] = None) -> Dict[str, Any]:
+    sid = sid or bucket.get("active_session")
+    for s in bucket.get("sessions") or []:
+        if s["id"] == sid:
+            return s
+    return bucket["sessions"][0]
 
 
 def get_prefs(uid: str) -> Dict[str, Any]:
@@ -133,6 +157,7 @@ def append_message(
     role: str,
     text: str,
     meta: Optional[Dict[str, Any]] = None,
+    session_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     msg: Dict[str, Any] = {
         "id": f"m_{uuid.uuid4().hex[:8]}",
@@ -145,8 +170,13 @@ def append_message(
     with _LOCK:
         data = load_store()
         bucket = get_user_bucket(data, uid)
-        bucket["messages"].append(msg)
-        bucket["messages"] = bucket["messages"][-MAX_MESSAGES:]
+        sess = _session(bucket, session_id)
+        sess.setdefault("messages", []).append(msg)
+        sess["messages"] = sess["messages"][-MAX_MESSAGES:]
+        sess["updated"] = msg["ts"]
+        # Un título automático con el primer mensaje del usuario.
+        if sess.get("title") in ("", "Nueva sesión", None) and role == "user":
+            sess["title"] = str(text or "").strip()[:48] or "Nueva sesión"
         if role == "user":
             bucket["learning"]["turn_count"] = int(bucket["learning"].get("turn_count", 0)) + 1
             mod = (meta or {}).get("module")
@@ -157,20 +187,91 @@ def append_message(
     return msg
 
 
-def get_history(uid: str, limit: int = 20) -> List[Dict[str, Any]]:
+def get_history(uid: str, limit: int = 20, session_id: Optional[str] = None) -> List[Dict[str, Any]]:
     with _LOCK:
         data = load_store()
         bucket = get_user_bucket(data, uid)
-        msgs = bucket.get("messages") or []
+        msgs = _session(bucket, session_id).get("messages") or []
         return list(msgs[-max(1, min(limit, MAX_MESSAGES)):])
 
 
-def clear_history(uid: str) -> None:
+def clear_history(uid: str, session_id: Optional[str] = None) -> None:
     with _LOCK:
         data = load_store()
         bucket = get_user_bucket(data, uid)
-        bucket["messages"] = []
+        sess = _session(bucket, session_id)
+        sess["messages"] = []
+        sess["updated"] = _now_iso()
         save_store(data)
+
+
+# ─── Sesiones ────────────────────────────────────────────────
+
+def list_sessions(uid: str) -> Dict[str, Any]:
+    with _LOCK:
+        data = load_store()
+        bucket = get_user_bucket(data, uid)
+        out = [{"id": s["id"], "title": s.get("title") or "Sesión",
+                "created": s.get("created"), "updated": s.get("updated"),
+                "count": len(s.get("messages") or [])}
+               for s in bucket.get("sessions") or []]
+        return {"sessions": out, "active": bucket.get("active_session")}
+
+
+def create_session(uid: str, title: str = "Nueva sesión") -> Dict[str, Any]:
+    with _LOCK:
+        data = load_store()
+        bucket = get_user_bucket(data, uid)
+        sess = {"id": f"s_{uuid.uuid4().hex[:8]}", "title": (title or "Nueva sesión")[:60],
+                "created": _now_iso(), "updated": _now_iso(), "messages": []}
+        bucket["sessions"].append(sess)
+        # Se conservan las más recientes.
+        if len(bucket["sessions"]) > MAX_SESSIONS:
+            keep = sorted(bucket["sessions"], key=lambda s: s.get("updated") or "")[-MAX_SESSIONS:]
+            bucket["sessions"] = keep
+        bucket["active_session"] = sess["id"]
+        save_store(data)
+        return {"id": sess["id"], "title": sess["title"], "active": sess["id"]}
+
+
+def set_active_session(uid: str, sid: str) -> Dict[str, Any]:
+    with _LOCK:
+        data = load_store()
+        bucket = get_user_bucket(data, uid)
+        sess = _session(bucket, sid)
+        bucket["active_session"] = sess["id"]
+        save_store(data)
+        return {"active": sess["id"], "title": sess.get("title")}
+
+
+def rename_session(uid: str, sid: str, title: str) -> Dict[str, Any]:
+    with _LOCK:
+        data = load_store()
+        bucket = get_user_bucket(data, uid)
+        sess = None
+        for s in bucket["sessions"]:
+            if s["id"] == sid:
+                sess = s
+        if sess is None:
+            raise ValueError("Sesión no encontrada")
+        sess["title"] = (title or "Sesión")[:60]
+        save_store(data)
+        return {"id": sess["id"], "title": sess["title"]}
+
+
+def delete_session(uid: str, sid: str) -> Dict[str, Any]:
+    with _LOCK:
+        data = load_store()
+        bucket = get_user_bucket(data, uid)
+        bucket["sessions"] = [s for s in bucket["sessions"] if s["id"] != sid]
+        if not bucket["sessions"]:
+            bucket["sessions"].append({"id": f"s_{uuid.uuid4().hex[:8]}", "title": "Nueva sesión",
+                                       "created": _now_iso(), "updated": _now_iso(), "messages": []})
+        if bucket.get("active_session") == sid or not any(s["id"] == bucket.get("active_session") for s in bucket["sessions"]):
+            bucket["active_session"] = bucket["sessions"][-1]["id"]
+        save_store(data)
+        return {"active": bucket["active_session"],
+                "sessions": [s["id"] for s in bucket["sessions"]]}
 
 
 def get_memory(uid: str) -> Dict[str, Any]:

@@ -182,6 +182,7 @@ async def assistant_reply_full(
     page: Optional[Dict[str, Any]] = None,
     mode_override: Optional[str] = None,
     lang_override: Optional[str] = None,
+    session_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     from llm_client import call_openrouter_meta
     from state_manager import load_state, get_assistant_config, get_active_session
@@ -229,8 +230,8 @@ async def assistant_reply_full(
         import hermes_bridge
         res = await asyncio.to_thread(hermes_bridge.ask_hermes, body)
         reply = res.get("reply") if res.get("ok") else f"⚠ {res.get('error')}"
-        assistant_store.append_message(uid, "user", message, {"module": krk9_context.resolve_module(path)})
-        assistant_store.append_message(uid, "assistant", reply or "(sin respuesta)", {"provider": "hermes"})
+        assistant_store.append_message(uid, "user", message, {"module": krk9_context.resolve_module(path)}, session_id=session_id)
+        assistant_store.append_message(uid, "assistant", reply or "(sin respuesta)", {"provider": "hermes"}, session_id=session_id)
         return {
             "ok": True, "reply": reply or "(sin respuesta)",
             "provider": "hermes", "model": res.get("engine"),
@@ -258,8 +259,8 @@ async def assistant_reply_full(
                 )
             else:
                 reply = f"⚠️ {res['error']}"
-            assistant_store.append_message(uid, "user", message, {"module": krk9_context.resolve_module(path)})
-            assistant_store.append_message(uid, "assistant", reply, {"provider": "local", "kind": "command"})
+            assistant_store.append_message(uid, "user", message, {"module": krk9_context.resolve_module(path)}, session_id=session_id)
+            assistant_store.append_message(uid, "assistant", reply, {"provider": "local", "kind": "command"}, session_id=session_id)
             return {
                 "ok": True,
                 "reply": reply,
@@ -326,7 +327,7 @@ async def assistant_reply_full(
     ctx = krk9_context.build_page_context(uid, path=path, query=query, page_meta=page, prefs=prefs)
     system_prompt = _build_system_prompt(prefs, mem.get("facts") or [])
 
-    history = assistant_store.get_history(uid, limit=6)
+    history = assistant_store.get_history(uid, limit=6, session_id=session_id)
     llm_messages: List[Dict[str, str]] = []
     for h in history:
         role = "assistant" if h.get("role") == "assistant" else "user"
@@ -349,8 +350,8 @@ async def assistant_reply_full(
             "Motor LLM caído; vuelo en local. "
             "Los comandos /, @ibbex, @hermes y tu memoria siguen vivos."
         )
-        assistant_store.append_message(uid, "user", message, {"module": ctx["module"]})
-        assistant_store.append_message(uid, "assistant", offline_reply, {"provider": "local", "offline": True})
+        assistant_store.append_message(uid, "user", message, {"module": ctx["module"]}, session_id=session_id)
+        assistant_store.append_message(uid, "assistant", offline_reply, {"provider": "local", "offline": True}, session_id=session_id)
         return {
             "ok": True,
             "reply": offline_reply,
@@ -375,7 +376,7 @@ async def assistant_reply_full(
         if 3 <= len(fact) <= 280:
             assistant_store.add_fact(uid, fact)
 
-    assistant_store.append_message(uid, "user", message, {"module": ctx["module"]})
+    assistant_store.append_message(uid, "user", message, {"module": ctx["module"]}, session_id=session_id)
     assistant_store.append_message(
         uid,
         "assistant",
@@ -387,6 +388,7 @@ async def assistant_reply_full(
             "suggested_words": suggested,
             "correction": correction,
         },
+        session_id=session_id,
     )
 
     return {
