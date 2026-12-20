@@ -82,6 +82,10 @@ def _init_llm_clients():
         "url": "http://localhost:11434/api/chat",
     })
 
+    # SubQ Savant primero: es el mismo modelo que usa el asistente de Hermes.
+    # Los demás (Cerebras, Groq, OpenRouter) quedan como respaldo, y Ollama al final.
+    order = {"subq": 0, "cerebras": 1, "groq": 2, "openrouter": 3, "ollama_local": 4}
+    clients.sort(key=lambda c: order.get(c["name"], 9))
     return clients
 
 
