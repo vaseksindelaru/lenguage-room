@@ -22,7 +22,7 @@
         ],
         [
             { id: 'calendar',   label: '📅 Calendar',   href: '/calendar' },
-            { id: 'mail',       label: '📧 Correos',    href: '/mail' },
+            { id: 'mail',       label: '💬 Messages',  href: '/mail' },
         ],
         [
             { id: 'assistant',  label: '🦜 Puente',     href: '/assistant' },
