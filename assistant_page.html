@@ -209,6 +209,7 @@
         <button class="btn" id="challengeAdd">➕ Apuntar reto</button>
       </div>
       <div id="challengeList" style="margin-top:10px;font-size:.8rem"></div>
+      <div id="challengeProposals" style="margin-top:10px"></div>
     </div>
     <div id="meetReports" class="grid-2"></div>
     <div class="card" style="margin-top:12px">
@@ -365,6 +366,62 @@ async function addChallenge() {
   } finally { btn.disabled = false; }
 }
 
+// El asistente propone retos a partir de los pendientes de la reunión.
+// No se apunta nada sin que el operador lo acepte (➕).
+function proposeChallenges(meeting) {
+  const box = document.getElementById('challengeProposals');
+  const existing = new Set(((meeting.agenda || {}).challenges || []).map(c => String(c.title || '').toLowerCase()));
+  const nextMeet = ((meeting.agenda || {}).next_meeting || {}).start;
+  const defaultDue = nextMeet ? String(nextMeet).slice(0, 10) : new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+
+  // Pendientes de las secciones + preguntas clave, sin repetir.
+  const raw = [];
+  (meeting.reports || []).forEach(r => (r.pending || []).forEach(p => raw.push({ text: p, from: r.label })));
+  const seen = new Set();
+  const items = raw.filter(i => {
+    const k = i.text.toLowerCase();
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return !existing.has(('reto: ' + k));
+  }).slice(0, 6);
+
+  if (!items.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<h4 style="font-size:.78rem;color:#aab2cf;margin-bottom:6px">Propuestas del asistente</h4>` +
+    items.map((i, n) => `<div class="prop-row" style="display:flex;gap:6px;align-items:center;margin:4px 0">
+      <input class="prop-title" data-n="${n}" value="${esc(i.text)}"
+             style="flex:2;padding:5px 8px;border-radius:7px;border:1px solid #2b345c;background:#0e1428;color:#dbe2ff;font-size:.76rem">
+      <input class="prop-due" type="date" value="${defaultDue}"
+             style="padding:4px 6px;border-radius:7px;border:1px solid #2b345c;background:#0e1428;color:#dbe2ff;font-size:.74rem">
+      <button class="btn prop-add" data-n="${n}" title="Apuntar este reto" style="padding:4px 10px">➕</button>
+      <span style="color:#5c6590;font-size:.68rem;min-width:90px">${esc(i.from)}</span>
+    </div>`).join('') +
+    `<button class="btn secondary" id="propAll" style="margin-top:6px;font-size:.74rem">➕ Apuntar todas</button>`;
+
+  const addRow = async (row) => {
+    const title = row.querySelector('.prop-title').value.trim();
+    const due = row.querySelector('.prop-due').value;
+    if (!title || !due) return;
+    const r = await fetch('/api/agents/challenges', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, due, description: 'Reto propuesto por el asistente en la reunión.' }),
+    });
+    const d = await r.json();
+    row.style.opacity = '.45';
+    row.querySelector('.prop-add').disabled = true;
+    if (!d.ok) row.querySelector('.prop-add').textContent = '✕';
+  };
+  box.querySelectorAll('.prop-row').forEach(row => {
+    row.querySelector('.prop-add').onclick = () => addRow(row);
+  });
+  const all = document.getElementById('propAll');
+  if (all) all.onclick = async () => {
+    for (const row of box.querySelectorAll('.prop-row')) {
+      if (!row.querySelector('.prop-add').disabled) await addRow(row);
+    }
+    await runMeeting();
+  };
+}
+
 function renderAgenda(agenda) {
   agenda = agenda || {};
   const nm = agenda.next_meeting;
@@ -396,6 +453,7 @@ async function runMeeting() {
     return;
   }
   renderAgenda(data.agenda);
+  proposeChallenges(data);
   const c = data.counts || {};
   document.getElementById('meetSummary').innerHTML =
     `<span style="color:${HEALTH_COLORS[data.health] || '#8a93b5'}">●</span> ` +

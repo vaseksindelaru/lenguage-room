@@ -204,10 +204,12 @@ def _calendar_upcoming(days: int = 60) -> dict:
     for e in events:
         title = (e.get("title") or "").strip()
         low = title.lower()
-        if low.startswith("reuni") or "reunión" in low or "reunion krk" in low:
+        # Solo cuenta como reunión lo que EMPIEZA por "reunión"/"reunion":
+        # un reto puede mencionarla en su título y no es la reunión.
+        if low.startswith("reuni") or low.startswith("krk") and "reuni" in low[:14]:
             if out["next_meeting"] is None:
                 out["next_meeting"] = {"title": title, "start": e.get("start")}
-        elif low.startswith("reto") or low.startswith("desafío") or low.startswith("desafio") or "challenge" in low:
+        elif low.startswith(("reto", "desafío", "desafio", "challenge")):
             out["challenges"].append({"title": title, "start": e.get("start"), "id": e.get("id")})
     return out
 
