@@ -270,6 +270,14 @@ $('btnMute').addEventListener('click', () => {
   report({ muted });
 });
 
+// Corneta de la barra: silencio temporal de todo (la radio sigue encendida).
+document.addEventListener('krk9:radiomute', (e) => {
+  const muted = !!(e.detail && e.detail.muted);
+  $('btnMute').classList.toggle('muted', muted);
+  $('btnMute').textContent = muted ? '🔇' : '🔊';
+  if (YT_READY) { muted ? PLAYER.mute() : PLAYER.unmute(); }
+});
+
 // ─── Estaciones y contenido ─────────────────────────────────
 $('btnStation').addEventListener('click', async () => {
   const name = $('newStation').value.trim();

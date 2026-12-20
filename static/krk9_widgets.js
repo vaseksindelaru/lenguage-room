@@ -216,6 +216,15 @@
         loadRadioState();
     }
 
+    // La corneta de la barra silencia temporalmente todo (la radio sigue encendida).
+    document.addEventListener('krk9:radiomute', (e) => {
+        const muted = !!(e.detail && e.detail.muted);
+        const b = document.getElementById('kdw-r-mute');
+        if (b) { b.classList.toggle('muted', muted); b.textContent = muted ? '🔇' : '🔊'; }
+        if (ytReady && player) { muted ? player.mute() : player.unmute(); }
+        try { localStorage.setItem('krk9_radio_muted', JSON.stringify(muted)); } catch (err) {}
+    });
+
     function initRadioPlayer() {
         if (ytReady || !document.getElementById('kdw-r-player')) return;
         player = new YT.Player('kdw-r-player', {

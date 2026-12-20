@@ -149,7 +149,6 @@
                 line-height: 1.2; transition: all .15s;
             }
             .krk9-radio-btn:hover { background: #3f4880; border-color: #5865f2; }
-            .krk9-radio-btn.on { border-color: #5865f2; color: #fff; }
             .krk9-radio-btn.muted { color: #f2a5b0; border-color: #6b2233; }
             .krk9-dock { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
             .krk9-dock .krk9-radio-btn { text-align: center; padding: 3px 8px; }
@@ -314,32 +313,29 @@
         document.getElementById('krk9-nav-hide').addEventListener('click', () => applyHidden(true));
 
         // Botón pequeño de radio: enciende/apaga el widget y silencia.
-        const radioBtn = document.getElementById('krk9-radio-mute');
-        function syncRadioBtn() {
-            const on = !!(window.KRK9Widgets && window.KRK9Widgets.config().radio);
-            let muted = false;
-            try { muted = !!JSON.parse(localStorage.getItem('krk9_radio_muted') || 'false'); } catch (e) {}
-            radioBtn.classList.toggle('on', on);
-            radioBtn.classList.toggle('muted', muted);
-            radioBtn.textContent = muted ? '🔇' : on ? '🔊' : '📻';
-            radioBtn.title = !on ? 'Encender radio' : muted ? 'Quitar silencio' : 'Silenciar radio';
+        // Corneta: silencio temporal de TODO (radio incluida, que sigue encendida).
+        const muteBtn = document.getElementById('krk9-radio-mute');
+        function isMuted() {
+            try { return !!JSON.parse(localStorage.getItem('krk9_master_muted') || 'false'); }
+            catch (e) { return false; }
         }
-        radioBtn.addEventListener('click', () => {
-            const on = !!(window.KRK9Widgets && window.KRK9Widgets.config().radio);
-            if (!on) {
-                if (window.KRK9Widgets) window.KRK9Widgets.toggle('radio', true);
-            } else {
-                let muted = false;
-                try { muted = !!JSON.parse(localStorage.getItem('krk9_radio_muted') || 'false'); } catch (e) {}
-                muted = !muted;
-                try { localStorage.setItem('krk9_radio_muted', JSON.stringify(muted)); } catch (e) {}
-                document.dispatchEvent(new CustomEvent('krk9:radiomute', { detail: { muted } }));
-            }
-            syncRadioBtn();
+        function syncMuteBtn() {
+            const muted = isMuted();
+            muteBtn.classList.toggle('muted', muted);
+            muteBtn.textContent = muted ? '🔇' : '🔊';
+            muteBtn.title = muted ? 'Quitar silencio' : 'Silenciar todo';
+            muteBtn.setAttribute('aria-pressed', String(muted));
+        }
+        muteBtn.addEventListener('click', () => {
+            const muted = !isMuted();
+            try { localStorage.setItem('krk9_master_muted', JSON.stringify(muted)); } catch (e) {}
+            document.dispatchEvent(new CustomEvent('krk9:radiomute', { detail: { muted } }));
+            document.dispatchEvent(new CustomEvent('krk9:mastermute', { detail: { muted } }));
+            syncMuteBtn();
         });
-        document.addEventListener('krk9:widgetschange', syncRadioBtn);
-        document.addEventListener('krk9:radiomute', syncRadioBtn);
-        syncRadioBtn();
+        document.addEventListener('krk9:radiomute', syncMuteBtn);
+        document.addEventListener('krk9:mastermute', syncMuteBtn);
+        syncMuteBtn();
 
         // Campanita: número de correos sin leer (sin abrir el widget de notificaciones).
         const bell = document.getElementById('krk9-bell-count');
