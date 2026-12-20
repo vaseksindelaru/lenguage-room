@@ -169,9 +169,9 @@ async def library_drive_import_handler(request):
         origin="drive",
         links=[{"kind": body["link_kind"], "id": body["link_id"], "name": body.get("link_name", "")}]
               if body.get("link_kind") and body.get("link_id") else [],
-        files=[{"name": name, "data": text.encode("utf-8"), "mime": "text/plain"},
-               {"name": "original-" + name, "data": res.get("raw_bytes") or b"",
-                "mime": res.get("mime_type") or "application/octet-stream"}],
+        files=([{"name": name, "data": text.encode("utf-8"), "mime": "text/plain"}] if text.strip() else [])
+              + [{"name": "original-" + name, "data": res.get("raw_bytes") or b"",
+                  "mime": res.get("mime_type") or "application/octet-stream"}],
     )
     return web.json_response({"ok": True, "item": item})
 

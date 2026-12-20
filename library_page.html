@@ -72,6 +72,7 @@
   .dlg input:focus, .dlg select:focus, .dlg textarea:focus { border-color: #5865f2; }
   .dlg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .dlg-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  #viewerBody:empty { display: none; }
   .hint { font-size: .7rem; color: #666; margin-top: 4px; }
   .drop {
       border: 1px dashed #333a55; border-radius: 10px; padding: 14px; text-align: center;
@@ -178,6 +179,21 @@
   </div>
 </dialog>
 
+<dialog id="viewer">
+  <div class="dlg">
+    <h3 id="viewerTitle">Pieza</h3>
+    <div class="hint" id="viewerMeta"></div>
+    <div id="viewerDesc" style="font-size:.82rem;color:#b6bed8;margin-top:6px;"></div>
+    <div id="viewerLinks" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
+    <div id="viewerFiles" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;"></div>
+    <pre id="viewerBody" style="margin-top:12px;background:#0f0f1a;border:1px solid #2a2a4a;border-radius:9px;padding:10px;max-height:46vh;overflow:auto;font-size:.74rem;line-height:1.5;white-space:pre-wrap;word-break:break-word;"></pre>
+    <div class="dlg-foot">
+      <a class="btn secondary" id="viewerDownload" href="#" download style="text-decoration:none">⤓ Descargar</a>
+      <button type="button" class="btn secondary" onclick="document.getElementById('viewer').close()">Cerrar</button>
+    </div>
+  </div>
+</dialog>
+
 <div class="toast" id="toast"></div>
 
 <script src="/static/nav_submenu.js"></script>
@@ -241,7 +257,7 @@ function renderCards() {
     return;
   }
   $('cards').innerHTML = DATA.items.map(it => `
-    <div class="card" data-id="${it.id}">
+    <div class="card" data-id="${it.id}" title="Clic para abrir">
       <div class="card-top"><span class="card-ico">${fieldIcon(it.field)}</span>
         <div class="card-title">${escapeHtml(it.title)}</div></div>
       <div class="card-desc">${escapeHtml(it.description || '') || '<span style="color:#555">Sin descripción</span>'}</div>
@@ -260,6 +276,8 @@ function renderCards() {
   $('cards').querySelectorAll('.card').forEach(card => {
     const id = card.dataset.id;
     const it = DATA.items.find(x => x.id === id);
+    // Clic en la tarjeta = abrir su contenido (texto en el visor, imágenes/PDF en pestaña).
+    card.addEventListener('click', () => openItem(it));
     card.querySelector('.del').addEventListener('click', async (e) => {
       e.stopPropagation();
       if (!confirm(`¿Borrar «${it.title}» del catálogo? (los ficheros se conservan salvo que confirmes)`)) return;
@@ -274,6 +292,49 @@ function renderCards() {
       openItemDialog(null, it);
     });
   });
+}
+
+// ─── Visor de una pieza ──────────────────────────────────────
+const VIEW_TEXT = /\.(md|txt|json|jsonl|csv|tsv|ya?ml|py|js|ts|html|css|xml|log|ini|toml)$/i;
+
+function openItem(it) {
+  const files = it.files || [];
+  const viewer = $('viewer');
+  viewer.showModal();
+  $('viewerTitle').textContent = `${fieldIcon(it.field)} ${it.title}`;
+  $('viewerMeta').textContent = [fieldLabel(it.field), it.kind, ...(it.tags || []).map(t => '#' + t)].join(' · ');
+  $('viewerDesc').textContent = it.description || '';
+  $('viewerLinks').innerHTML = (it.links || []).map(l =>
+    `<span class="chip link">↗ ${escapeHtml(l.name || l.id)}</span>`).join('');
+  $('viewerFiles').innerHTML = files.length ? files.map(f => {
+    const url = `/api/library/items/${it.id}/file/${encodeURIComponent(f.name)}`;
+    return `<button class="mini vfile" data-name="${escapeHtml(f.name)}" data-url="${url}">${VIEW_TEXT.test(f.name) ? '📄' : '🖼'} ${escapeHtml(f.name)} <span style="color:#666">${fmtBytes(f.bytes)}</span></button>`;
+  }).join('') : '<span style="color:#777;font-size:.78rem">Sin ficheros: solo metadatos.</span>';
+  $('viewerBody').textContent = '';
+  $('viewerBody').dataset.url = '';
+  $('viewerFiles').querySelectorAll('.vfile').forEach(b => b.addEventListener('click', () => viewFile(b.dataset.name, b.dataset.url)));
+  $('viewerDownload').href = files.length ? `/api/library/items/${it.id}/file/${encodeURIComponent(files[0].name)}` : '#';
+  const first = files.find(f => VIEW_TEXT.test(f.name));
+  if (first) viewFile(first.name, `/api/library/items/${it.id}/file/${encodeURIComponent(first.name)}`);
+}
+
+async function viewFile(name, url) {
+  const body = $('viewerBody');
+  if (VIEW_TEXT.test(name)) {
+    body.textContent = 'Cargando…';
+    const r = await fetch(url);
+    body.textContent = r.ok ? await r.text() : 'No se pudo leer (' + r.status + ')';
+    body.dataset.url = url;
+  } else {
+    window.open(url, '_blank');
+  }
+}
+
+function fmtBytes(n) {
+  n = Number(n) || 0;
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' kB';
+  return (n / 1024 / 1024).toFixed(1) + ' MB';
 }
 
 function escapeHtml(s) {
