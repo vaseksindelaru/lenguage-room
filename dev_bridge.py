@@ -136,6 +136,8 @@ def _run_build(build_id: str, request_text: str, uid: str, session_id: str) -> N
 
     cmd = [HERMES, "-p", PROFILE, "chat", "--query-file", str(qfile), "--oneshot", "-Q",
            "-m", MODEL, "-t", TOOLSETS, "--source", "krk9-dev", "--in", str(REPO)]
+    cmd = _jail(cmd, bdir)
+    data["jailed"] = cmd[0] == "bwrap"
     t0 = time.time()
     proc = subprocess.run(cmd, cwd=str(REPO), capture_output=True, text=True, timeout=TIMEOUT)
     hermes_out = ((proc.stdout or "") + (proc.stderr or "")).strip()[-3000:]
@@ -195,6 +197,33 @@ def _run_build(build_id: str, request_text: str, uid: str, session_id: str) -> N
     data["source_id"] = _tag_project_source(f"dev-bridge-{build_id}.md", full)
     _write(bdir, data)
     _notify(uid, session_id, build_id, data)
+
+
+def _jail(cmd: list[str], bdir: Path) -> list[str]:
+    """Envuelve el comando en bwrap: escribir SOLO en el repo (y artefactos).
+
+    El resto del sistema queda de solo lectura (se puede leer todo).
+    Si bwrap no está disponible, se ejecuta sin jaula y se anota.
+    """
+    if os.environ.get("KRK9_DEV_JAIL", "1") != "1" or not Path("/usr/bin/bwrap").exists():
+        return cmd
+    profile_dir = Path.home() / ".hermes" / "profiles" / PROFILE
+    args = [
+        "bwrap",
+        "--ro-bind", "/", "/",
+        "--dev", "/dev",
+        "--proc", "/proc",
+        "--tmpfs", "/tmp",
+        # Único lugar de escritura para el código: el repo de KRK-9.
+        "--bind", str(REPO), str(REPO),
+        # Artefactos del build (query.txt / report.md), no código.
+        "--bind", str(bdir), str(bdir),
+    ]
+    if profile_dir.exists():
+        # La sesión de Hermes necesita escribir su historial en su propio perfil.
+        args += ["--bind", str(profile_dir), str(profile_dir)]
+    args += ["--die-with-parent", "--chdir", str(REPO), *cmd]
+    return args
 
 
 def _revert(head: str, data: Dict[str, Any]) -> None:
