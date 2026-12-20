@@ -151,6 +151,21 @@
             .krk9-radio-btn:hover { background: #3f4880; border-color: #5865f2; }
             .krk9-radio-btn.on { border-color: #5865f2; color: #fff; }
             .krk9-radio-btn.muted { color: #f2a5b0; border-color: #6b2233; }
+            .krk9-dock { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+            .krk9-dock .krk9-radio-btn { text-align: center; padding: 3px 8px; }
+            .krk9-bell {
+                position: relative; text-align: center; text-decoration: none;
+                background: rgba(42, 46, 84, 0.85); color: #d6ddfa; border: 1px solid #3c4678;
+                border-radius: 8px; padding: 3px 8px; font-size: .8rem; line-height: 1.2;
+                transition: all .15s;
+            }
+            .krk9-bell:hover { background: #3f4880; border-color: #5865f2; }
+            .krk9-bell-count {
+                position: absolute; top: -5px; right: -5px; min-width: 15px; height: 15px;
+                border-radius: 999px; background: #e74c3c; color: #fff; font-size: .58rem;
+                font-weight: 700; line-height: 15px; text-align: center; padding: 0 3px;
+            }
+            .krk9-bell-count[hidden] { display: none; }
             .krk9-nav-show {
                 position: fixed; top: 8px; right: 14px; z-index: 1002;
                 display: none; align-items: center; gap: 6px;
@@ -247,7 +262,10 @@
             <div class="nav-links" id="nav-links">${groupsHtml}</div>
             <div class="nav-right">
                 ${extraHtml ? `<div class="nav-extra">${extraHtml}</div>` : ''}
-                <button type="button" class="krk9-radio-btn" id="krk9-radio-mute" title="Silenciar radio" aria-label="Silenciar radio">🔊</button>
+                <div class="krk9-dock">
+                    <button type="button" class="krk9-radio-btn" id="krk9-radio-mute" title="Silenciar radio" aria-label="Silenciar radio">🔊</button>
+                    <a class="krk9-bell" id="krk9-bell" href="/mail" title="Notificaciones">🔔<span class="krk9-bell-count" id="krk9-bell-count" hidden>0</span></a>
+                </div>
                 <button type="button" class="krk9-nav-toggle" id="krk9-nav-hide" title="Ocultar barra" aria-label="Ocultar barra">▲</button>
             </div>
         `;
@@ -322,6 +340,22 @@
         document.addEventListener('krk9:widgetschange', syncRadioBtn);
         document.addEventListener('krk9:radiomute', syncRadioBtn);
         syncRadioBtn();
+
+        // Campanita: número de correos sin leer (sin abrir el widget de notificaciones).
+        const bell = document.getElementById('krk9-bell-count');
+        async function refreshBell() {
+            try {
+                const res = await fetch('/api/mail/list?mailbox=inbox&page_size=30');
+                const d = await res.json();
+                const unread = (d.messages || []).filter(m => m.unread).length;
+                bell.textContent = unread > 99 ? '99+' : String(unread);
+                bell.hidden = unread === 0;
+                const b = document.getElementById('krk9-bell');
+                if (b) b.title = unread ? `${unread} correo(s) sin leer` : 'Notificaciones';
+            } catch (e) { bell.hidden = true; }
+        }
+        refreshBell();
+        setInterval(refreshBell, 120_000);
         showBtn.addEventListener('click', () => applyHidden(false));
 
         window.addEventListener('resize', () => {

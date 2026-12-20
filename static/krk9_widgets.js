@@ -43,9 +43,13 @@
                         display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
           .kdw-now .a { color: #7b84a3; font-size: .68rem; margin-top: 2px; }
           .kdw-ctl { display: flex; gap: 6px; justify-content: center; }
+          .kdw-ctl { align-items: center; }
           .kdw-ctl button { background: #0f0f1a; border: 1px solid #2a2a4a; color: #dbe2ff;
-                            border-radius: 50%; width: 30px; height: 30px; cursor: pointer; font-size: .72rem; }
-          .kdw-ctl button.main { background: #5865f2; border-color: #5865f2; color: #fff; width: 36px; height: 36px; font-size: .85rem; }
+                            border-radius: 50%; width: 30px; height: 30px; cursor: pointer; font-size: .72rem;
+                            display: inline-flex; align-items: center; justify-content: center;
+                            padding: 0; line-height: 1; }
+          .kdw-ctl button.main { background: #5865f2; border-color: #5865f2; color: #fff; width: 36px; height: 36px; font-size: .85rem;
+                                  display: inline-flex; align-items: center; justify-content: center; }
           .kdw-ctl button:hover { border-color: #5865f2; }
           .kdw-ctl button.muted { color: #f2a5b0; border-color: #6b2233; }
           .kdw canvas { width: 100%; height: 64px; display: block; background: #0b0f1e; border-radius: 8px; }
