@@ -340,6 +340,12 @@
 <script>
 const USER_ID = 'legacy_vaclav';
 const ROOM_ICONS = { conversation: '💬', chat: '💬', news: '📰', briefing: '📰', assistant: '🦜', dictionary: '📖', ideas: '💡', projects: '📁', story: '📜', charts: '📈', calendar: '📅', mail: '📧', games: '🎮', library: '📚', custom: '🛠' };
+const ROOM_NAMES = {
+    conversation: 'Chat', chat: 'Chat', dictionary: 'Dictionary', news: 'News Room',
+    briefing: 'Briefing', library: 'Library', story: 'Story', ideas: 'Ideas',
+    projects: 'Proyectos', charts: 'Charts', calendar: 'Calendar', mail: 'Correos',
+    games: 'Juegos', assistant: 'Puente de mando',
+};
 const ROOM_ROUTES = { 
     conversation: '/chat', 
     chat: '/chat',
@@ -626,8 +632,17 @@ async function load() {
   const shownTypes = new Set((data.rooms || []).map(rm => rm.type));
   const orphanSubs = (Array.isArray(activeWsCfg?.subs) ? activeWsCfg.subs : []).filter(s => !shownIds.has(s.room) && !shownTypes.has(s.room));
   orphanSubs.forEach(s => appendSubCard(s));
+  // Salas completas elegidas cuyo tipo no tiene instancia en el dashboard
+  // (p.ej. Dictionary, Library): se muestran igual, por tipo.
+  if (activeWsCfg && Array.isArray(activeWsCfg.rooms)) {
+    const present = new Set(data.rooms.flatMap(rm => [rm.id, rm.type]));
+    activeWsCfg.rooms
+      .filter(v => !present.has(v) && ROOM_ROUTES[v])
+      .forEach(v => {
+        data.rooms.push({ id: v, type: v, name: (ROOM_NAMES[v] || v), synthetic: true });
+      });
+  }
   if ((!data.rooms || data.rooms.length === 0) && !orphanSubs.length) {
-    const wsName = activeWsCfg?.name || 'este espacio';
     grid.innerHTML = `
       <div class="rooms-empty">
         <div style="font-size:2.4rem;">🏠</div>

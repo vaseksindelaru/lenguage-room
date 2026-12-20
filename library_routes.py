@@ -129,7 +129,9 @@ async def library_file_handler(request):
     p = ls.file_path(item_id, name)
     if not p:
         return web.json_response({"error": "Fichero no encontrado"}, status=404)
-    return web.FileResponse(p)
+    # inline por defecto (ver en el visor); ?download=1 fuerza la descarga.
+    disp = "attachment" if request.query.get("download") == "1" else "inline"
+    return web.FileResponse(p, headers={"Content-Disposition": f'{disp}; filename="{name}"'})
 
 
 async def library_drive_import_handler(request):

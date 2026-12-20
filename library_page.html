@@ -257,7 +257,7 @@ function renderCards() {
     return;
   }
   $('cards').innerHTML = DATA.items.map(it => `
-    <div class="card" data-id="${it.id}" title="Clic para abrir">
+    <div class="card" data-id="${it.id}">
       <div class="card-top"><span class="card-ico">${fieldIcon(it.field)}</span>
         <div class="card-title">${escapeHtml(it.title)}</div></div>
       <div class="card-desc">${escapeHtml(it.description || '') || '<span style="color:#555">Sin descripción</span>'}</div>
@@ -268,7 +268,8 @@ function renderCards() {
         ${(it.tags || []).slice(0, 3).map(t => `<span class="chip">#${escapeHtml(t)}</span>`).join('')}
       </div>
       <div class="card-actions">
-        ${(it.files || []).slice(0, 1).map(f => `<a class="mini" href="/api/library/items/${it.id}/file/${encodeURIComponent(f.name)}" target="_blank">👁 ${escapeHtml(f.name).slice(0, 22)}</a>`).join('')}
+        ${(it.files || []).slice(0, 1).map(f => `<a class="mini" href="/api/library/items/${it.id}/file/${encodeURIComponent(f.name)}?download=1" title="Iniciar descarga">⤓ ${escapeHtml(f.name).slice(0, 20)}</a>`).join('')}
+        <button class="mini share" title="Compartir">⧉ Compartir</button>
         <button class="mini edit">✎ Editar</button>
         <button class="mini del">🗑</button>
       </div>
@@ -285,6 +286,10 @@ function renderCards() {
       await api(`/api/library/items/${id}?files=${files ? 1 : 0}`, { method: 'DELETE' });
       toast('Pieza borrada');
       load();
+    });
+    card.querySelector('.share').addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await shareItem(it);
     });
     card.querySelector('.edit').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -313,7 +318,7 @@ function openItem(it) {
   $('viewerBody').textContent = '';
   $('viewerBody').dataset.url = '';
   $('viewerFiles').querySelectorAll('.vfile').forEach(b => b.addEventListener('click', () => viewFile(b.dataset.name, b.dataset.url)));
-  $('viewerDownload').href = files.length ? `/api/library/items/${it.id}/file/${encodeURIComponent(files[0].name)}` : '#';
+  $('viewerDownload').href = files.length ? `/api/library/items/${it.id}/file/${encodeURIComponent(files[0].name)}?download=1` : '#';
   const first = files.find(f => VIEW_TEXT.test(f.name));
   if (first) viewFile(first.name, `/api/library/items/${it.id}/file/${encodeURIComponent(first.name)}`);
 }
@@ -335,6 +340,29 @@ function fmtBytes(n) {
   if (n < 1024) return n + ' B';
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' kB';
   return (n / 1024 / 1024).toFixed(1) + ' MB';
+}
+
+// Compartir: hoja nativa si el navegador la tiene; si no, copia el enlace.
+async function shareItem(it) {
+  const f = (it.files || [])[0];
+  const url = new URL(f
+    ? `/api/library/items/${it.id}/file/${encodeURIComponent(f.name)}`
+    : `/library`, location.origin).href;  // inline: el enlace abre el contenido
+  const payload = { title: it.title, text: `${it.title} · ${fieldLabel(it.field)}`, url };
+  try {
+    if (navigator.share && navigator.canShare && navigator.canShare(payload)) {
+      await navigator.share(payload);
+      return;
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('Enlace copiado: ' + url);
+  } catch (err) {
+    prompt('Copia el enlace:', url);
+  }
 }
 
 function escapeHtml(s) {
