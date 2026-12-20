@@ -184,8 +184,27 @@ async function load() {
   renderStations();
   renderQueue();
   if (STATE.current && STATE.current.track) showNow(STATE.current.track);
-
+  // Estado compartido: si otra vista (widget) cambió la canción, esta se copia.
+  if (STATE.current && STATE.current.track && YT_READY && (!CURRENT || CURRENT.id !== STATE.current.track.id)) {
+    cueTrack(STATE.current.track, STATE.current.playing);
+  }
 }
+
+// Deja la canción cargada en el reproductor sin arrancarla (o la arranca si sonaba).
+function cueTrack(t, playing) {
+  if (!YT_READY || !t) return;
+  CURRENT = t;
+  showNow(t);
+  PLAYER.loadVideoById(t.id);
+  if (playing) { PLAYER.setVolume(savedVolume()); PLAYER.playVideo(); }
+  else PLAYER.pauseVideo();
+  setPlayIcon(!!playing);
+}
+
+// Sincronización entre pestañas/vistas: un cambio en cualquiera se copia aquí.
+window.addEventListener('storage', (e) => {
+  if (e.key === 'krk9_radio_sync') load();
+});
 
 function renderStations() {
   $('stations').innerHTML = STATE.stations.map(s => `
@@ -299,18 +318,40 @@ function prev() {
   playIndex(((CURRENT && CURRENT._index) || 0) - 1, true);
 }
 async function report(body) {
-  try { await api('/api/radio/current', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
-  catch (e) {}
+  try {
+    await api('/api/radio/current', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    // Aviso a otras vistas del mismo navegador para que se sincronicen.
+    localStorage.setItem('krk9_radio_sync', JSON.stringify({ at: Date.now(), ...body }));
+  } catch (e) {}
 }
 
 $('btnPlay').addEventListener('click', () => {
-  if (!CURRENT) { playIndex(0, true); return; }
   if (!YT_READY) { toast('Reproductor aún cargando…'); return; }
   // Si estaba silenciado por la corneta, primero se quita el silencio.
   if (isMasterMuted()) setMasterMuted(false);
+  if (!CURRENT) {
+    // Sin canción elegida: arranca la que estaba puesta en el servidor o la primera.
+    const idx = (STATE.current && STATE.current.track)
+      ? Math.max(0, ((activeStation() || {}).tracks || []).findIndex(t => t.id === STATE.current.track.id))
+      : 0;
+    const st = activeStation();
+    if (!st || !(st.tracks || []).length) { toast('Esta estación está vacía', true); return; }
+    const t = st.tracks[idx >= 0 ? idx : 0];
+    CURRENT = t; CURRENT._index = idx >= 0 ? idx : 0;
+    showNow(t); renderQueue();
+    PLAYER.loadVideoById(t.id);
+    PLAYER.setVolume(savedVolume());
+    PLAYER.playVideo();
+    setPlayIcon(true);
+    report({ track: t, playing: true });
+    return;
+  }
   const s = PLAYER.getPlayerState();
   if (s === YT.PlayerState.PLAYING) { PLAYER.pauseVideo(); setPlayIcon(false); report({ playing: false }); }
-  else { PLAYER.setVolume(savedVolume()); PLAYER.playVideo(); setPlayIcon(true); report({ playing: true }); }
+  else {
+    PLAYER.setVolume(savedVolume()); PLAYER.playVideo(); setPlayIcon(true);
+    report({ track: CURRENT, playing: true });
+  }
 });
 $('btnStop').addEventListener('click', () => {
   if (YT_READY) { PLAYER.stopVideo(); setPlayIcon(false); }

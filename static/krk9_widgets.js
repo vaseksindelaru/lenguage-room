@@ -12,7 +12,7 @@
  */
 (function () {
     const KEY = 'krk9_desktop_widgets';
-    const DEFAULTS = { radio: false, charts: false, notifications: false };
+    const DEFAULTS = { radio: false, charts: false, notifications: false, assistant: true };
     let config = { ...DEFAULTS };
     try { config = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
 
@@ -166,6 +166,20 @@
     function toggle(id, on) {
         config[id] = on === undefined ? !config[id] : !!on;
         save();
+        if (id === 'assistant') {
+            // El loro no es un panel: se muestra o se quita directamente.
+            document.body.classList.toggle('krk9-no-fab', !config.assistant);
+            if (!config.assistant) {
+                const fab = document.getElementById('krk9-fab');
+                if (fab) fab.remove();
+            } else if (!document.getElementById('krk9-fab')) {
+                // Vuelve a montar el FAB sin recargar la página.
+                const s = document.createElement('script');
+                s.src = '/static/krk9_widget.js?remount=' + Date.now();
+                document.body.appendChild(s);
+            }
+            return;
+        }
         if (config[id]) build(id); else remove(id);
     }
 
@@ -174,6 +188,12 @@
         if (id === 'radio') buildRadio();
         if (id === 'charts') buildCharts();
         if (id === 'notifications') buildNotifications();
+        if (id === 'assistant') buildAssistantWidget();
+    }
+
+    // El loro del asistente: no es un panel, solo el botón flotante.
+    function buildAssistantWidget() {
+        if (!document.body.classList.contains('krk9-no-fab')) document.body.classList.add('krk9-want-fab');
     }
 
     // ─── Radio ─────────────────────────────────────────────────
@@ -205,9 +225,17 @@
             <button id="kdw-r-shuffle" title="Reproducción aleatoria" aria-label="Reproducción aleatoria">${svgIcon('shuffle')}</button>
           </div>
           <div id="kdw-r-holder" style="width:0;height:0;overflow:hidden"><div id="kdw-r-player"></div></div>`;
-        document.getElementById('kdw-r-play').addEventListener('click', () => {
-            if (!current) { playIndex(0, true); return; }
-            if (!ytReady) { return; }
+        document.getElementById('kdw-r-play').addEventListener('click', async () => {
+            if (!ytReady) return;
+            if (!current) {
+                await loadRadioState();          // lo que está puesto en el servidor
+                if (!current) { playIndex(0, true); return; }
+                player.loadVideoById(current.id);
+                player.setVolume(savedVolume());
+                player.playVideo();
+                report({ track: current, playing: true });
+                return;
+            }
             resumeOrPlay();
         });
         document.getElementById('kdw-r-stop').addEventListener('click', () => {
@@ -309,14 +337,31 @@
         });
     }
 
-    async function loadRadioState() {
+    async function loadRadioState(sync = false) {
+        let next;
         try {
-            radioState = await (await fetch('/api/radio/state')).json();
-        } catch (e) { radioState = { stations: [], active: '', current: {} }; }
+            next = await (await fetch('/api/radio/state')).json();
+        } catch (e) { next = { stations: [], active: '', current: {} }; }
+        const prevId = current && current.id;
+        radioState = next;
         const st = (radioState.stations || []).find(s => s.id === radioState.active) || (radioState.stations || [])[0];
         current = (radioState.current && radioState.current.track) || (st && st.tracks && st.tracks[0]) || null;
+        curIndex = Math.max(0, ((st && st.tracks) || []).findIndex(t => current && t.id === current.id));
         renderRadioNow(current);
+        // Cambio hecho en otra vista (/radio, otra pestaña): se copia aquí.
+        if (sync && current && current.id !== prevId && ytReady) {
+            player.loadVideoById(current.id);
+            if (radioState.current && radioState.current.playing) {
+                player.setVolume(savedVolume());
+                player.playVideo();
+            } else player.pauseVideo();
+        }
     }
+
+    // Sincronización entre vistas del mismo navegador: /radio avisa con su report().
+    window.addEventListener('storage', (e) => {
+        if (e.key === 'krk9_radio_sync' && document.getElementById('kdw-radio')) loadRadioState(true);
+    });
 
     function renderRadioNow(t) {
         const thumb = document.getElementById('kdw-r-thumb');
@@ -382,6 +427,7 @@
     async function report(body) {
         try {
             await fetch('/api/radio/current', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+            localStorage.setItem('krk9_radio_sync', JSON.stringify({ at: Date.now(), from: 'widget', ...body }));
         } catch (e) {}
     }
 
@@ -505,10 +551,15 @@
         openSettings: () => { location.href = '/widgets'; },
     };
 
-    document.addEventListener('DOMContentLoaded', () => {
-        Object.keys(config).forEach(id => { if (config[id]) build(id); });
-    });
-    if (document.readyState !== 'loading') {
-        Object.keys(config).forEach(id => { if (config[id]) build(id); });
+    function applyAll() {
+        // El loro se monta antes que esto; si el asistente está apagado se quita.
+        if (!config.assistant) {
+            document.body.classList.add('krk9-no-fab');
+            const fab = document.getElementById('krk9-fab');
+            if (fab) fab.remove();
+        }
+        Object.keys(config).forEach(id => { if (config[id] && id !== 'assistant') build(id); });
     }
+    document.addEventListener('DOMContentLoaded', applyAll);
+    if (document.readyState !== 'loading') applyAll();
 })();
