@@ -3,11 +3,11 @@
 
 <head>
   <meta charset="UTF-8" />
-  <base href="/games/astrofleet/" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AstroFleet: Language Quest 🚀</title>
+  <base href="/games/astrofleet/" />
+  <title>AstroFleet: Language Quest</title>
   <meta name="description"
-    content="Aprende alemán explorando una nave espacial retrô. Habla con NPCs alienígenas controlados por IA." />
+    content="Aprende alemán, inglés o español explorando una nave espacial retro con KRK-9." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323:wght@400&display=swap"
     rel="stylesheet" />
@@ -19,7 +19,7 @@
     }
 
     body {
-      background: #000;
+      background: #05070e;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -31,46 +31,44 @@
 
     #game-container {
       position: relative;
-      border: 3px solid #00ff41;
-      box-shadow: 0 0 30px #00ff41, 0 0 60px #00ff4133;
+      border: 3px solid #526685;
+      box-shadow: 0 0 0 2px #0d111d, 0 0 28px rgba(58, 214, 224, 0.22), 0 0 60px rgba(244, 180, 27, 0.12);
       overflow: hidden;
+      background: #0d111d;
     }
 
     canvas {
       display: block;
       image-rendering: pixelated;
+      image-rendering: crisp-edges;
     }
 
-    /* Efecto CRT Scanlines */
+    /* Sutil efecto CRT scanlines */
     #game-container::before {
       content: " ";
       display: block;
       position: absolute;
-      top: 0;
-      left: 0;
-      bottom: 0;
-      right: 0;
-      background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+      inset: 0;
+      background:
+        linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.18) 50%),
+        linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.015), rgba(0, 0, 255, 0.03));
       z-index: 1000;
       background-size: 100% 4px, 3px 100%;
       pointer-events: none;
     }
 
-    /* Viñeta dinámia */
+    /* Viñeta suave */
     #game-container::after {
       content: " ";
       display: block;
       position: absolute;
-      top: 0;
-      left: 0;
-      bottom: 0;
-      right: 0;
-      background: radial-gradient(circle, rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.4) 100%);
+      inset: 0;
+      background: radial-gradient(circle, rgba(5, 7, 14, 0) 58%, rgba(5, 7, 14, 0.36) 100%);
       z-index: 1001;
       pointer-events: none;
     }
   </style>
-  <script type="module" crossorigin src="assets/index-DGgLTD_Y.js"></script>
+  <script type="module" crossorigin src="assets/index-DjPpng0r.js"></script>
 </head>
 
 <body>
