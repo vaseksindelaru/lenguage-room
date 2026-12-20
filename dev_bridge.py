@@ -145,7 +145,8 @@ def _run_build(build_id: str, request_text: str, uid: str, session_id: str) -> N
 
     # Cambios hechos por Hermes (sin commitear todavía).
     code, changed = _sh(["git", "status", "--porcelain"])
-    data["changed_files"] = [l[3:] for l in changed.splitlines() if l.strip()] if code == 0 else []
+    # Porcelain: dos caracteres de estado (XY) y la ruta empieza justo después.
+    data["changed_files"] = [l[2:].strip() for l in changed.splitlines() if l.strip()] if code == 0 else []
 
     report_text = ""
     rp = bdir / "report.md"
