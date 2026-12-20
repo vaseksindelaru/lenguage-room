@@ -70,6 +70,22 @@ _MODE_BLOCKS = {
 }
 
 
+def _engine_line() -> str:
+    """Modelo y proveedor activos, para contestar sin adivinar ni decir [NO VERIFICADO]."""
+    try:
+        from llm_client import LLM_CLIENTS
+        if LLM_CLIENTS:
+            first = LLM_CLIENTS[0]
+            rest = ", ".join(f"{p['name']}/{p.get('model') or '?'}" for p in LLM_CLIENTS[1:])
+            return (f"Motor LLM: respondes ahora con {first['name']} "
+                    f"({first.get('model') or '?'})."
+                    + (f" Respaldo si falla: {rest}." if rest else "")
+                    + " Si te preguntan qué modelo usas, nombra solo el primero, sin la cadena.")
+    except Exception:
+        pass
+    return "Motor LLM: desconocido en este contexto; dilo sin inventar."
+
+
 def _build_system_prompt(prefs: Dict[str, Any], facts: List[Dict[str, Any]]) -> str:
     target_code = str(prefs.get("target_lang") or "en").lower()
     lang_label = _LANG_NAMES.get(target_code, target_code.upper())
@@ -81,6 +97,7 @@ def _build_system_prompt(prefs: Dict[str, Any], facts: List[Dict[str, Any]]) -> 
 
     lines = [
         "Eres KRK-9, un loro androide copiloto integrado en la app personal de Vaclav.",
+        _engine_line(),
         "Reglas innegociables:",
         "- Brevedad de cabina: máximo 3 frases salvo que te pidan detalle, borrador o lista.",
         "- Primero útil, luego personalidad. Nunca suenes a asistente corporativo ni a chatbot genérico.",
