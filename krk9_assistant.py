@@ -196,6 +196,32 @@ async def assistant_reply_full(
     except Exception:
         st = {}
 
+    # 0) Puente a Hermes: /hermes <texto> abre una sesión de Hermes sin
+    #    herramientas de terminal ni edición (no puede tocar su propio código).
+    if message.lower().startswith(("/hermes", "@hermes ")) and not message.lower().startswith("@hermes\n"):
+        body = message.split(None, 1)[1].strip() if len(message.split(None, 1)) > 1 else ""
+        if not body:
+            return {
+                "ok": True,
+                "reply": "Uso: `/hermes <lo que quieres que haga Hermes>`. Corre con web, skills y memoria, sin acceso al código.",
+                "provider": "local", "model": None, "latency_ms": 0, "kind": "command",
+                "correction": None, "suggested_words": [], "needs_confirmation": False,
+                "preview": None, "pending_harness": _pending_harness_count(),
+            }
+        import asyncio
+        import hermes_bridge
+        res = await asyncio.to_thread(hermes_bridge.ask_hermes, body)
+        reply = res.get("reply") if res.get("ok") else f"⚠ {res.get('error')}"
+        assistant_store.append_message(uid, "user", message, {"module": krk9_context.resolve_module(path)})
+        assistant_store.append_message(uid, "assistant", reply or "(sin respuesta)", {"provider": "hermes"})
+        return {
+            "ok": True, "reply": reply or "(sin respuesta)",
+            "provider": "hermes", "model": res.get("engine"),
+            "latency_ms": res.get("latency_ms") or 0, "kind": "hermes",
+            "correction": None, "suggested_words": [], "needs_confirmation": False,
+            "preview": None, "pending_harness": _pending_harness_count(),
+        }
+
     # 1) Comandos deterministas '/' (0 tokens, siempre operativos)
     cmd_res = krk9_harness.handle_slash_command(uid, message)
     if cmd_res is not None:
