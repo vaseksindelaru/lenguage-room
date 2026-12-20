@@ -256,9 +256,10 @@ def agent_server() -> dict:
 
 
 def agent_assistant() -> dict:
+    # El store real tiene la forma {"version": 1, "users": {uid: {facts: [...]}}}
     state = _json(EB / "assistant_state.json", {})
     facts = []
-    for uid, v in (state or {}).items():
+    for uid, v in ((state or {}).get("users") or {}).items():
         if isinstance(v, dict):
             facts.extend(v.get("facts") or [])
     pending = [] if facts else ["La memoria del asistente está vacía: no recuerda nada entre sesiones"]
