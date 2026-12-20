@@ -271,11 +271,21 @@ $('btnMute').addEventListener('click', () => {
 });
 
 // Corneta de la barra: silencio temporal de todo (la radio sigue encendida).
+// Al quitar el silencio se reanuda la reproducción si estaba sonando.
+let RESUME_AFTER_UNMUTE = false;
 document.addEventListener('krk9:radiomute', (e) => {
   const muted = !!(e.detail && e.detail.muted);
   $('btnMute').classList.toggle('muted', muted);
   $('btnMute').textContent = muted ? '🔇' : '🔊';
-  if (YT_READY) { muted ? PLAYER.mute() : PLAYER.unmute(); }
+  if (!YT_READY) return;
+  if (muted) {
+    RESUME_AFTER_UNMUTE = PLAYER.getPlayerState() === YT.PlayerState.PLAYING;
+    PLAYER.mute();
+  } else {
+    PLAYER.unmute();
+    if (RESUME_AFTER_UNMUTE) PLAYER.playVideo();
+    RESUME_AFTER_UNMUTE = false;
+  }
 });
 
 // ─── Estaciones y contenido ─────────────────────────────────

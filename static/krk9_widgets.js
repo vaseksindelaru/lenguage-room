@@ -217,11 +217,22 @@
     }
 
     // La corneta de la barra silencia temporalmente todo (la radio sigue encendida).
+    // Al quitar el silencio se reanuda la reproducción si estaba sonando.
+    let resumeAfterUnmute = false;
     document.addEventListener('krk9:radiomute', (e) => {
         const muted = !!(e.detail && e.detail.muted);
         const b = document.getElementById('kdw-r-mute');
         if (b) { b.classList.toggle('muted', muted); b.textContent = muted ? '🔇' : '🔊'; }
-        if (ytReady && player) { muted ? player.mute() : player.unmute(); }
+        if (ytReady && player) {
+            if (muted) {
+                resumeAfterUnmute = player.getPlayerState() === YT.PlayerState.PLAYING;
+                player.mute();
+            } else {
+                player.unmute();
+                if (resumeAfterUnmute) player.playVideo();
+                resumeAfterUnmute = false;
+            }
+        }
         try { localStorage.setItem('krk9_radio_muted', JSON.stringify(muted)); } catch (err) {}
     });
 
@@ -405,6 +416,7 @@
     // ─── API pública ──────────────────────────────────────────
     window.KRK9Widgets = {
         toggle, config: () => ({ ...config }),
+        radioPlayer: () => player,
         build: (id) => build(id),
         openSettings: () => { location.href = '/widgets'; },
     };
