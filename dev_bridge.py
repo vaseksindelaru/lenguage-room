@@ -234,8 +234,16 @@ def request_change(text: str, uid: str, session_id: str = "") -> Dict[str, Any]:
                   "created": _now(), "status": "queued"})
     with _LOCK:
         _RUNNING.add(build_id)
-    t = threading.Thread(target=_run_build, args=(build_id, text, uid, session_id), daemon=True)
-    t.start()
+    # Proceso INDEPENDIENTE (start_new_session): el reinicio del servidor no lo mata.
+    worker = REPO / "dev_bridge_worker.py"
+    if worker.exists():
+        subprocess.Popen(
+            [str(REPO / "venv/bin/python"), str(worker), build_id, uid, session_id or ""],
+            cwd=str(REPO), start_new_session=True,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    else:  # respaldo: hilo dentro del servidor
+        threading.Thread(target=_run_build, args=(build_id, text, uid, session_id), daemon=True).start()
     return {"build_id": build_id, "status": "queued"}
 
 
