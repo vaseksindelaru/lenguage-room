@@ -145,6 +145,15 @@ def _run_build(build_id: str, request_text: str, uid: str, session_id: str) -> N
     data["hermes_output_tail"] = hermes_out
     data["hermes_ms"] = int((time.time() - t0) * 1000)
 
+    # Si Hermes falló, el build no es un éxito aunque haya tocado algo.
+    if proc.returncode != 0:
+        data.update({"status": "fallido", "finished": _now(),
+                     "error": f"Hermes terminó con código {proc.returncode}: {hermes_out[-600:] or 'sin salida'}"})
+        _revert(head_before, data)
+        _write(bdir, data)
+        _notify(uid, session_id, build_id, data)
+        return
+
     # Cambios hechos por Hermes (sin commitear todavía).
     code, changed = _sh(["git", "status", "--porcelain"])
     # Porcelain: dos caracteres de estado (XY) y la ruta empieza justo después.
@@ -222,6 +231,10 @@ def _jail(cmd: list[str], bdir: Path) -> list[str]:
     if profile_dir.exists():
         # La sesión de Hermes necesita escribir su historial en su propio perfil.
         args += ["--bind", str(profile_dir), str(profile_dir)]
+    installs = Path.home() / ".hermes" / "installs"
+    if installs.exists():
+        # Sus locks del runtime (pm) se abren en escritura al arrancar.
+        args += ["--bind", str(installs), str(installs)]
     args += ["--die-with-parent", "--chdir", str(REPO), *cmd]
     return args
 
