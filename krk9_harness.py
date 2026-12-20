@@ -173,6 +173,7 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
             "• /lore <sobrio|crew|space_quest> — dosis de loro androide\n"
             "• /memoria — ver recuerdos  |  /memoria + <texto> — guardar hecho\n"
             "• /hermes <texto> — piensa con Hermes (web, skills, memoria; sin tocar código)\n"
+            "• /dev <texto> — Hermes cambia el código, lo verifica y reinicia el servidor\n"
             "• /recados — ver cola del harnés (@hermes, @lila, @ibbex)\n"
             "• /estado — preferencias actuales y proveedores LLM\n"
             "• /limpiar — vaciar este hilo (no toca Discord)"

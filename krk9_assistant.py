@@ -214,6 +214,24 @@ async def assistant_reply_full(
     except Exception:
         st = {}
 
+    # 0a) Puente de desarrollo: /dev <texto> hace que Hermes cambie el código,
+    #     lo verifique y reinicie el servidor (revierte si algo falla).
+    if message.lower().startswith("/dev "):
+        import dev_bridge
+        try:
+            res = dev_bridge.request_change(message[5:], uid=uid, session_id=session_id or "")
+            reply = (f"🛠 Cambio en marcha ({res['build_id']}). Hermes trabaja en el repo; "
+                     "cuando acabe te aviso aquí con el resultado. Si algo falla, se revierte solo.")
+            okk, kind = True, "dev"
+        except Exception as e:  # noqa: BLE001
+            reply, okk, kind = f"⚠ No pude arrancar el cambio: {e}", False, "error"
+        assistant_store.append_message(uid, "user", message, {"module": krk9_context.resolve_module(path)}, session_id=session_id)
+        assistant_store.append_message(uid, "assistant", reply, {"provider": "dev-bridge"}, session_id=session_id)
+        return {"ok": okk, "reply": reply, "provider": "dev-bridge", "model": None,
+                "latency_ms": 0, "kind": kind, "correction": None, "suggested_words": [],
+                "needs_confirmation": False, "preview": None,
+                "pending_harness": _pending_harness_count()}
+
     # 0) Puente a Hermes: /hermes <texto> abre una sesión de Hermes sin
     #    herramientas de terminal ni edición (no puede tocar su propio código).
     if message.lower().startswith(("/hermes", "@hermes ")) and not message.lower().startswith("@hermes\n"):
