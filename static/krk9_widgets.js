@@ -55,6 +55,7 @@
                                   display: inline-flex; align-items: center; justify-content: center; }
           .kdw-ctl button:hover { border-color: #5865f2; }
           .kdw-ctl button.muted { color: #f2a5b0; border-color: #6b2233; }
+          .kdw-ctl button.on { color: #8fb3ff; border-color: #5865f2; background: rgba(88,101,242,.18); }
           .kdw canvas { width: 100%; height: 64px; display: block; background: #0b0f1e; border-radius: 8px; }
           .kdw-chart-meta { display: flex; justify-content: space-between; margin-top: 5px; color: #7b84a3; font-size: .68rem; }
           .kdw-chart-meta b { color: #dbe2ff; }
@@ -181,7 +182,7 @@
             <button id="kdw-r-play" class="main" title="Reproducir / pausa">▶</button>
             <button id="kdw-r-stop" title="Detener">⏹</button>
             <button id="kdw-r-next" title="Siguiente">⏭</button>
-            <button id="kdw-r-mute" title="Silenciar">🔊</button>
+            <button id="kdw-r-shuffle" title="Reproducción aleatoria">🔀</button>
           </div>
           <div id="kdw-r-holder" style="width:0;height:0;overflow:hidden"><div id="kdw-r-player"></div></div>`;
         document.getElementById('kdw-r-play').addEventListener('click', () => {
@@ -196,15 +197,9 @@
         });
         document.getElementById('kdw-r-next').addEventListener('click', nextTrack);
         document.getElementById('kdw-r-prev').addEventListener('click', prevTrack);
-        document.getElementById('kdw-r-mute').addEventListener('click', () => {
-            if (!ytReady) return;
-            let muted = false;
-            try { muted = !!JSON.parse(localStorage.getItem('krk9_radio_muted') || 'false'); } catch (e) {}
-            muted = !muted;
-            try { localStorage.setItem('krk9_radio_muted', JSON.stringify(muted)); } catch (e) {}
-            document.dispatchEvent(new CustomEvent('krk9:radiomute', { detail: { muted } }));
-            report({ muted });
-        });
+        const shuffleBtn = document.getElementById('kdw-r-shuffle');
+        shuffleBtn.addEventListener('click', () => setShuffle(!isShuffle()));
+        syncShuffleBtn();
         if (!window.YT || !window.YT.Player) {
             if (!document.getElementById('kdw-yt-api')) {
                 const s = document.createElement('script');
@@ -244,8 +239,7 @@
 
     document.addEventListener('krk9:radiomute', (e) => {
         const muted = !!(e.detail && e.detail.muted);
-        const b = document.getElementById('kdw-r-mute');
-        if (b) { b.classList.toggle('muted', muted); b.textContent = muted ? '🔇' : '🔊'; }
+        // El silencio se maneja solo desde la corneta del dashboard.
         if (ytReady && player) {
             try {
                 if (muted) {
@@ -335,7 +329,34 @@
         }
         report({ track: current, playing: !!user });
     }
-    function nextTrack() { playIndex(curIndex + 1, true); }
+    // ─── Reproducción aleatoria ──────────────────────────────
+    const SHUF_KEY = 'krk9_radio_shuffle';
+    function isShuffle() {
+        try { return !!JSON.parse(localStorage.getItem(SHUF_KEY) || 'false'); } catch (e) { return false; }
+    }
+    function setShuffle(on) {
+        try { localStorage.setItem(SHUF_KEY, JSON.stringify(!!on)); } catch (e) {}
+        syncShuffleBtn();
+        document.dispatchEvent(new CustomEvent('krk9:shuffle', { detail: { on: !!on } }));
+    }
+    function syncShuffleBtn() {
+        const b = document.getElementById('kdw-r-shuffle');
+        if (!b) return;
+        const on = isShuffle();
+        b.classList.toggle('on', on);
+        b.title = on ? 'Aleatorio: activado' : 'Reproducción aleatoria';
+    }
+    function randomIndex(len) {
+        if (len <= 1) return 0;
+        let i = curIndex;
+        while (i === curIndex) i = Math.floor(Math.random() * len);
+        return i;
+    }
+    function nextTrack() {
+        const st = activeStation();
+        const len = ((st && st.tracks) || []).length;
+        playIndex(isShuffle() && len > 1 ? randomIndex(len) : curIndex + 1, true);
+    }
     function prevTrack() { playIndex(curIndex - 1, true); }
     async function report(body) {
         try {

@@ -45,6 +45,7 @@
                display: inline-flex; align-items: center; justify-content: center; }
   .ctl:hover { border-color: #5865f2; }
   .ctl.muted { color: #f2a5b0; border-color: #6b2233; }
+  .ctl.active-shuf { color: #8fb3ff; border-color: #5865f2; background: rgba(88,101,242,.18); }
   #ytHolder { width: 0; height: 0; overflow: hidden; }
   .queue { max-height: 320px; overflow: auto; margin-top: 10px; }
   .q-row { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; font-size: .8rem; cursor: pointer; }
@@ -104,7 +105,7 @@
       <button class="ctl main" id="btnPlay" title="Reproducir / pausa">▶</button>
       <button class="ctl" id="btnStop" title="Detener">⏹</button>
       <button class="ctl" id="btnNext" title="Siguiente">⏭</button>
-      <button class="ctl" id="btnMute" title="Silenciar">🔊</button>
+      <button class="ctl" id="btnShuffle" title="Reproducción aleatoria">🔀</button>
     </div>
     <div id="ytHolder"><div id="ytPlayer"></div></div>
     <h2 style="font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:#8a93b5;margin-top:6px">Lista de la estación</h2>
@@ -140,7 +141,7 @@ async function load() {
   renderStations();
   renderQueue();
   if (STATE.current && STATE.current.track) showNow(STATE.current.track);
-  $('btnMute').classList.toggle('muted', !!(STATE.current && STATE.current.muted));
+
 }
 
 function renderStations() {
@@ -234,7 +235,8 @@ function next() {
   const st = activeStation();
   const tracks = (st && st.tracks) || [];
   if (!tracks.length) return;
-  playIndex(((CURRENT && CURRENT._index) || 0) + 1, true);
+  playIndex(isShuffle() && tracks.length > 1 ? randomIndex(tracks.length)
+                                            : ((CURRENT && CURRENT._index) || 0) + 1, true);
 }
 function prev() {
   const st = activeStation();
@@ -263,12 +265,29 @@ $('btnStop').addEventListener('click', () => {
 });
 $('btnNext').addEventListener('click', next);
 $('btnPrev').addEventListener('click', prev);
-$('btnMute').addEventListener('click', () => {
-  if (!YT_READY) return;
-  const muted = !isMasterMuted();
-  setMasterMuted(muted);
-  report({ muted });
-});
+// ─── Reproducción aleatoria ─────────────────────────────────
+const SHUF_KEY = 'krk9_radio_shuffle';
+const isShuffle = () => { try { return !!JSON.parse(localStorage.getItem(SHUF_KEY) || 'false'); } catch (e) { return false; } };
+function setShuffle(on) {
+  try { localStorage.setItem(SHUF_KEY, JSON.stringify(!!on)); } catch (e) {}
+  syncShuffle();
+  document.dispatchEvent(new CustomEvent('krk9:shuffle', { detail: { on: !!on } }));
+}
+function syncShuffle() {
+  const b = $('btnShuffle');
+  const on = isShuffle();
+  b.classList.toggle('active-shuf', on);
+  b.title = on ? 'Aleatorio: activado' : 'Reproducción aleatoria';
+}
+function randomIndex(len) {
+  const cur = CURRENT ? CURRENT._index : 0;
+  if (len <= 1) return 0;
+  let i = cur;
+  while (i === cur) i = Math.floor(Math.random() * len);
+  return i;
+}
+$('btnShuffle').addEventListener('click', () => setShuffle(!isShuffle()));
+syncShuffle();
 
 // Corneta de la barra: silencio temporal de todo (la radio sigue encendida).
 // Al quitar el silencio se reanuda la reproducción si estaba sonando.
@@ -291,8 +310,7 @@ function setMasterMuted(muted) {
 // Silencio por volumen (no mute): tras desmutear, YouTube deja el reproductor muerto a veces.
 document.addEventListener('krk9:radiomute', (e) => {
   const muted = !!(e.detail && e.detail.muted);
-  $('btnMute').classList.toggle('muted', muted);
-  $('btnMute').textContent = muted ? '🔇' : '🔊';
+
   if (!YT_READY) return;
   try {
     if (muted) {
