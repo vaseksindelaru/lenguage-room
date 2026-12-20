@@ -1090,6 +1090,9 @@ async def start_audio_server():
     register_charts_routes(app, cors=cors)
     from library_routes import register_library_routes
     register_library_routes(app, cors=cors)
+    from radio_routes import register_radio_routes
+    register_radio_routes(app, cors=cors)
+    app.router.add_get('/widgets', lambda r: web.FileResponse('./widgets_page.html'))
 
     from iex_routes import register_iex_routes
     register_iex_routes(app, cors=cors)

@@ -339,7 +339,7 @@
 
 <script>
 const USER_ID = 'legacy_vaclav';
-const ROOM_ICONS = { conversation: '💬', chat: '💬', news: '📰', briefing: '📰', assistant: '🦜', dictionary: '📖', ideas: '💡', projects: '📁', story: '📜', charts: '📈', calendar: '📅', mail: '📧', games: '🎮', library: '📚', custom: '🛠' };
+const ROOM_ICONS = { conversation: '💬', chat: '💬', news: '📰', briefing: '📰', assistant: '🦜', dictionary: '📖', ideas: '💡', projects: '📁', story: '📜', charts: '📈', calendar: '📅', mail: '📧', games: '🎮', library: '📚', radio: '📻', custom: '🛠' };
 const ROOM_NAMES = {
     conversation: 'Chat', chat: 'Chat', dictionary: 'Dictionary', news: 'News Room',
     briefing: 'Briefing', library: 'Library', story: 'Story', ideas: 'Ideas',
@@ -360,7 +360,7 @@ const ROOM_ROUTES = {
     calendar: '/calendar',
     mail: '/mail',
     games: '/games/astrofleet',
-    library: '/library',
+    radio: '/radio',
     assistant: '/assistant' 
 };
 
@@ -381,6 +381,7 @@ const WS_GROUPS = [
     { type: 'calendar',   label: '📅 Calendar' },
     { type: 'games',      label: '🎮 Juegos' },
     { type: 'library',    label: '📚 Library' },
+    { type: 'radio',      label: '📻 Radio' },
     { type: 'mail',       label: '📧 Correos' },
 ];
 

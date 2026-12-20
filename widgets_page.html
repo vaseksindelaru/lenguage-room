@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🧩 KRK-9 — Widgets del escritorio</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', sans-serif; background: #12121f; color: #eee; min-height: 100vh; }
+  .container { max-width: 980px; margin: 20px auto; padding: 0 16px; }
+  h1 { color: #5865f2; font-size: 1.4rem; }
+  .subtitle { color: #888; font-size: .8rem; margin: 3px 0 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .w-card { background: #171726; border: 1px solid #262640; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .w-card.on { border-color: #5865f2; }
+  .w-card .top { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+  .w-card .desc { color: #98a0b8; font-size: .78rem; line-height: 1.5; flex: 1; }
+  .w-card .state { font-size: .68rem; color: #6f7896; }
+  .btn { background: #5865f2; color: #fff; border: none; border-radius: 9px; padding: 7px 12px; font-size: .78rem; font-weight: 600; cursor: pointer; }
+  .btn.secondary { background: #0f0f1a; color: #ccc; border: 1px solid #2a2a4a; }
+  .btn.danger { background: #3a1620; color: #f2a5b0; border: 1px solid #6b2233; }
+  .hint { margin-top: 16px; color: #777; font-size: .76rem; line-height: 1.6; background: #171726; border: 1px solid #262640; border-radius: 12px; padding: 12px; }
+  .dock-preview { margin-top: 16px; background: #0b0f1e; border: 1px solid #262640; border-radius: 12px; padding: 10px 12px; display: flex; gap: 8px; align-items: center; }
+  .dock-preview .lbl { color: #6f7896; font-size: .7rem; margin-right: 4px; }
+  .dock-btn { width: 30px; height: 30px; border-radius: 8px; border: 1px solid #2a2a4a; background: #12121f; color: #dbe2ff; cursor: pointer; }
+  .dock-btn:hover { border-color: #5865f2; }
+</style>
+</head>
+<body>
+<div id="top-nav" class="top-nav" data-active="widgets"></div>
+<div class="container">
+  <h1>🧩 Widgets del escritorio</h1>
+  <div class="subtitle">Attach in screen: cada tarjeta con un proceso vivo puede flotar sobre tu escritorio mientras trabajas en otros proyectos.</div>
+  <div class="grid" id="grid"></div>
+
+  <div class="dock-preview">
+    <span class="lbl">Vista previa del botón de radio (esquina superior derecha):</span>
+    <button class="dock-btn" id="previewMute" title="Silenciar radio">🔊</button>
+    <span style="color:#6f7896;font-size:.7rem">← este botón enciende/apaga la radio sin abrir widgets</span>
+  </div>
+
+  <div class="hint">
+    <b>Cómo funciona:</b> los widgets se guardan en este navegador (localStorage) y aparecen en
+    todas las páginas de KRK-9 que cargan la barra. Cada widget se apaga con su ✕ o desde esta página.
+    El radio comparte estado con /radio y el gráfico muestra el valor que elijas refrescándose cada minuto.
+  </div>
+</div>
+
+<script src="/static/nav_submenu.js"></script>
+<script src="/static/nav.js"></script>
+<script src="/static/krk9_widgets.js" defer></script>
+<script>
+const WIDGETS = [
+  { id: 'radio', icon: '📻', name: 'Radio', desc: 'Anterior · play · stop · siguiente · silenciar y canción que suena, flotando sobre tu escritorio.' },
+  { id: 'charts', icon: '📈', name: 'Mercado', desc: 'Mini gráfico del valor que elijas (IBM por defecto) mientras trabajas en otros proyectos.' },
+  { id: 'notifications', icon: '🔔', name: 'Notificaciones', desc: 'Correos nuevos y titulares de noticias en un panel discreto; nunca interrumpen.' },
+];
+const cfg = () => (window.KRK9Widgets ? window.KRK9Widgets.config() : {});
+
+function render() {
+  const c = cfg();
+  document.getElementById('grid').innerHTML = WIDGETS.map(w => `
+    <div class="w-card ${c[w.id] ? 'on' : ''}">
+      <div class="top">${w.icon} ${w.name}</div>
+      <div class="desc">${w.desc}</div>
+      <div class="state">${c[w.id] ? '● Encendido en el escritorio' : '○ Apagado'}</div>
+      <button class="btn ${c[w.id] ? 'danger' : ''}" data-id="${w.id}">${c[w.id] ? 'Apagar' : 'Encender'}</button>
+    </div>`).join('');
+  document.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', () => {
+    window.KRK9Widgets.toggle(b.dataset.id);
+    render();
+  }));
+}
+document.getElementById('previewMute').addEventListener('click', () => {
+  window.KRK9Widgets.toggle('radio');
+  render();
+});
+render();
+</script>
+</body>
+</html>

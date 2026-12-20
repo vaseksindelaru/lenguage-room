@@ -27,6 +27,8 @@
         [
             { id: 'assistant',  label: '🦜 Puente',     href: '/assistant' },
             { id: 'library',    label: '📚 Library',    href: '/library' },
+            { id: 'radio',      label: '📻 Radio',      href: '/radio' },
+            { id: 'widgets',    label: '🧩 Widgets',    href: '/widgets' },
             { id: 'games',      label: '🎮 Games',      href: '/games/astrofleet' },
         ],
     ];
@@ -141,6 +143,14 @@
                 cursor: pointer; transition: all .15s; white-space: nowrap; line-height: 1.2;
             }
             .krk9-nav-toggle:hover { background: #3f4880; color: #fff; border-color: #5865f2; }
+            .krk9-radio-btn {
+                background: rgba(42, 46, 84, 0.85); color: #d6ddfa; border: 1px solid #3c4678;
+                border-radius: 8px; padding: 4px 8px; font-size: .8rem; cursor: pointer;
+                line-height: 1.2; transition: all .15s;
+            }
+            .krk9-radio-btn:hover { background: #3f4880; border-color: #5865f2; }
+            .krk9-radio-btn.on { border-color: #5865f2; color: #fff; }
+            .krk9-radio-btn.muted { color: #f2a5b0; border-color: #6b2233; }
             .krk9-nav-show {
                 position: fixed; top: 8px; right: 14px; z-index: 1002;
                 display: none; align-items: center; gap: 6px;
@@ -237,7 +247,8 @@
             <div class="nav-links" id="nav-links">${groupsHtml}</div>
             <div class="nav-right">
                 ${extraHtml ? `<div class="nav-extra">${extraHtml}</div>` : ''}
-                <button type="button" class="krk9-nav-toggle" id="krk9-nav-hide" title="Ocultar barra">▲ Ocultar</button>
+                <button type="button" class="krk9-radio-btn" id="krk9-radio-mute" title="Silenciar radio" aria-label="Silenciar radio">🔊</button>
+                <button type="button" class="krk9-nav-toggle" id="krk9-nav-hide" title="Ocultar barra" aria-label="Ocultar barra">▲</button>
             </div>
         `;
 
@@ -283,6 +294,34 @@
         }
 
         document.getElementById('krk9-nav-hide').addEventListener('click', () => applyHidden(true));
+
+        // Botón pequeño de radio: enciende/apaga el widget y silencia.
+        const radioBtn = document.getElementById('krk9-radio-mute');
+        function syncRadioBtn() {
+            const on = !!(window.KRK9Widgets && window.KRK9Widgets.config().radio);
+            let muted = false;
+            try { muted = !!JSON.parse(localStorage.getItem('krk9_radio_muted') || 'false'); } catch (e) {}
+            radioBtn.classList.toggle('on', on);
+            radioBtn.classList.toggle('muted', muted);
+            radioBtn.textContent = muted ? '🔇' : on ? '🔊' : '📻';
+            radioBtn.title = !on ? 'Encender radio' : muted ? 'Quitar silencio' : 'Silenciar radio';
+        }
+        radioBtn.addEventListener('click', () => {
+            const on = !!(window.KRK9Widgets && window.KRK9Widgets.config().radio);
+            if (!on) {
+                if (window.KRK9Widgets) window.KRK9Widgets.toggle('radio', true);
+            } else {
+                let muted = false;
+                try { muted = !!JSON.parse(localStorage.getItem('krk9_radio_muted') || 'false'); } catch (e) {}
+                muted = !muted;
+                try { localStorage.setItem('krk9_radio_muted', JSON.stringify(muted)); } catch (e) {}
+                document.dispatchEvent(new CustomEvent('krk9:radiomute', { detail: { muted } }));
+            }
+            syncRadioBtn();
+        });
+        document.addEventListener('krk9:widgetschange', syncRadioBtn);
+        document.addEventListener('krk9:radiomute', syncRadioBtn);
+        syncRadioBtn();
         showBtn.addEventListener('click', () => applyHidden(false));
 
         window.addEventListener('resize', () => {
@@ -309,6 +348,14 @@
             script.src = '/static/krk9_widget.js';
             script.defer = true;
             document.body.appendChild(script);
+        }
+        // Widgets del escritorio (radio, mercado, notificaciones) en todas las páginas.
+        if (!window.KRK9Widgets && !document.getElementById('krk9-widgets-js')) {
+            const ws = document.createElement('script');
+            ws.id = 'krk9-widgets-js';
+            ws.src = '/static/krk9_widgets.js';
+            ws.defer = true;
+            document.body.appendChild(ws);
         }
     }
 

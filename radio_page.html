@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📻 KRK-9 — Radio</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', sans-serif; background: #12121f; color: #eee; min-height: 100vh; }
+  .container { max-width: 1100px; margin: 20px auto; padding: 0 16px; display: grid; grid-template-columns: 300px 1fr; gap: 16px; }
+  @media (max-width: 860px) { .container { grid-template-columns: 1fr; } }
+  h1 { color: #5865f2; font-size: 1.4rem; }
+  .subtitle { color: #888; font-size: .8rem; margin: 3px 0 14px; }
+  .panel { background: #171726; border: 1px solid #262640; border-radius: 14px; padding: 14px; }
+  .panel h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: #8a93b5; margin-bottom: 10px; }
+
+  .station-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; cursor: pointer; border: 1px solid transparent; font-size: .85rem; }
+  .station-row:hover { background: #1e1e33; }
+  .station-row.active { background: rgba(88,101,242,.18); border-color: #5865f2; }
+  .station-row .n { margin-left: auto; font-size: .7rem; color: #889; }
+  .station-row .x { background: none; border: none; color: #777; cursor: pointer; font-size: .8rem; }
+  .station-row .x:hover { color: #f2a5b0; }
+
+  input, select, textarea { background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 9px; padding: 8px 10px; color: #ddd; font-size: .82rem; outline: none; font-family: inherit; }
+  input:focus, select:focus { border-color: #5865f2; }
+  .btn { background: #5865f2; color: #fff; border: none; border-radius: 9px; padding: 8px 13px; font-size: .8rem; font-weight: 600; cursor: pointer; }
+  .btn.secondary { background: #0f0f1a; color: #ccc; border: 1px solid #2a2a4a; }
+  .btn.danger { background: #3a1620; color: #f2a5b0; border: 1px solid #6b2233; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row input { flex: 1; min-width: 150px; }
+  .hint { font-size: .72rem; color: #777; margin-top: 6px; line-height: 1.5; }
+
+  /* Reproductor */
+  .player { display: flex; flex-direction: column; gap: 12px; }
+  .now { display: flex; gap: 12px; align-items: center; }
+  .now img { width: 76px; height: 76px; border-radius: 10px; object-fit: cover; background: #0f0f1a; }
+  .now .t { font-weight: 700; font-size: 1rem; line-height: 1.3; }
+  .now .a { color: #98a0b8; font-size: .8rem; margin-top: 3px; }
+  .controls { display: flex; gap: 8px; align-items: center; }
+  .ctl { width: 42px; height: 42px; border-radius: 50%; border: 1px solid #2a2a4a; background: #0f0f1a; color: #dbe2ff; font-size: 1rem; cursor: pointer; }
+  .ctl.main { width: 54px; height: 54px; background: #5865f2; border-color: #5865f2; color: #fff; font-size: 1.2rem; }
+  .ctl:hover { border-color: #5865f2; }
+  .ctl.muted { color: #f2a5b0; border-color: #6b2233; }
+  #ytHolder { width: 0; height: 0; overflow: hidden; }
+  .queue { max-height: 320px; overflow: auto; margin-top: 10px; }
+  .q-row { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; font-size: .8rem; cursor: pointer; }
+  .q-row:hover { background: #1e1e33; }
+  .q-row.current { background: rgba(88,101,242,.16); }
+  .q-row img { width: 34px; height: 34px; border-radius: 6px; object-fit: cover; }
+  .q-row .grow { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .q-row .ar { color: #777; font-size: .72rem; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #171726; border: 1px solid #5865f2; color: #dbe2ff; border-radius: 10px; padding: 9px 16px; font-size: .8rem; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 50; }
+  .toast.show { opacity: 1; }
+  .toast.err { border-color: #6b2233; color: #f2a5b0; }
+</style>
+</head>
+<body>
+<div id="top-nav" class="top-nav" data-active="radio"></div>
+<div class="container">
+
+  <aside style="display:flex;flex-direction:column;gap:14px">
+    <div>
+      <h1>📻 Radio</h1>
+      <div class="subtitle">Estaciones con tus playlists de YouTube</div>
+    </div>
+    <div class="panel">
+      <h2>Estaciones</h2>
+      <div id="stations"></div>
+      <div class="row" style="margin-top:10px">
+        <input id="newStation" placeholder="Nombre de la estación">
+        <button class="btn" id="btnStation">＋</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Contenido de <span id="contentStation">…</span></h2>
+      <div class="row">
+        <input id="ytUrl" placeholder="URL de playlist o vídeo de YouTube">
+        <button class="btn" id="btnYt">Añadir</button>
+      </div>
+      <div class="hint">Una playlist importa solo los metadatos (título y miniatura): el audio se reproduce desde YouTube, no se descarga.</div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn secondary" id="btnImportPlaylist">⚡ Importar playlist entera</button>
+        <button class="btn secondary" id="btnAddTrack">＋ Añadir vídeo</button>
+      </div>
+      <div class="hint" id="stationSource"></div>
+    </div>
+  </aside>
+
+  <main class="panel player">
+    <h2 style="font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:#8a93b5">Reproduciendo</h2>
+    <div class="now">
+      <img id="nowThumb" alt="">
+      <div style="flex:1;min-width:0">
+        <div class="t" id="nowTitle">Elige una canción de la lista</div>
+        <div class="a" id="nowArtist"></div>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="ctl" id="btnPrev" title="Anterior">⏮</button>
+      <button class="ctl main" id="btnPlay" title="Reproducir / pausa">▶</button>
+      <button class="ctl" id="btnStop" title="Detener">⏹</button>
+      <button class="ctl" id="btnNext" title="Siguiente">⏭</button>
+      <button class="ctl" id="btnMute" title="Silenciar">🔊</button>
+    </div>
+    <div id="ytHolder"><div id="ytPlayer"></div></div>
+    <h2 style="font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:#8a93b5;margin-top:6px">Lista de la estación</h2>
+    <div class="queue" id="queue"></div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="/static/nav_submenu.js"></script>
+<script src="/static/nav.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let STATE = { stations: [], active: '', current: {} };
+let PLAYER = null, YT_READY = false, CURRENT = null, AUTOPLAY = false;
+
+function toast(msg, err) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (err ? ' err' : '');
+  clearTimeout(t._t);
+  t._t = setTimeout(() => { t.className = 'toast'; }, 2800);
+}
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+  return d;
+}
+const activeStation = () => STATE.stations.find(s => s.id === STATE.active) || STATE.stations[0] || null;
+
+async function load() {
+  STATE = await api('/api/radio/state');
+  renderStations();
+  renderQueue();
+  if (STATE.current && STATE.current.track) showNow(STATE.current.track);
+  $('btnMute').classList.toggle('muted', !!(STATE.current && STATE.current.muted));
+}
+
+function renderStations() {
+  $('stations').innerHTML = STATE.stations.map(s => `
+    <div class="station-row ${s.id === STATE.active ? 'active' : ''}" data-id="${s.id}">
+      <span>${s.icon || '📻'}</span><span>${esc(s.name)}</span>
+      <span class="n">${(s.tracks || []).length}</span>
+      <button class="x" data-del="${s.id}" title="Borrar estación">✕</button>
+    </div>`).join('');
+  document.querySelectorAll('.station-row').forEach(el => {
+    el.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-del]')) return;
+      await api('/api/radio/active', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                       body: JSON.stringify({ station: el.dataset.id }) });
+      await load();
+    });
+  });
+  document.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('¿Borrar esta estación?')) return;
+    await api('/api/radio/stations/' + b.dataset.del, { method: 'DELETE' });
+    load();
+  }));
+  const st = activeStation();
+  $('contentStation').textContent = st ? st.name : '—';
+  $('stationSource').textContent = st && st.source ? 'Origen: ' + st.source : '';
+}
+
+function renderQueue() {
+  const st = activeStation();
+  const tracks = (st && st.tracks) || [];
+  $('queue').innerHTML = tracks.length ? tracks.map((t, i) => `
+    <div class="q-row ${CURRENT && CURRENT.id === t.id ? 'current' : ''}" data-i="${i}">
+      <img src="${esc(t.thumb || '')}" alt="">
+      <span class="grow">${esc(t.title)}</span>
+      <span class="ar">${esc(t.artist || '')}</span>
+    </div>`).join('') : '<div class="hint">Esta estación está vacía: añade vídeos o importa una playlist.</div>';
+  document.querySelectorAll('.q-row').forEach(r => r.addEventListener('click', () => playIndex(Number(r.dataset.i), true)));
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// ─── Reproductor YouTube ─────────────────────────────────────
+function loadIframeApi() {
+  if (window.YT && window.YT.Player) { onYTReady(); return; }
+  const s = document.createElement('script');
+  s.src = 'https://www.youtube.com/iframe_api';
+  document.head.appendChild(s);
+  window.onYouTubeIframeAPIReady = onYTReady;
+}
+function onYTReady() {
+  if (YT_READY) return;
+  PLAYER = new YT.Player('ytPlayer', {
+    height: '1', width: '1', videoId: '',
+    playerVars: { playsinline: 1 },
+    events: {
+      onReady: () => { YT_READY = true; },
+      onStateChange: (e) => {
+        if (e.data === YT.PlayerState.ENDED) next();
+        if (e.data === YT.PlayerState.PLAYING) setPlayIcon(true);
+        if (e.data === YT.PlayerState.PAUSED) setPlayIcon(false);
+      },
+    },
+  });
+}
+function playIndex(i, user) {
+  const st = activeStation();
+  const tracks = (st && st.tracks) || [];
+  if (!tracks.length) return;
+  const t = tracks[Math.max(0, Math.min(i, tracks.length - 1))];
+  CURRENT = t;
+  CURRENT._index = Math.max(0, Math.min(i, tracks.length - 1));
+  showNow(t);
+  renderQueue();
+  if (!YT_READY) { toast('El reproductor de YouTube aún carga…'); return; }
+  AUTOPLAY = !!user;
+  PLAYER.loadVideoById(t.id);
+  if (!user) PLAYER.pauseVideo();
+  report({ track: t, playing: !!user });
+}
+function showNow(t) {
+  CURRENT = CURRENT || t;
+  $('nowThumb').src = t.thumb || '';
+  $('nowTitle').textContent = t.title || t.id;
+  $('nowArtist').textContent = t.artist || '';
+  document.title = '▶ ' + (t.title || 'Radio') + ' · KRK-9 Radio';
+}
+function setPlayIcon(playing) { $('btnPlay').textContent = playing ? '⏸' : '▶'; }
+function next() {
+  const st = activeStation();
+  const tracks = (st && st.tracks) || [];
+  if (!tracks.length) return;
+  playIndex(((CURRENT && CURRENT._index) || 0) + 1, true);
+}
+function prev() {
+  const st = activeStation();
+  const tracks = (st && st.tracks) || [];
+  if (!tracks.length) return;
+  playIndex(((CURRENT && CURRENT._index) || 0) - 1, true);
+}
+async function report(body) {
+  try { await api('/api/radio/current', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+  catch (e) {}
+}
+
+$('btnPlay').addEventListener('click', () => {
+  if (!CURRENT) { playIndex(0, true); return; }
+  if (!YT_READY) { toast('Reproductor aún cargando…'); return; }
+  const s = PLAYER.getPlayerState();
+  if (s === YT.PlayerState.PLAYING) { PLAYER.pauseVideo(); setPlayIcon(false); report({ playing: false }); }
+  else { PLAYER.playVideo(); setPlayIcon(true); report({ playing: true }); }
+});
+$('btnStop').addEventListener('click', () => {
+  if (YT_READY) { PLAYER.stopVideo(); setPlayIcon(false); }
+  document.title = '📻 KRK-9 Radio';
+  report({ playing: false, position: 0 });
+});
+$('btnNext').addEventListener('click', next);
+$('btnPrev').addEventListener('click', prev);
+$('btnMute').addEventListener('click', () => {
+  if (!YT_READY) return;
+  const muted = !PLAYER.isMuted();
+  muted ? PLAYER.mute() : PLAYER.unmute();
+  $('btnMute').classList.toggle('muted', muted);
+  $('btnMute').textContent = muted ? '🔇' : '🔊';
+  report({ muted });
+});
+
+// ─── Estaciones y contenido ─────────────────────────────────
+$('btnStation').addEventListener('click', async () => {
+  const name = $('newStation').value.trim();
+  if (!name) { toast('Pon un nombre a la estación', true); return; }
+  try {
+    await api('/api/radio/stations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+    $('newStation').value = '';
+    toast('Estación creada');
+    load();
+  } catch (e) { toast(e.message, true); }
+});
+$('btnImportPlaylist').addEventListener('click', async () => {
+  const url = $('ytUrl').value.trim();
+  if (!url) { toast('Pega una URL de playlist', true); return; }
+  const b = $('btnImportPlaylist'); b.disabled = true; b.textContent = 'Leyendo playlist…';
+  try {
+    const d = await api(`/api/radio/stations/${STATE.active}/youtube`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+    toast(`${d.added} canciones de «${d.playlist}»`);
+    $('ytUrl').value = '';
+    load();
+  } catch (e) { toast(e.message, true); }
+  b.disabled = false; b.textContent = '⚡ Importar playlist entera';
+});
+$('btnAddTrack').addEventListener('click', async () => {
+  const url = $('ytUrl').value.trim();
+  if (!url) { toast('Pega una URL de vídeo', true); return; }
+  try {
+    const d = await api(`/api/radio/stations/${STATE.active}/tracks`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+    toast(d.added ? 'Añadida' : 'Ya estaba en la estación');
+    $('ytUrl').value = '';
+    load();
+  } catch (e) { toast(e.message, true); }
+});
+$('ytUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnAddTrack').click(); });
+
+load();
+loadIframeApi();
+</script>
+</body>
+</html>

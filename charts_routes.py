@@ -229,10 +229,15 @@ async def charts_quote_handler(request: web.Request) -> web.Response:
         interval = "1d"
     if not symbol.replace(".", "").replace("-", "").isalnum():
         return web.json_response({"error": "símbolo inválido"}, status=400)
+    from aiohttp import web as _web
+    loop = request.loop
     try:
-        return web.json_response({"ok": True, "data": _fetch_quote(symbol, range_, interval)})
+        # _fetch_quote hace urllib bloqueante (reintentos + esperas): en un hilo.
+        data = await loop.run_in_executor(
+            None, lambda: _fetch_quote(symbol, range_, interval, fail_fast_429=True))
+        return _web.json_response({"ok": True, "data": data})
     except Exception as e:  # noqa: BLE001 - se informa al cliente
-        return web.json_response({"error": str(e)}, status=502)
+        return _web.json_response({"error": str(e)}, status=502)
 
 
 async def charts_symbols_handler(request: web.Request) -> web.Response:

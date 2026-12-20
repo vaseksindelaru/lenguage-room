@@ -1,0 +1,350 @@
+/**
+ * Widgets del escritorio KRK-9 ("attach in screen").
+ *
+ * Cada tarjeta que tenga un proceso vivo puede mostrar su widget flotante:
+ *   - radio   → anterior, play, stop, siguiente, silenciar y canción actual.
+ *   - charts  → mini gráfico del valor que elijas (p.ej. IBM), refrescándose.
+ *   - notifications → avisos nuevos (correos, noticias, YouTube).
+ *
+ * Se eligen en /widgets (o desde el panel de cada página) y se apagan con su ✕;
+ * el radio también se enciende/apaga desde el botón pequeño 🔊 de la barra.
+ * Persistencia: localStorage 'krk9_desktop_widgets'.
+ */
+(function () {
+    const KEY = 'krk9_desktop_widgets';
+    const DEFAULTS = { radio: false, charts: false, notifications: false };
+    let config = { ...DEFAULTS };
+    try { config = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
+
+    function save() {
+        try { localStorage.setItem(KEY, JSON.stringify(config)); } catch (e) {}
+        document.dispatchEvent(new CustomEvent('krk9:widgetschange', { detail: { ...config } }));
+    }
+
+    function styles() {
+        if (document.getElementById('kdw-styles')) return;
+        const s = document.createElement('style');
+        s.id = 'kdw-styles';
+        s.textContent = `
+          .kdw-stack { position: fixed; right: 14px; bottom: 86px; z-index: 990;
+                       display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
+          .kdw { background: rgba(16,21,43,.97); border: 1px solid #3b4275; border-radius: 12px;
+                 box-shadow: 0 10px 28px rgba(0,0,0,.45); color: #dbe2ff; width: 260px;
+                 font-family: Inter, system-ui, sans-serif; font-size: .78rem; overflow: hidden; }
+          .kdw-head { display: flex; align-items: center; gap: 6px; padding: 7px 10px;
+                      background: rgba(88,101,242,.12); border-bottom: 1px solid #2a3157;
+                      font-weight: 700; font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: #9aa4c0; }
+          .kdw-head .x { margin-left: auto; background: none; border: none; color: #889; cursor: pointer; font-size: .8rem; }
+          .kdw-head .x:hover { color: #f2a5b0; }
+          .kdw-body { padding: 9px 10px; }
+          .kdw-now { display: flex; gap: 8px; align-items: center; margin-bottom: 7px; }
+          .kdw-now img { width: 38px; height: 38px; border-radius: 6px; object-fit: cover; background: #0f0f1a; }
+          .kdw-now .t { font-weight: 600; font-size: .76rem; line-height: 1.25;
+                        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+          .kdw-now .a { color: #7b84a3; font-size: .68rem; margin-top: 2px; }
+          .kdw-ctl { display: flex; gap: 6px; justify-content: center; }
+          .kdw-ctl button { background: #0f0f1a; border: 1px solid #2a2a4a; color: #dbe2ff;
+                            border-radius: 50%; width: 30px; height: 30px; cursor: pointer; font-size: .72rem; }
+          .kdw-ctl button.main { background: #5865f2; border-color: #5865f2; color: #fff; width: 36px; height: 36px; font-size: .85rem; }
+          .kdw-ctl button:hover { border-color: #5865f2; }
+          .kdw-ctl button.muted { color: #f2a5b0; border-color: #6b2233; }
+          .kdw canvas { width: 100%; height: 64px; display: block; background: #0b0f1e; border-radius: 8px; }
+          .kdw-chart-meta { display: flex; justify-content: space-between; margin-top: 5px; color: #7b84a3; font-size: .68rem; }
+          .kdw-chart-meta b { color: #dbe2ff; }
+          .kdw select { width: 100%; background: #0f0f1a; color: #ccc; border: 1px solid #2a2a4a;
+                        border-radius: 6px; padding: 3px 5px; font-size: .7rem; margin-bottom: 6px; }
+          .kdw-item { display: flex; gap: 6px; padding: 5px 4px; border-bottom: 1px solid #1f2542; cursor: pointer; }
+          .kdw-item:last-child { border-bottom: none; }
+          .kdw-item:hover { background: #1a2038; }
+          .kdw-item .g { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+          .kdw-item .m { color: #6f7896; font-size: .66rem; flex-shrink: 0; }
+          .kdw-empty { color: #6f7896; padding: 6px 2px; }
+        `;
+        document.head.appendChild(s);
+    }
+
+    let stack = null;
+    function mount() {
+        styles();
+        if (!stack) {
+            stack = document.createElement('div');
+            stack.className = 'kdw-stack';
+            stack.id = 'kdw-stack';
+            document.body.appendChild(stack);
+        }
+    }
+
+    function panel(id, title, icon) {
+        let el = document.getElementById('kdw-' + id);
+        if (!el) {
+            el = document.createElement('div');
+            el.className = 'kdw';
+            el.id = 'kdw-' + id;
+            el.innerHTML = `<div class="kdw-head">${icon} ${title}
+                <button class="x" title="Apagar widget" data-off="${id}">✕</button></div>
+                <div class="kdw-body"></div>`;
+            stack.appendChild(el);
+            el.querySelector('[data-off]').addEventListener('click', () => toggle(id, false));
+        }
+        return el.querySelector('.kdw-body');
+    }
+
+    function remove(id) {
+        const el = document.getElementById('kdw-' + id);
+        if (el) el.remove();
+    }
+
+    function toggle(id, on) {
+        config[id] = on === undefined ? !config[id] : !!on;
+        save();
+        if (config[id]) build(id); else remove(id);
+    }
+
+    function build(id) {
+        mount();
+        if (id === 'radio') buildRadio();
+        if (id === 'charts') buildCharts();
+        if (id === 'notifications') buildNotifications();
+    }
+
+    // ─── Radio ─────────────────────────────────────────────────
+    let radioState = null, player = null, ytReady = false, current = null;
+    const YT_API = 'https://www.youtube.com/iframe_api';
+
+    function buildRadio() {
+        const body = panel('radio', 'Radio', '📻');
+        body.innerHTML = `
+          <div class="kdw-now"><img id="kdw-r-thumb" alt="">
+            <div style="min-width:0"><div class="t" id="kdw-r-title">Sin canción</div>
+            <div class="a" id="kdw-r-artist"></div></div></div>
+          <div class="kdw-ctl">
+            <button id="kdw-r-prev" title="Anterior">⏮</button>
+            <button id="kdw-r-play" class="main" title="Reproducir / pausa">▶</button>
+            <button id="kdw-r-stop" title="Detener">⏹</button>
+            <button id="kdw-r-next" title="Siguiente">⏭</button>
+            <button id="kdw-r-mute" title="Silenciar">🔊</button>
+          </div>
+          <div id="kdw-r-holder" style="width:0;height:0;overflow:hidden"><div id="kdw-r-player"></div></div>`;
+        document.getElementById('kdw-r-play').addEventListener('click', () => {
+            if (!current) { playIndex(0, true); return; }
+            if (!ytReady) { return; }
+            if (player.getPlayerState() === YT.PlayerState.PLAYING) { player.pauseVideo(); }
+            else { player.playVideo(); }
+        });
+        document.getElementById('kdw-r-stop').addEventListener('click', () => {
+            if (ytReady) player.stopVideo();
+            document.getElementById('kdw-r-play').textContent = '▶';
+            report({ playing: false, position: 0 });
+        });
+        document.getElementById('kdw-r-next').addEventListener('click', nextTrack);
+        document.getElementById('kdw-r-prev').addEventListener('click', prevTrack);
+        document.getElementById('kdw-r-mute').addEventListener('click', () => {
+            if (!ytReady) return;
+            const m = !player.isMuted();
+            m ? player.mute() : player.unmute();
+            const b = document.getElementById('kdw-r-mute');
+            b.classList.toggle('muted', m); b.textContent = m ? '🔇' : '🔊';
+            report({ muted: m });
+        });
+        if (!window.YT || !window.YT.Player) {
+            if (!document.getElementById('kdw-yt-api')) {
+                const s = document.createElement('script');
+                s.id = 'kdw-yt-api'; s.src = YT_API;
+                document.head.appendChild(s);
+            }
+            window.onYouTubeIframeAPIReady = () => initRadioPlayer();
+        } else initRadioPlayer();
+        loadRadioState();
+    }
+
+    function initRadioPlayer() {
+        if (ytReady || !document.getElementById('kdw-r-player')) return;
+        player = new YT.Player('kdw-r-player', {
+            height: '1', width: '1', videoId: '',
+            playerVars: { playsinline: 1 },
+            events: {
+                onReady: () => { ytReady = true; if (radioState && radioState.current) applySaved(); },
+                onStateChange: (e) => {
+                    if (e.data === YT.PlayerState.ENDED) nextTrack();
+                    if (e.data === YT.PlayerState.PLAYING) document.getElementById('kdw-r-play').textContent = '⏸';
+                    if (e.data === YT.PlayerState.PAUSED) document.getElementById('kdw-r-play').textContent = '▶';
+                },
+            },
+        });
+    }
+
+    async function loadRadioState() {
+        try {
+            radioState = await (await fetch('/api/radio/state')).json();
+        } catch (e) { radioState = { stations: [], active: '', current: {} }; }
+        const st = (radioState.stations || []).find(s => s.id === radioState.active) || (radioState.stations || [])[0];
+        current = (radioState.current && radioState.current.track) || (st && st.tracks && st.tracks[0]) || null;
+        renderRadioNow(current);
+    }
+
+    function renderRadioNow(t) {
+        const thumb = document.getElementById('kdw-r-thumb');
+        if (!thumb) return;
+        thumb.src = (t && t.thumb) || '';
+        document.getElementById('kdw-r-title').textContent = (t && t.title) || 'Sin canción';
+        document.getElementById('kdw-r-artist').textContent = (t && t.artist) || '';
+    }
+
+    function applySaved() {
+        const c = (radioState.current || {});
+        if (c.track) {
+            player.loadVideoById(c.track.id);
+            if (!c.playing) player.pauseVideo();
+            if (c.muted) player.mute();
+        }
+    }
+
+    const activeStation = () => (radioState && radioState.stations.find(s => s.id === radioState.active)) || null;
+    let curIndex = 0;
+    function playIndex(i, user) {
+        const st = activeStation();
+        const tracks = (st && st.tracks) || [];
+        if (!tracks.length) return;
+        curIndex = Math.max(0, Math.min(i, tracks.length - 1));
+        current = tracks[curIndex];
+        renderRadioNow(current);
+        if (ytReady) {
+            player.loadVideoById(current.id);
+            if (!user) player.pauseVideo();
+        }
+        report({ track: current, playing: !!user });
+    }
+    function nextTrack() { playIndex(curIndex + 1, true); }
+    function prevTrack() { playIndex(curIndex - 1, true); }
+    async function report(body) {
+        try {
+            await fetch('/api/radio/current', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        } catch (e) {}
+    }
+
+    // ─── Charts ────────────────────────────────────────────────
+    const CHART_KEY = 'krk9_widget_chart';
+    function buildCharts() {
+        const body = panel('charts', 'Mercado', '📈');
+        let saved = { symbol: 'IBM', range: '1d', interval: '60m' };
+        try { saved = { ...saved, ...JSON.parse(localStorage.getItem(CHART_KEY) || '{}') }; } catch (e) {}
+        body.innerHTML = `
+          <select id="kdw-c-symbol"></select>
+          <canvas id="kdw-c-canvas" width="480" height="128"></canvas>
+          <div class="kdw-chart-meta"><span id="kdw-c-name"></span><b id="kdw-c-price"></b></div>`;
+        fetch('/api/charts/symbols').then(r => r.json()).then(d => {
+            const sel = document.getElementById('kdw-c-symbol');
+            sel.innerHTML = (d.symbols || [{ symbol: 'IBM', name: 'IBM' }])
+                .map(s => `<option value="${s.symbol}">${s.name || s.symbol}</option>`).join('');
+            sel.value = saved.symbol;
+            sel.addEventListener('change', () => { saved.symbol = sel.value; persistChart(); loadChart(saved); });
+        }).catch(() => {});
+        loadChart(saved);
+
+        function persistChart() { try { localStorage.setItem(CHART_KEY, JSON.stringify(saved)); } catch (e) {} }
+
+        async function loadChart(cfg) {
+            const price = document.getElementById('kdw-c-price');
+            const name = document.getElementById('kdw-c-name');
+            if (name) name.textContent = (cfg.symbol || '') + ' · ' + (cfg.range || '');
+            try {
+                const d = await (await fetch(`/api/charts/quote?symbol=${encodeURIComponent(cfg.symbol)}&range=${cfg.range}&interval=${cfg.interval}`)).json();
+                if (!d.ok) throw new Error(d.error);
+                drawChart(d.data);
+                price.textContent = (d.data.price != null ? d.data.price.toFixed(2) : '') + ' ' + (d.data.currency || '');
+            } catch (e) {
+                if (price) price.textContent = 'sin datos';
+                drawChart({ close: [] });
+            }
+        }
+
+        function drawChart(data) {
+            const cv = document.getElementById('kdw-c-canvas');
+            const ctx = cv.getContext('2d');
+            const W = cv.width, H = cv.height;
+            ctx.clearRect(0, 0, W, H);
+            const closes = (data.close || []).filter(v => v != null);
+            if (!closes || closes.length < 2) {
+                ctx.fillStyle = '#6f7896'; ctx.font = '14px Inter, sans-serif';
+                ctx.fillText('Sin datos', 10, 22); return;
+            }
+            const min = Math.min(...closes), max = Math.max(...closes);
+            const span = max - min || 1;
+            const pts = closes.map((v, i) => [4 + i * (W - 8) / (closes.length - 1), H - 6 - (v - min) / span * (H - 12)]);
+            const up = closes[closes.length - 1] >= closes[0];
+            const color = up ? '#2ecc71' : '#e74c3c';
+            const grad = ctx.createLinearGradient(0, 0, 0, H);
+            grad.addColorStop(0, up ? 'rgba(46,204,113,.35)' : 'rgba(231,76,60,.35)');
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.beginPath();
+            pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+            ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.stroke();
+            ctx.lineTo(pts[pts.length - 1][0], H); ctx.lineTo(pts[0][0], H); ctx.closePath();
+            ctx.fillStyle = grad; ctx.fill();
+        }
+        setInterval(() => loadChart(saved), 60_000);
+    }
+
+    // ─── Notificaciones ───────────────────────────────────────
+    let seenIds = new Set();
+    function buildNotifications() {
+        const body = panel('notifications', 'Notificaciones', '🔔');
+        body.innerHTML = '<div id="kdw-n-list" class="kdw-empty">Cargando…</div>';
+        try { seenIds = new Set(JSON.parse(localStorage.getItem('krk9_notif_seen') || '[]')); } catch (e) {}
+        refreshNotifications(true);
+        setInterval(() => refreshNotifications(false), 120_000);
+    }
+
+    async function refreshNotifications(first) {
+        const list = document.getElementById('kdw-n-list');
+        if (!list) return;
+        const items = [];
+        try {
+            const m = await (await fetch('/api/mail/list?mailbox=inbox&page_size=8')).json();
+            (m.messages || m.envelopes || []).slice(0, 6).forEach(e => items.push({
+                id: 'mail:' + e.id, icon: '📧', title: e.subject || '(sin asunto)', meta: 'Correo',
+                href: '/mail',
+            }));
+        } catch (e) {}
+        try {
+            const n = await (await fetch('/api/news/ibbex/latest')).json();
+            (n.items || n.news || []).slice(0, 4).forEach((it, i) => items.push({
+                id: 'news:' + (it.link || it.title || i), icon: '📰', title: it.title || '', meta: 'Noticia',
+                href: it.link || '/news',
+            }));
+        } catch (e) {}
+        const fresh = items.filter(i => !seenIds.has(i.id));
+        list.innerHTML = items.length ? items.map(i => `
+          <div class="kdw-item" data-href="${escapeAttr(i.href || '')}">
+            <span>${i.icon}</span><span class="g" title="${escapeAttr(i.title)}">${escapeHtml(i.title)}</span>
+            <span class="m">${i.meta}</span></div>`).join('')
+            : '<div class="kdw-empty">Nada nuevo por ahora.</div>';
+        list.querySelectorAll('.kdw-item').forEach(el => el.addEventListener('click', () => {
+            const h = el.dataset.href;
+            if (h) h.startsWith('http') ? window.open(h, '_blank') : (location.href = h);
+        }));
+        if (!first && fresh.length) {
+            const badge = document.title.startsWith('●') ? '' : '● ';
+            document.title = badge + document.title;
+        }
+        seenIds = new Set(items.map(i => i.id));
+        try { localStorage.setItem('krk9_notif_seen', JSON.stringify([...seenIds].slice(-200))); } catch (e) {}
+    }
+
+    function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+    function escapeAttr(s) { return escapeHtml(s); }
+
+    // ─── API pública ──────────────────────────────────────────
+    window.KRK9Widgets = {
+        toggle, config: () => ({ ...config }),
+        build: (id) => build(id),
+        openSettings: () => { location.href = '/widgets'; },
+    };
+
+    document.addEventListener('DOMContentLoaded', () => {
+        Object.keys(config).forEach(id => { if (config[id]) build(id); });
+    });
+    if (document.readyState !== 'loading') {
+        Object.keys(config).forEach(id => { if (config[id]) build(id); });
+    }
+})();
