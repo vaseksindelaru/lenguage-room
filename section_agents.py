@@ -190,15 +190,42 @@ def agent_mail() -> dict:
     )
 
 
+def _calendar_upcoming(days: int = 60) -> dict:
+    """Próxima reunión y retos apuntados en el calendario."""
+    out = {"next_meeting": None, "challenges": [], "error": None}
+    try:
+        import gcalendar
+        from datetime import timedelta
+        now = datetime.now().astimezone()
+        events = gcalendar.list_events(now.isoformat(), (now + timedelta(days=days)).isoformat())
+    except Exception as e:  # sin token o sin red
+        out["error"] = str(e)
+        return out
+    for e in events:
+        title = (e.get("title") or "").strip()
+        low = title.lower()
+        if low.startswith("reuni") or "reunión" in low or "reunion krk" in low:
+            if out["next_meeting"] is None:
+                out["next_meeting"] = {"title": title, "start": e.get("start")}
+        elif low.startswith("reto") or low.startswith("desafío") or low.startswith("desafio") or "challenge" in low:
+            out["challenges"].append({"title": title, "start": e.get("start"), "id": e.get("id")})
+    return out
+
+
 def agent_calendar() -> dict:
     token = EB / "gcalendar" / "token.json"
     pending = [] if token.exists() else ["Calendar no está autorizado"]
+    up = _calendar_upcoming() if token.exists() else {"next_meeting": None, "challenges": [], "error": None}
+    if up.get("error"):
+        pending.append(f"Calendar no responde: {up['error']}")
     return _report(
         "calendar", "📅 Calendar",
-        "ok" if token.exists() else "off",
-        {"token": token.exists()},
+        "ok" if token.exists() and not up.get("error") else ("warn" if token.exists() else "off"),
+        {"token": token.exists(),
+         "proxima_reunion": (up.get("next_meeting") or {}).get("start"),
+         "retos_apuntados": len(up.get("challenges") or []) + len(_local_challenges())},
         pending,
-        ["¿Qué eventos te importan de verdad?"],
+        ["¿Qué retos quieres cerrar antes de la próxima reunión?"],
     )
 
 
@@ -282,7 +309,27 @@ def meeting(sections_filter: list | None = None) -> dict:
         overall = "warn"
     else:
         overall = "ok"
+    agenda = _calendar_upcoming()
+    local = _local_challenges()
+    # Los retos de KRK-9 y los del calendario se juntan sin duplicar.
+    cal = agenda.get("challenges") or []
+    seen = {(c.get("title") or "").lower() for c in cal}
+    merged = local + [c for c in cal if ((c.get("title") or "").replace("Reto: ", "").lower() not in seen)]
     return {
         "at": _now(), "health": overall, "counts": counts,
         "reports": reports, "pending": pending, "questions": questions,
+        "agenda": {"next_meeting": agenda.get("next_meeting"),
+                   "challenges": merged,
+                   "error": agenda.get("error")},
     }
+
+
+def _local_challenges() -> list[dict]:
+    try:
+        items = _json(EB / "krk9_challenges.json", [])
+    except Exception:
+        return []
+    return [{"title": c.get("title"), "start": c.get("due"), "id": c.get("id"),
+             "calendar_event_id": c.get("calendar_event_id"),
+             "calendar_error": c.get("calendar_error")}
+            for c in (items if isinstance(items, list) else [])]

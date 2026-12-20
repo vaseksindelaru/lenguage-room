@@ -569,6 +569,40 @@ async def calendar_events_handler(request):
         return web.json_response({"ok": False, "error": str(e)}, status=400)
 
 
+async def calendar_event_create_handler(request):
+    """POST /api/calendar/events {title, start, end?, description?, calendar_id?, all_day?}"""
+    import gcalendar
+    from datetime import datetime, timedelta
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    title = (body.get("title") or "").strip()
+    start = (body.get("start") or "").strip()
+    if not title or not start:
+        return web.json_response({"ok": False, "error": "title y start son obligatorios"}, status=400)
+    end = (body.get("end") or "").strip()
+    if not end:
+        # Por defecto: una hora si lleva hora, o el mismo día si es de día completo.
+        if len(start) == 10:
+            end = start
+        else:
+            try:
+                end = (datetime.fromisoformat(start) + timedelta(hours=1)).isoformat(timespec="minutes")
+            except ValueError:
+                end = start
+    try:
+        ev = gcalendar.create_event(
+            title=title, start=start, end=end,
+            description=(body.get("description") or "")[:2000],
+            calendar_id=(body.get("calendar_id") or "primary").strip(),
+            all_day=bool(body.get("all_day")),
+        )
+        return web.json_response({"ok": True, "event": ev})
+    except Exception as e:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": str(e)}, status=400)
+
+
 CONSTITUTION_DIR = Path.home() / "artur-projects" / "ibbex"
 CONSTITUTION_MARKERS = ("constitution", "agent", "protocol", "journal", "gates", "state", "agenda", "agend")
 
@@ -1118,6 +1152,7 @@ def register_ideas_routes(app, cors=None):
         app.router.add_delete("/api/calendar/auth", calendar_auth_delete_handler),
         app.router.add_get("/api/calendar/calendars", calendar_calendars_handler),
         app.router.add_get("/api/calendar/events", calendar_events_handler),
+        app.router.add_post("/api/calendar/events", calendar_event_create_handler),
         app.router.add_post("/api/ideas/projects/{project_id}/subprojects", subproject_create_handler),
         app.router.add_patch("/api/ideas/projects/{project_id}/subprojects/{sub_id}", subproject_patch_handler),
         app.router.add_delete("/api/ideas/projects/{project_id}/subprojects/{sub_id}", subproject_delete_handler),

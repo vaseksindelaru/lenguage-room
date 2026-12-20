@@ -23,10 +23,14 @@ TOKEN_PATH = TOKEN_DIR / "token.json"
 CLIENT_PATH = Path.home() / ".english-bot" / "gdrive" / "oauth-client.txt"
 REDIRECT_PORT = 53684
 REDIRECT_URI = f"http://127.0.0.1:{REDIRECT_PORT}/"
-SCOPE = "https://www.googleapis.com/auth/calendar.readonly"
+READ_SCOPE = "https://www.googleapis.com/auth/calendar.readonly"
+WRITE_SCOPE = "https://www.googleapis.com/auth/calendar.events"
+# Se pide el mínimo: lectura del calendario y escritura solo de eventos.
+SCOPE = f"{READ_SCOPE} {WRITE_SCOPE}"
 AUTH_URL = "https://accounts.google.com/o/oauth2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 CAL_API = "https://www.googleapis.com/calendar/v3"
+_TZ = "Europe/Madrid"
 
 _pending: Dict[str, Any] = {"url": "", "state": "", "thread": None, "error": "", "done": False}
 
@@ -180,6 +184,37 @@ def _api_get(path: str, params: Optional[dict] = None) -> dict:
     if r.status_code != 200:
         raise RuntimeError(f"Calendar API {r.status_code}: {r.text[:200]}")
     return r.json()
+
+
+def _api_post(path: str, body: dict) -> dict:
+    r = requests.post(f"{CAL_API}{path}", json=body,
+                      headers={"Authorization": f"Bearer {_access_token()}"}, timeout=25)
+    if r.status_code == 401:
+        raise RuntimeError("Token de Calendar inválido. Vuelve a conectar.")
+    if r.status_code == 403:
+        raise RuntimeError(
+            "Calendar está conectado solo para lectura. Desconecta y vuelve a "
+            "conectar en /calendar para permitir crear eventos.")
+    if r.status_code not in (200, 201):
+        raise RuntimeError(f"Calendar API {r.status_code}: {r.text[:200]}")
+    return r.json()
+
+
+def create_event(title: str, start: str, end: str, description: str = "",
+                 calendar_id: str = "primary", all_day: bool = False) -> Dict[str, Any]:
+    """Crea un evento. start/end en ISO ('2026-12-21T10:00') o fecha ('2026-12-21')."""
+    if all_day or (len(start) == 10 and len(end) == 10):
+        body = {"summary": title, "description": description,
+                "start": {"date": start[:10]}, "end": {"date": end[:10]}}
+    else:
+        def iso(s: str) -> str:
+            return s if len(s) > 16 else s + ":00"
+        body = {"summary": title, "description": description,
+                "start": {"dateTime": iso(start), "timeZone": _TZ},
+                "end": {"dateTime": iso(end), "timeZone": _TZ}}
+    data = _api_post(f"/calendars/{urllib.parse.quote(calendar_id)}/events", body)
+    return {"id": data.get("id"), "title": data.get("summary"),
+            "link": data.get("htmlLink", ""), "start": start, "end": end}
 
 
 def list_calendars() -> List[Dict[str, str]]:

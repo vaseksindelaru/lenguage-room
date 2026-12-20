@@ -198,6 +198,18 @@
       <button class="btn" id="meetRun">🗓 Convocar la reunión</button>
       <span id="meetSummary" style="color:#8a93b5;font-size:.8rem"></span>
     </div>
+    <div class="card" style="margin-bottom:12px">
+      <h3>🎯 Retos para la próxima reunión</h3>
+      <div id="meetAgenda" style="font-size:.8rem;color:#8a93b5;margin-bottom:10px">Convocar la reunión para ver la agenda.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <input id="challengeTitle" placeholder="Reto (ej. Sincronizar next/prev entre reproductores)"
+               style="flex:2;min-width:220px;padding:7px 10px;border-radius:8px;border:1px solid #2b345c;background:#0e1428;color:#dbe2ff">
+        <input id="challengeDate" type="date"
+               style="padding:6px 8px;border-radius:8px;border:1px solid #2b345c;background:#0e1428;color:#dbe2ff">
+        <button class="btn" id="challengeAdd">➕ Apuntar reto</button>
+      </div>
+      <div id="challengeList" style="margin-top:10px;font-size:.8rem"></div>
+    </div>
     <div id="meetReports" class="grid-2"></div>
     <div class="card" style="margin-top:12px">
       <h3>Propuestas del orquestador</h3>
@@ -327,7 +339,48 @@ const HEALTH_COLORS = { ok: '#22c55e', warn: '#f59e0b', error: '#ef4444', off: '
 
 async function loadMeeting() {
   document.getElementById('meetRun').onclick = runMeeting;
+  document.getElementById('challengeAdd').onclick = addChallenge;
+  const d = new Date(Date.now() + 7 * 864e5);
+  document.getElementById('challengeDate').value = d.toISOString().slice(0, 10);
   await loadJournal();
+}
+
+// Apunta un reto en el calendario con su fecha límite.
+async function addChallenge() {
+  const title = document.getElementById('challengeTitle').value.trim();
+  const date = document.getElementById('challengeDate').value;
+  if (!title || !date) return;
+  const btn = document.getElementById('challengeAdd');
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/agents/challenges', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, due: date,
+        description: 'Reto apuntado desde el Puente de mando de KRK-9 para la próxima reunión.' }),
+    });
+    const d = await r.json();
+    if (!d.ok) { alert(d.error || 'No se pudo apuntar el reto'); return; }
+    document.getElementById('challengeTitle').value = '';
+    await runMeeting();
+  } finally { btn.disabled = false; }
+}
+
+function renderAgenda(agenda) {
+  agenda = agenda || {};
+  const nm = agenda.next_meeting;
+  const challenges = agenda.challenges || [];
+  document.getElementById('meetAgenda').innerHTML =
+    (nm ? `📅 Próxima reunión: <b>${esc(nm.title)}</b> · ${esc(String(nm.start || '').slice(0, 16).replace('T', ' '))}`
+        : '📅 Sin reunión apuntada en el calendario.') +
+    (agenda.error ? `<div style="color:#f59e0b">⚠ ${esc(agenda.error)}</div>` : '');
+  document.getElementById('challengeList').innerHTML = challenges.length
+    ? challenges.map(c => `<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #1e2542">
+        <span>🎯 ${esc((c.title || '').replace(/^Reto:?\s*/i, ''))}
+          ${c.calendar_event_id ? '<span title="Apuntado en Google Calendar" style="color:#22c55e">· cal</span>' :
+            (c.calendar_error ? `<span title="${esc(c.calendar_error)}" style="color:#f59e0b">· sin calendario</span>` : '')}
+        </span>
+        <span style="color:#7b84a3">${esc(String(c.start || '').slice(0, 10))}</span></div>`).join('')
+    : '<span style="color:#7b84a3">Sin retos apuntados.</span>';
 }
 async function runMeeting() {
   const btn = document.getElementById('meetRun');
@@ -342,6 +395,7 @@ async function runMeeting() {
     btn.disabled = false;
     return;
   }
+  renderAgenda(data.agenda);
   const c = data.counts || {};
   document.getElementById('meetSummary').innerHTML =
     `<span style="color:${HEALTH_COLORS[data.health] || '#8a93b5'}">●</span> ` +
