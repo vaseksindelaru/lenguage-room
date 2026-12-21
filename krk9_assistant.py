@@ -7,6 +7,7 @@ puente literal a wiki_llm (ibbex_bridge.py) en modo compatible.
 from __future__ import annotations
 
 import logging
+import pathlib
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -258,6 +259,26 @@ async def assistant_reply_full(
             "correction": None, "suggested_words": [], "needs_confirmation": False,
             "preview": None, "pending_harness": _pending_harness_count(),
         }
+
+    # 0a1) "abre estudio-cgalpha cap.03.2" (o "abre el capítulo 03.2"): material de estudio
+    #      del libro CGAlpha. Se reconoce aquí porque los comandos '/' no llevan 'abre'.
+    import re as _reE
+    _mE = _reE.search(r"\b(?:abre|abrir|abreme|muestra|estudia)\w*\s+(?:el\s+|la\s+)?(?:estudio(?:[- ]cgalpha)?|capitulo|cap\.?)\s*(?:cap\.?\s*)?0?3\.2\b", message.lower().replace("á", "a").replace("í", "i"))
+    if _mE:
+        _est = pathlib.Path.home() / "dossiers" / "03.2" / "estudio.html"
+        if _est.exists():
+            reply = (f"Aquí está: file://{_est}#capitulo (estudio-cgalpha, cap. 03.2 · «El bus que publica, valida y persiste»). "
+                     "Material del capítulo en /home/vaclav/dossiers/03.2/: INDICE.md (estructura y verificaciones), "
+                     "GUIA.md, enlaces.md, extractos/ y python.md. La revisión se lleva con "
+                     "`hermes --profile cgalpha --continue lila1`.")
+        else:
+            reply = "No encuentro /home/vaclav/dossiers/03.2/estudio.html."
+        assistant_store.append_message(uid, "user", message, {"module": krk9_context.resolve_module(path)}, session_id=session_id)
+        assistant_store.append_message(uid, "assistant", reply, {"provider": "local", "kind": "command"}, session_id=session_id)
+        return {"ok": True, "reply": reply, "provider": "local", "model": None, "latency_ms": 0,
+                "kind": "command", "correction": None, "suggested_words": [],
+                "needs_confirmation": False, "preview": None,
+                "open_url": f"file://{_est}#capitulo", "pending_harness": _pending_harness_count()}
 
     # 0a2) Apuntar las TAREAS pendientes de la reunión: "apunta las tareas pendientes
     #      de la reunion para este miércoles, omita punto 1".

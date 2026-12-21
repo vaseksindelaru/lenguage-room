@@ -330,6 +330,12 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
+// Texto seguro, pero con los enlaces file://… y http(s)://… clicables.
+function escLink(s) {
+  return esc(s).replace(/((?:file|https?):\/\/[^\s<]+)/g,
+    u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+}
+
 // Tabs
 document.querySelectorAll('.tab-btn').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -518,7 +524,7 @@ function renderMsg(role, text, opts = {}) {
   const metaParts = [role === 'user' ? '👤 Tú' : '🦜 KRK-9'];
   if (role === 'assistant' && opts.provider) metaParts.push(opts.provider);
   if (role === 'assistant' && opts.latency_ms > 0) metaParts.push(`${opts.latency_ms}ms`);
-  div.innerHTML = `<div class="role">${esc(metaParts.join(' · '))}</div><div>${esc(text)}</div>`;
+  div.innerHTML = `<div class="role">${esc(metaParts.join(' · '))}</div><div>${escLink(text)}</div>`;
   if (role === 'assistant' && opts.correction && opts.correction.wrong) {
     const c = document.createElement('div');
     c.className = 'corr';

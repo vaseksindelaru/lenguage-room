@@ -53,6 +53,19 @@ hecha con Python (aiohttp) + HTML/JS sin bundler. Es la antesala de wiki-llm
 - La barra de navegación desborda y necesita scroll horizontal.
 - Los retos vencidos aún no avisan solos.
 
+## Apps y material del usuario (para reconocerlos al nombrarlos)
+- **estudio-cgalpha cap.03.2** = la app web de estudio del libro CGAlpha hecha por Hermes:
+  /home/vaclav/dossiers/03.2/estudio.html (abrir con #capitulo si se pide un capítulo).
+  Repasa el libro capítulo a capítulo; las consultas se hacen con
+  `hermes --profile cgalpha --continue lila1`.
+- **lila1** = sesión larga de Hermes (perfil cgalpha, DeepSeek) para la revisión del libro
+  CGAlpha y el puesto de trabajo. Su historial está en
+  ~/.hermes/profiles/cgalpha/state.db (tablas sessions y messages); se puede leer, no se
+  duplica aquí. Material del capítulo: INDICE.md, GUIA.md, enlaces.md, extractos/, python.md.
+- **Libro CGAlpha → NAF**: /home/vaclav/cgalpha-transform/wiki_llm/book/chapters (33 capítulos).
+- **el puente** = el Puente de mando (/assistant) y, al hablar de código, el puente de
+  desarrollo (/dev → Hermes dentro de una jaula bwrap que solo puede escribir en el repo).
+
 ## Próxima etapa
 El asistente pasa de mecánico a orquestador: conoce cada sección, propone decisiones y
 retos, y ejecuta solo lo reversible con permiso.
