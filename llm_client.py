@@ -81,14 +81,17 @@ def _init_llm_clients():
     try:
         import urllib.request
         with urllib.request.urlopen(f"{_ollama_url}/api/tags", timeout=2) as _resp:
-            _has_ollama_models = bool(json.loads(_resp.read()).get("models"))
+            _ollama_models = [m.get("name") for m in json.loads(_resp.read()).get("models") or [] if m.get("name")]
     except Exception:
-        _has_ollama_models = False
+        _ollama_models = []
+    _has_ollama_models = bool(_ollama_models)
     if _has_ollama_models:
+        # Usar el primer modelo instalado de verdad: un nombre fijo da 404
+        # cuando ese modelo no está descargado.
         clients.append({
             "name": "ollama_local",
             "client": None,
-            "model": "qwen2.5:3b",
+            "model": os.getenv("OLLAMA_MODEL") or _ollama_models[0],
             "timeout": 120,
             "type": "ollama_native",
             "url": f"{_ollama_url}/api/chat",
