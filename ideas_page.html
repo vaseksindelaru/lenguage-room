@@ -221,15 +221,26 @@
   .workspace-panes {
       display: grid; grid-template-columns: 1.1fr 1fr; flex: 1; min-height: 0;
   }
+  /* La fila de metadatos no se estira; el documento ocupa el resto. */
+  .pane-left > * { flex-shrink: 0; }
   .pane-left {
-      padding: 16px 18px; border-right: 1px solid #2a2a4a;
-      display: flex; flex-direction: column; gap: 12px; overflow-y: auto;
+      padding: 16px 18px;
+      display: flex; flex-direction: column; gap: 12px; overflow: hidden; min-height: 0;
   }
+  .pane-left > .pane-doc { flex: 1 1 auto; min-height: 0; }
   .pane-right {
       padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; min-height: 0;
-      background: #121a30;
+      background: #121a30; overflow: hidden;
+      /* separación visible entre los dos paneles, no una línea pegada */
+      border-left: 1px solid #23263f;
+      box-shadow: inset 14px 0 20px -18px rgba(0, 0, 0, 0.9);
   }
-  .doc-textarea { flex: 1; min-height: 200px; font-size: .86rem; }
+  /* El textarea del documento crece con el panel y hace su propio scroll:
+     así no se ve cortado por dentro de un panel que también scrollea. */
+  .doc-textarea {
+      flex: 1 1 auto; min-height: 120px; height: 100%; font-size: .86rem;
+      resize: none; overflow-y: auto; line-height: 1.55;
+  }
   .chat-messages {
       flex: 1; min-height: 0; overflow-y: auto;
       display: flex; flex-direction: column; gap: 10px;
@@ -623,18 +634,16 @@
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div>
-            <label class="field-lbl" for="editRelProjSelect" id="lblEditRelProj">Correlación con proyecto</label>
-            <select id="editRelProjSelect" onchange="addEditCorrProject(this.value); this.value='';"></select>
+            <select id="editRelProjSelect" aria-label="Relacionar proyecto" onchange="addEditCorrProject(this.value); this.value='';"></select>
             <div class="chips-wrap" id="editRelProjChips"></div>
           </div>
           <div>
-            <label class="field-lbl" for="editRelIdeaSelect" id="lblEditRelIdea">Correlación con idea</label>
-            <select id="editRelIdeaSelect" onchange="addEditCorrIdea(this.value); this.value='';"></select>
+            <select id="editRelIdeaSelect" aria-label="Relacionar idea" onchange="addEditCorrIdea(this.value); this.value='';"></select>
             <div class="chips-wrap" id="editRelIdeaChips"></div>
           </div>
         </div>
-        <div style="display:flex;flex-direction:column;flex:1;min-height:180px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+        <div class="pane-doc" style="display:flex;flex-direction:column;min-height:0;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;flex-shrink:0;">
             <label class="field-lbl" for="editDoc" id="lblEditDoc" style="margin:0;">Documento descriptivo de la idea</label>
             <button type="button" class="btn-primary btn-sm" id="btnSaveIdeaDoc" onclick="saveModalIdea()">💾 Guardar cambios</button>
           </div>
@@ -680,10 +689,10 @@ const I18N = {
     lblCorrIdea: 'Correlación con otra idea',
     lblPostEditHint: 'Todo (proyecto, estrellas y correlaciones) se puede corregir después.',
     btnAddIdea: '➕ Agregar idea',
-    optSelectProject: '+ Elegir proyecto...',
-    optSelectIdea: '+ Elegir idea...',
-    corrSelectProject: 'Correlacionar con proyecto...',
-    corrSelectIdea: 'Correlacionar con idea...',
+    optSelectProject: 'Relacionar proyecto...',
+    optSelectIdea: 'Relacionar idea...',
+    corrSelectProject: 'Relacionar proyecto...',
+    corrSelectIdea: 'Relacionar idea...',
     lblProjectsSummary: '📁 Proyectos',
     lblAddProject: '➕ Nuevo proyecto',
     phProjName: 'Nombre del proyecto',
@@ -758,10 +767,10 @@ const I18N = {
     lblCorrIdea: 'Correlated idea',
     lblPostEditHint: 'Everything (project, stars, and correlations) can be corrected later.',
     btnAddIdea: '➕ Add idea',
-    optSelectProject: '+ Pick project...',
-    optSelectIdea: '+ Pick idea...',
-    corrSelectProject: 'Correlate with project...',
-    corrSelectIdea: 'Correlate with idea...',
+    optSelectProject: 'Relate project...',
+    optSelectIdea: 'Relate idea...',
+    corrSelectProject: 'Relate project...',
+    corrSelectIdea: 'Relate idea...',
     lblProjectsSummary: '📁 Projects',
     lblAddProject: '➕ New project',
     phProjName: 'Project name',
@@ -836,10 +845,10 @@ const I18N = {
     lblCorrIdea: 'Korrelation mit Idee',
     lblPostEditHint: 'Alles (Projekt, Sterne und Korrelationen) lässt sich später korrigieren.',
     btnAddIdea: '➕ Idee hinzufügen',
-    optSelectProject: '+ Projekt wählen...',
-    optSelectIdea: '+ Idee wählen...',
-    corrSelectProject: 'Mit Projekt korrelieren...',
-    corrSelectIdea: 'Mit Idee korrelieren...',
+    optSelectProject: 'Projekt verknüpfen...',
+    optSelectIdea: 'Idee verknüpfen...',
+    corrSelectProject: 'Projekt verknüpfen...',
+    corrSelectIdea: 'Idee verknüpfen...',
     lblProjectsSummary: '📁 Projekte',
     lblAddProject: '➕ Neues Projekt',
     phProjName: 'Projektname',
@@ -1322,7 +1331,7 @@ function applyTranslations() {
     'lblBelongsTo', 'lblRating', 'lblIdeaDesc', 'lblCorrProj', 'lblCorrIdea',
     'lblPostEditHint', 'btnAddIdea', 'lblProjectsSummary', 'lblAddProject',
     'btnAddProject', 'btnPinIdeas', 'lblEditTitle', 'lblEditProject', 'lblEditStars',
-    'lblEditRelProj', 'lblEditRelIdea', 'lblEditDoc', 'btnSaveIdeaDoc', 'lblChatTitle'
+    'lblEditDoc', 'btnSaveIdeaDoc', 'lblChatTitle'
   ];
   textIds.forEach(id => {
     const el = document.getElementById(id);
