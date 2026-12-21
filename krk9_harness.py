@@ -174,6 +174,7 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
             "• /memoria — ver recuerdos  |  /memoria + <texto> — guardar hecho\n"
             "• /hermes <texto> — piensa con Hermes (web, skills, memoria; sin tocar código)\n"
             "• /dev <texto> — Hermes cambia el código, lo verifica y reinicia el servidor\n"
+            "• /reunion — convocar la reunión de secciones y ver su estado real\n"
             "• /recados — ver cola del harnés (@hermes, @lila, @ibbex)\n"
             "• /estado — preferencias actuales y proveedores LLM\n"
             "• /limpiar — vaciar este hilo (no toca Discord)"
@@ -237,6 +238,32 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
                 lines.append(f"• → @{m.get('to', '?')} ({m.get('status', '?')}): {str(m.get('text') or '')[:80]}")
         if not inbox and not outbox:
             lines.append("Sin recados todavía. Prueba `@hermes revisar noticias de hoy`.")
+        return _cmd_resp("\n".join(lines))
+
+    if cmd in ("reunion", "reunión", "meeting"):
+        # El loro convoca la reunión de secciones con datos reales (sin LLM).
+        try:
+            import section_agents
+            m = section_agents.meeting()
+        except Exception as e:  # noqa: BLE001
+            return _cmd_resp(f"⚠ No pude convocar la reunión: {e}")
+        counts = m.get("counts") or {}
+        lines = [f"Reunión convocada ({m.get('health', '?')}): "
+                 f"{counts.get('ok', 0)} ok · {counts.get('warn', 0)} aviso · "
+                 f"{counts.get('error', 0)} error · {counts.get('off', 0)} apagadas"]
+        for r_ in m.get("reports") or []:
+            h = r_.get("health", "?")
+            line = f"• {r_.get('label', r_.get('section', '?'))}: {h}"
+            pend = r_.get("pending") or []
+            if pend:
+                line += " — " + "; ".join(str(p) for p in pend[:3])
+            lines.append(line)
+        retos = m.get("challenges") or []
+        if retos:
+            lines.append(f"Retos abiertos: {len(retos)}")
+        prox = m.get("next_meeting")
+        if prox:
+            lines.append(f"Próxima reunión: {prox}")
         return _cmd_resp("\n".join(lines))
 
     if cmd in ("estado", "status"):
