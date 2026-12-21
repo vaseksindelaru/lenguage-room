@@ -574,8 +574,16 @@ def create_idea(payload: Dict[str, Any]) -> Dict[str, Any]:
     data = load_store()
     valid_project_ids = {p["id"] for p in data["projects"]}
     project_id = (payload.get("project_id") or "").strip()
-    if project_id not in valid_project_ids:
+    # Sin inventar: un id que no existe es un error, no se cae al primer proyecto.
+    if project_id and project_id not in valid_project_ids:
+        raise ValueError(f"El proyecto '{project_id}' no existe")
+    if not project_id:
         project_id = data["projects"][0]["id"] if data["projects"] else ""
+    # Sin duplicados: misma idea (mismo texto normalizado) en el mismo proyecto.
+    _norm = " ".join((text or title).lower().split())
+    for _ex in data["ideas"]:
+        if _ex.get("project_id") == project_id and " ".join((_ex.get("text") or _ex.get("title") or "").lower().split()) == _norm:
+            return _ex
 
     seq = int(data.get("next_seq", len(data["ideas"]) + 1))
     idea_id = f"ID-{seq:03d}"

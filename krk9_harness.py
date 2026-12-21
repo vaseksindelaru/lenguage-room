@@ -165,6 +165,12 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
         return None
     cmd, arg = parsed
 
+    if cmd in ("idea", "ideas"):
+        return _idea_command(uid, arg, listar=(cmd == "ideas" and not arg.strip()))
+
+    if cmd in ("cli", "comandos", "help-full"):
+        return _cmd_resp(_CLI_HELP)
+
     if cmd in ("ayuda", "help", "?"):
         reply = (
             "Comandos locales KRK-9 (0 tokens, siempre vivos):\n"
@@ -294,6 +300,154 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
         return _cmd_resp("Hilo local limpio. Tu sesión de Discord sigue intacta.")
 
     return _cmd_resp(f"Comando `/{cmd}` no reconocido. Escribe `/ayuda` para ver los disponibles.")
+
+
+_CLI_HELP = (
+    "CLI de KRK-9 (el loro) · comandos\n"
+    "\n"
+    "IDEAS\n"
+    "  /idea <texto>            guardar una idea (te dice en qué proyecto la puso)\n"
+    "  /idea proy <nombre>      guardar (o completar) la idea en ese proyecto\n"
+    "  /idea cancelar           descartar la idea pendiente\n"
+    "  /ideas [texto]           listar ideas (y su proyecto)\n"
+    "\n"
+    "REUNIÓN Y TAREAS\n"
+    "  /reunion                 convocar la reunión de secciones (estado real)\n"
+    "  apunta las tareas pendientes de la reunión para este miércoles\n"
+    "  apunta la reunión el 2026-12-28 a las 10:00\n"
+    "\n"
+    "APRENDIZAJE\n"
+    "  /idioma <en|de|es|...>    idioma objetivo\n"
+    "  /modo <eco|inmersion|correccion|silencio>\n"
+    "  /lore <sobrio|crew|space_quest>\n"
+    "\n"
+    "MEMORIA Y ESTADO\n"
+    "  /memoria                 ver recuerdos\n"
+    "  /memoria + <texto>       guardar un hecho duradero\n"
+    "  /estado                  preferencias y cadena de modelos\n"
+    "  /recados                 cola del harnés (@hermes, @lila, @ibbex)\n"
+    "  /limpiar                 vaciar este hilo (no toca Discord)\n"
+    "\n"
+    "PUENTES\n"
+    "  /hermes <texto>          pensar con Hermes (sin tocar código)\n"
+    "  /dev <texto>             pedir un cambio de código (jaula, commit local, reversión)\n"
+)
+
+
+def _project_candidates(text: str, projects: list[dict]) -> list[dict]:
+    """Proyectos cuyo nombre aparece en el texto (sin acentos/mayúsculas). Nunca inventa."""
+    import unicodedata
+    def norm(s: str) -> str:
+        s = unicodedata.normalize("NFKD", (s or "").lower())
+        return "".join(c for c in s if not unicodedata.combining(c))
+    t = norm(text)
+    out = []
+    for p in projects:
+        name = norm(p.get("name") or "")
+        if name and name in t:
+            out.append(p)
+    return out
+
+
+def _idea_command(uid: str, arg: str, listar: bool = False) -> Dict[str, Any]:
+    """Guarda ideas en Ideas (ideas_store) sin adivinar el proyecto.
+
+    - Si el proyecto está claro (uno solo en el texto, o /idea proy <nombre>), guarda.
+    - Si no está seguro (0 o varios), PREGUNTA y deja la idea pendiente.
+    - Nunca crea el proyecto: usa solo los que existen.
+    """
+    import json as _json
+    from pathlib import Path as _Path
+    import ideas_store
+
+    drafts_path = _Path.home() / ".english-bot" / "krk9_idea_drafts.json"
+    try:
+        drafts = _json.loads(drafts_path.read_text(encoding="utf-8")) if drafts_path.exists() else {}
+    except Exception:
+        drafts = {}
+    pending = drafts.get(uid) or {}
+
+    arg = (arg or "").strip()
+    data = ideas_store.list_data()
+    projects = data.get("projects") or []
+    if listar:
+        lines = ["Ideas guardadas:"]
+        for i in data.get("ideas") or []:
+            proj = next((p.get("name") for p in projects if p["id"] == i.get("project_id")), i.get("project_id"))
+            lines.append(f"• {i['id']} [{proj}] «{i.get('title')}»: {(i.get('text') or '')[:90]}")
+        return _cmd_resp("\n".join(lines) if len(lines) > 1 else "No hay ideas guardadas aún.")
+    if not arg:
+        if pending:
+            return _cmd_resp(f"Idea pendiente: «{pending['text'][:120]}»\nDime el proyecto: /idea proy <nombre> (o /idea cancelar).")
+        return _cmd_resp("Uso: /idea <texto de la idea>  ·  /ideas para ver lo guardado  ·  /cli para todos los comandos.")
+
+    if arg.lower() in ("cancelar", "cancel"):
+        drafts.pop(uid, None)
+        drafts_path.parent.mkdir(parents=True, exist_ok=True)
+        drafts_path.write_text(_json.dumps(drafts, ensure_ascii=False), encoding="utf-8")
+        return _cmd_resp("Idea pendiente descartada.")
+
+    # Mover una idea ya guardada a otro proyecto (no se hace sin pedirlo).
+    mm = re.match(r"^mover\s+(ID-\d+)\s+(.+)$", arg, re.IGNORECASE)
+    if mm:
+        idea_id, want = mm.group(1).upper(), mm.group(2).strip()
+        chosen = next((p for p in projects if p["id"] == want or (p.get("name") or "").lower() == want.lower()), None) \
+            or (lambda c: c[0] if len(c) == 1 else None)(_project_candidates(want, projects))
+        if not chosen:
+            return _cmd_resp(f"No encuentro un proyecto «{want}» único. No he movido {idea_id}.")
+        upd = ideas_store.update_idea(idea_id, {"project_id": chosen["id"]})
+        if not upd:
+            return _cmd_resp(f"No existe la idea {idea_id}.")
+        return _cmd_resp(f"{idea_id} movida a {chosen['name']}.")
+
+    # Listar ideas.
+    if arg == "" and cmd in ("ideas",):
+        lines = ["Ideas guardadas:"]
+        for i in data.get("ideas") or []:
+            proj = next((p.get("name") for p in projects if p["id"] == i.get("project_id")), i.get("project_id"))
+            lines.append(f"• {i['id']} [{proj}] «{i.get('title')}»: {(i.get('text') or '')[:90]}")
+        return _cmd_resp("\n".join(lines) if len(lines) > 1 else "No hay ideas guardadas aún.")
+
+    m = re.match(r"^proy(?:ecto)?\s+(.+)$", arg, re.IGNORECASE)
+    if m:
+        want, text = m.group(1).strip(), pending.get("text", "")
+        if not text:
+            return _cmd_resp("No hay idea pendiente. Escribe primero: /idea <texto de la idea>.")
+        chosen = None
+        for p in projects:
+            if p["id"] == want or (p.get("name") or "").lower() == want.lower():
+                chosen = p
+        if not chosen:
+            cands = _project_candidates(want, projects)
+            if len(cands) == 1:
+                chosen = cands[0]
+        if not chosen:
+            names = ", ".join(p.get("name", p["id"]) for p in projects)
+            return _cmd_resp(f"No encuentro el proyecto «{want}». Existen: {names}.\nSigue pendiente: «{text[:100]}».")
+        idea = ideas_store.create_idea({"title": pending.get("title") or "", "text": text, "project_id": chosen["id"]})
+        drafts.pop(uid, None)
+        drafts_path.write_text(_json.dumps(drafts, ensure_ascii=False), encoding="utf-8")
+        return _cmd_resp(f"Idea guardada como {idea['id']}: «{idea['title']}» → proyecto {chosen['name']}.")
+
+    # Texto nuevo de idea.
+    title = ""
+    mt = re.match(r"^\[([^\]]+)\]\s*(.+)$", arg)
+    if mt:
+        title, arg = mt.group(1).strip(), mt.group(2).strip()
+    cands = _project_candidates(arg, projects)
+    if len(cands) == 1:
+        idea = ideas_store.create_idea({"title": title, "text": arg, "project_id": cands[0]["id"]})
+        return _cmd_resp(f"Idea guardada como {idea['id']}: «{idea['title']}» → proyecto {cands[0]['name']}.\n"
+                         f"Si el proyecto no es ese: /idea mover {idea['id']} <proyecto> (no hago cambios sin tu palabra).")
+    drafts[uid] = {"text": arg, "title": title}
+    drafts_path.parent.mkdir(parents=True, exist_ok=True)
+    drafts_path.write_text(_json.dumps(drafts, ensure_ascii=False), encoding="utf-8")
+    if not cands:
+        names = " · ".join(f"{p.get('name')} ({p['id']})" for p in projects)
+        return _cmd_resp(f"Antes de guardarla necesito saber el proyecto: no reconozco ninguno en el texto.\n"
+                         f"Proyectos: {names}\nResponde: /idea proy <nombre>  ·  o /idea cancelar.")
+    names = " · ".join(f"{p.get('name')} ({p['id']})" for p in cands)
+    return _cmd_resp(f"Puede ir a varios proyectos: {names}.\n¿En cuál la guardo? /idea proy <nombre>  ·  /idea cancelar.")
 
 
 def _cmd_resp(reply: str) -> Dict[str, Any]:
