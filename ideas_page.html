@@ -646,6 +646,7 @@
       <div class="pane-right">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
           <strong style="font-size:.86rem;color:#95a4ff;" id="lblChatTitle">🤖 Colaborador LLM (edición de idea)</strong>
+          <button type="button" class="btn-primary btn-sm" id="btnIdeaMeeting" onclick="planIdeaMeeting()" title="Reunión de agentes expertos sobre esta idea, con plan y práctica de idioma">🗣 Reunión sobre esta idea</button>
           <span class="badge" id="chatLangBadge">ES</span>
         </div>
         <div class="quick-prompts" id="quickPrompts"></div>
@@ -1879,6 +1880,39 @@ async function applySuggestedDoc(msgIdx) {
   document.getElementById('editDoc').value = msg.suggested_doc;
   await saveModalIdea();
   showToast(t('appliedDocToast'));
+}
+
+async function planIdeaMeeting() {
+  const idea = storeData.ideas.find(i => i.id === activeModalIdeaId);
+  if (!idea) return;
+  const btn = document.getElementById('btnIdeaMeeting');
+  const chat = document.getElementById('chatMessages');
+  const prev = btn.textContent;
+  btn.disabled = true; btn.textContent = '⏳ preparando la reunión…';
+  if (chat) chat.insertAdjacentHTML('beforeend', '<div class="chat-msg assistant">⏳ KRK-9 está preparando el plan de la reunión sobre esta idea…</div>');
+  try {
+    const r = await fetch(`/api/ideas/items/${encodeURIComponent(idea.id)}/meeting`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lang: (document.getElementById('chatLangBadge')?.textContent || 'ES').toLowerCase() }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Error');
+    if (chat) chat.innerHTML = '';
+    renderIdeaChatHistory(d.plan
+      ? [{ role: 'assistant', content: `🗣 **Plan de la reunión sobre ${idea.id}** (${d.provider || 'llm'})\n\n${d.plan}` +
+          (d.calendar ? `\n\n📅 Apuntada en el calendario: ${d.calendar.date} · ${d.calendar.title}` +
+            (d.calendar.principal ? ` (colgada de «${d.calendar.principal}»)` : '') :
+           d.calendar_error ? `\n\n⚠ Calendario: ${d.calendar_error}` : '') }]
+      : [{ role: 'assistant', content: 'El LLM no devolvió plan.' }]);
+    // el tema queda apuntado en la idea
+    const tema = `\n\n── REUNIÓN DE AGENTES EXPERTOS (${new Date().toISOString().slice(0,10)}) ──\n` +
+      (d.calendar ? `En el calendario: ${d.calendar.date} · ${d.calendar.title}\n` : '') + (d.plan || '');
+    await patchIdea(idea.id, { text: (idea.text || '') + tema });
+  } catch (e) {
+    if (chat) chat.insertAdjacentHTML('beforeend', `<div class="chat-msg assistant">⚠ ${esc(e.message)}</div>`);
+  } finally {
+    btn.disabled = false; btn.textContent = prev;
+  }
 }
 
 async function sendIdeaChat() {

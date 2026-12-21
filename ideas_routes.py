@@ -273,6 +273,75 @@ async def ideas_chat_handler(request):
         return web.json_response({"error": str(e)}, status=500)
 
 
+async def ideas_meeting_handler(request):
+    """POST /api/ideas/items/{idea_id}/meeting {lang?, cuando?} ->
+    plan de la reunión de agentes expertos sobre la idea (idioma + idea) y su
+    evento en el calendario, colgado de la reunión principal si existe."""
+    import ideas_store
+    iid = request.match_info.get("idea_id", "")
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    lang = (body.get("lang") or "es").strip().lower()
+    try:
+        idea = next((i for i in ideas_store.list_data()["ideas"] if i["id"] == iid), None)
+        if not idea:
+            return web.json_response({"error": f"No existe la idea {iid}"}, status=404)
+
+        from llm_client import call_openrouter_meta
+        prompt = (
+            f"Prepara una REUNIÓN DE AGENTES EXPERTOS sobre esta idea de un proyecto, "
+            f"para pulirla y a la vez practicar idioma ({lang}) conversando.\n\n"
+            f"IDEA {idea['id']} «{idea.get('title')}» (proyecto {idea.get('project_id')}):\n"
+            f"{(idea.get('doc') or idea.get('text') or '')[:1800]}\n\n"
+            f"Agentes expertos: arquitecto, crítico, documentador y profesor de idioma.\n"
+            f"Devuelve SOLO un plan breve en {lang} con:\n"
+            f"1) Tema de la reunión en una frase.\n"
+            f"2) Qué aporta cada agente (una línea).\n"
+            f"3) Tres preguntas para el usuario, cada una con una pista de vocabulario "
+            f"en {lang} (así practica idioma al responder).\n"
+            f"4) Qué quedará escrito en la idea al cerrar (2 viñetas)."
+        )
+        res = await call_openrouter_meta([{"role": "user", "content": prompt}], max_tokens=900)
+        plan = (res.get("text") or "").strip()
+        if not plan:
+            return web.json_response({"error": "El LLM no devolvió plan"}, status=502)
+
+        # Calendario: el evento de la reunión principal + este tema.
+        cuando = (body.get("cuando") or "").strip()[:10]
+        if not cuando:
+            import datetime as _dt
+            d = _dt.date.today() + _dt.timedelta(days=(2 - _dt.date.today().weekday()) % 7 or 7)
+            cuando = d.isoformat()
+        calendar_event = None
+        calendar_error = None
+        try:
+            import gcalendar
+            # los eventos de todo el día empiezan a medianoche local: pedir desde el día antes
+            import datetime as _dtd
+            _desde = (_dtd.date.fromisoformat(cuando) - _dtd.timedelta(days=1)).isoformat()
+            eventos = gcalendar.list_events(_desde + "T00:00:00Z", cuando + "T23:59:59Z")
+            principal = next((e for e in eventos if (e.get("title") or "").lower().startswith(("reunión", "reunion", "krk"))), None)
+            titulo = f"Tema de reunión: «{idea.get('title')}» ({iid})"
+            desc = (f"Tema de la reunión de KRK-9 sobre la idea {iid}.\n\n{plan[:1500]}")
+            if principal:
+                titulo = f"{principal.get('title')} · tema: {iid}"
+                desc += f"\n\nColgada de la reunión principal: {principal.get('title')} ({principal.get('start')})"
+            ev = gcalendar.create_event(titulo, cuando, cuando, description=desc, all_day=True)
+            calendar_event = {"id": ev.get("id"), "title": titulo, "date": cuando, "link": ev.get("link"),
+                              "principal": (principal or {}).get("title")}
+        except Exception as e:  # noqa: BLE001
+            calendar_error = str(e)
+
+        return web.json_response({"ok": True, "idea_id": iid, "plan": plan,
+                                  "provider": res.get("provider"), "calendar": calendar_event,
+                                  "calendar_error": calendar_error})
+    except Exception as e:
+        logger.error(f"Idea meeting error: {e}")
+        return web.json_response({"error": str(e)}, status=500)
+
+
 async def ideas_project_chat_handler(request):
     import ideas_store
     pid = request.match_info.get("project_id", "")
@@ -1200,6 +1269,7 @@ def register_ideas_routes(app, cors=None):
         app.router.add_delete("/api/ideas/items/{idea_id}", ideas_item_delete_handler),
         app.router.add_post("/api/ideas/reorder", ideas_reorder_handler),
         app.router.add_post("/api/ideas/items/{idea_id}/chat", ideas_chat_handler),
+        app.router.add_post("/api/ideas/items/{idea_id}/meeting", ideas_meeting_handler),
     ]
     if cors is not None:
         for r in routes:
