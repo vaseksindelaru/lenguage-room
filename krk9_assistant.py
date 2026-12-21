@@ -264,7 +264,38 @@ async def assistant_reply_full(
     #      del libro CGAlpha. Se reconoce aquí porque los comandos '/' no llevan 'abre'.
     import re as _reE
     _lowE = message.lower().replace("á", "a").replace("í", "i")
+    _genE = _reE.search(r"\b(genera|generar|generame|construye|construir|crea|crear)\w*\s+(?:la\s+)?(?:app|estudio|pagina|paquete)\w*\s+(?:de\s+estudio\s+)?(?:para\s+)?(?:el\s+)?(?:capitulo|cap\.?)\s*(\d{2}\.\d)\b", _lowE)
     _capE = _reE.search(r"\b(?:abre|abrir|abreme|muestra|estudia|revisa|repasa)\w*\s+(?:el\s+|la\s+)?(?:estudio(?:[- ]cgalpha)?|capitulo|cap\.?)\s*(?:cap\.?\s*)?(\d{2}\.\d)\b", _lowE)
+    if _genE:
+        # Generar la app de estudio de un capítulo SIGUIENDO EL MÉTODO (METODO-ESTUDIO.md):
+        # el generador no inventa GUIA/enlaces/diagrama/python: se componen con evidencia.
+        _cap = _genE.group(2)
+        _d = pathlib.Path.home() / "dossiers" / _cap
+        _pasos = []
+        import shutil as _sh
+        if not _sh.which("dossier-cgalpha") or not _sh.which("estudiar-cgalpha"):
+            reply = "Faltan las herramientas del método: dossier-cgalpha o estudiar-cgalpha no están en el PATH."
+        else:
+            from subprocess import run as _run
+            if _d.exists():
+                _pasos.append("INDICE.md y extractos/ ya existen (no se tocan)")
+                _r1 = None
+            else:
+                _r1 = _run(["dossier-cgalpha", _cap], capture_output=True, text=True, timeout=600)
+                _pasos.append(f"F1 resolver: {'ok' if _r1.returncode == 0 else 'fallo'} ({(_r1.stderr or _r1.stdout or '').strip()[:160]})")
+            _r2 = _run(["estudiar-cgalpha", "--build", _cap], capture_output=True, text=True, timeout=600)
+            _pasos.append(f"F5 composición: {'ok' if _r2.returncode == 0 else 'fallo'} ({(_r2.stderr or _r2.stdout or '').strip()[:160]})")
+            _faltan = [n for n in ("GUIA.md", "enlaces.md", "diagrama.svg", "python.md") if not (_d / n).exists()]
+            reply = (f"App de estudio del cap. {_cap}: " + "; ".join(_pasos) +
+                     (f".\nFalta por escribir a mano (método, nunca se inventa): {', '.join(_faltan)}." if _faltan else
+                      ".\nEl paquete está completo."))
+            if (_d / "estudio.html").exists():
+                reply += f"\nÁbrela: «abre estudio-cgalpha cap.{_cap}»"
+        assistant_store.append_message(uid, "user", message, {"module": krk9_context.resolve_module(path)}, session_id=session_id)
+        assistant_store.append_message(uid, "assistant", reply, {"provider": "local", "kind": "command"}, session_id=session_id)
+        return {"ok": True, "reply": reply, "provider": "local", "model": None, "latency_ms": 0,
+                "kind": "command", "correction": None, "suggested_words": [],
+                "needs_confirmation": False, "preview": None, "pending_harness": _pending_harness_count()}
     _libE = _reE.search(r"\b(?:abre|abrir|abreme|muestra|estudia|revisa|repasa)\w*\s+(?:el\s+|la\s+)?(?:cgalpha[- ]transform|libro(?:\s+cgalpha)?)\b", _lowE)
     if _capE or _libE:
         _dossiers = pathlib.Path.home() / "dossiers"

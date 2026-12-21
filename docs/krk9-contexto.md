@@ -58,6 +58,12 @@ hecha con Python (aiohttp) + HTML/JS sin bundler. Es la antesala de wiki-llm
   /home/vaclav/dossiers/03.2/estudio.html (abrir con #capitulo si se pide un capítulo).
   Repasa el libro capítulo a capítulo; las consultas se hacen con
   `hermes --profile cgalpha --continue lila1`.
+- **Cualquier capítulo**: «abre estudio-cgalpha cap.NN.N» abre dossiers/NN.N/estudio.html si existe;
+  «repasa cgalpha-transform» resume el libro (32 capítulos en wiki_llm/book/chapters).
+- **Generar la app de un capítulo que falta**: «genera la app de estudio para el capítulo NN.N»
+  ejecuta el método (METODO-ESTUDIO.md en ~/dossiers/): `dossier-cgalpha NN.N` (si no hay dossier)
+  y `estudiar-cgalpha --build NN.N`. El generador compone con lo que hay; GUIA.md, enlaces.md,
+  diagrama.svg y python.md se escriben a mano con evidencia del capítulo, nunca se inventan.
 - **lila1** = sesión larga de Hermes (perfil cgalpha, DeepSeek) para la revisión del libro
   CGAlpha y el puesto de trabajo. Su historial está en
   ~/.hermes/profiles/cgalpha/state.db (tablas sessions y messages); se puede leer, no se
