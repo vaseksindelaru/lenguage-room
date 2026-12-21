@@ -550,6 +550,7 @@ function renderMsg(role, text, opts = {}) {
   }
   msgsEl.appendChild(div);
   msgsEl.scrollTop = msgsEl.scrollHeight;
+  return div;
 }
 
 async function loadSessions() {
@@ -595,15 +596,18 @@ async function send() {
   inp.value = '';
   renderMsg('user', text);
   btn.disabled = true;
+  const thinking = renderMsg('assistant', '⏳ pensando…', { provider: 'wait' });
   try {
     const r = await fetch('/api/assistant/chat', {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify({ user_id: USER_ID, message: text, session_id: ACTIVE_SESSION || undefined, page: { path: '/assistant', query: '' } })
     });
     const d = await r.json();
+    if (thinking && thinking.remove) thinking.remove();
     renderMsg('assistant', d.reply || d.error || 'Sin respuesta', d);
     if (text.startsWith('/limpiar')) loadHistory();
   } catch (e) {
+    if (thinking && thinking.remove) thinking.remove();
     renderMsg('assistant', 'Error de red: ' + e.message, { provider: 'error' });
   } finally {
     btn.disabled = false;

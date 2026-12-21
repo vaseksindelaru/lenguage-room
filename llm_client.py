@@ -1,5 +1,6 @@
 """LLM client router for news briefing — zero discord dependency."""
 import asyncio
+import json
 import os
 import re
 import logging
@@ -74,15 +75,24 @@ def _init_llm_clients():
             "reasoning_model": True,
         })
 
-    # 5. Ollama local (native endpoint)
-    clients.append({
-        "name": "ollama_local",
-        "client": None,
-        "model": "qwen2.5:3b",
-        "timeout": 120,
-        "type": "ollama_native",
-        "url": "http://localhost:11434/api/chat",
-    })
+    # 5. Ollama local (native endpoint) — solo si tiene modelos de verdad
+    #    (si no, da 404 y tapa el error real del último proveedor bueno).
+    _ollama_url = os.getenv("OLLAMA_URL", "http://localhost:11434")
+    try:
+        import urllib.request
+        with urllib.request.urlopen(f"{_ollama_url}/api/tags", timeout=2) as _resp:
+            _has_ollama_models = bool(json.loads(_resp.read()).get("models"))
+    except Exception:
+        _has_ollama_models = False
+    if _has_ollama_models:
+        clients.append({
+            "name": "ollama_local",
+            "client": None,
+            "model": "qwen2.5:3b",
+            "timeout": 120,
+            "type": "ollama_native",
+            "url": f"{_ollama_url}/api/chat",
+        })
 
     # SubQ Savant primero: es el mismo modelo que usa el asistente de Hermes.
     # Los demás (Cerebras, Groq, OpenRouter) quedan como respaldo, y Ollama al final.
