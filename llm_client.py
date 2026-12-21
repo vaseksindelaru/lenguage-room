@@ -70,6 +70,8 @@ def _init_llm_clients():
             "type": "openai_compatible",
             # SubQ solo acepta temperature=1 (400 si no): se fija en la llamada.
             "temperature_override": 1.0,
+            # Razona antes de responder: necesita margen de tokens.
+            "reasoning_model": True,
         })
 
     # 5. Ollama local (native endpoint)
@@ -136,6 +138,7 @@ async def call_openrouter(messages, system="", temperature=0.8,
 
     last_error = None
     for provider in providers_to_try:
+        finish_reason = None
         try:
             if provider["type"] == "ollama_native":
                 raw = await _call_ollama_native(
@@ -156,9 +159,26 @@ async def call_openrouter(messages, system="", temperature=0.8,
                     timeout=provider.get("timeout", 15),
                 )
                 raw = resp.choices[0].message.content
+                finish_reason = getattr(resp.choices[0], "finish_reason", None)
 
             content = _clean_llm_text(raw)
             if not content:
+                if finish_reason == "length" and provider.get("reasoning_model") and max_tokens < 4000:
+                    # El modelo razona antes de escribir: con poco margen la respuesta
+                    # llega vacía (finish_reason=length). Reintentar con más espacio.
+                    logger.warning(f"⚠️ {provider['name']} se quedó sin tokens razonando; reintento con max_tokens=4000")
+                    retry = await asyncio.to_thread(
+                        provider["client"].chat.completions.create,
+                        model=provider["model"],
+                        messages=payload_messages,
+                        temperature=provider.get("temperature_override", temperature),
+                        max_tokens=4000,
+                        timeout=provider.get("timeout", 60),
+                    )
+                    content = _clean_llm_text(retry.choices[0].message.content)
+                    if content:
+                        logger.info(f"✅ LLM response from {provider['name']} ({provider['model']}) tras reintento")
+                        return content
                 logger.warning(f"⚠️ {provider['name']} returned empty content, trying next...")
                 continue
 
@@ -242,6 +262,7 @@ async def call_openrouter_meta(
 
     last_error = None
     for provider in providers_to_try:
+        finish_reason = None
         try:
             if provider["type"] == "ollama_native":
                 raw = await _call_ollama_native(
