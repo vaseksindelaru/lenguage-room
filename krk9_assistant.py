@@ -263,22 +263,42 @@ async def assistant_reply_full(
     # 0a1) "abre estudio-cgalpha cap.03.2" (o "abre el capítulo 03.2"): material de estudio
     #      del libro CGAlpha. Se reconoce aquí porque los comandos '/' no llevan 'abre'.
     import re as _reE
-    _mE = _reE.search(r"\b(?:abre|abrir|abreme|muestra|estudia)\w*\s+(?:el\s+|la\s+)?(?:estudio(?:[- ]cgalpha)?|capitulo|cap\.?)\s*(?:cap\.?\s*)?0?3\.2\b", message.lower().replace("á", "a").replace("í", "i"))
-    if _mE:
-        _est = pathlib.Path.home() / "dossiers" / "03.2" / "estudio.html"
-        if _est.exists():
-            reply = (f"Aquí está: file://{_est}#capitulo (estudio-cgalpha, cap. 03.2 · «El bus que publica, valida y persiste»). "
-                     "Material del capítulo en /home/vaclav/dossiers/03.2/: INDICE.md (estructura y verificaciones), "
-                     "GUIA.md, enlaces.md, extractos/ y python.md. La revisión se lleva con "
-                     "`hermes --profile cgalpha --continue lila1`.")
+    _lowE = message.lower().replace("á", "a").replace("í", "i")
+    _capE = _reE.search(r"\b(?:abre|abrir|abreme|muestra|estudia|revisa|repasa)\w*\s+(?:el\s+|la\s+)?(?:estudio(?:[- ]cgalpha)?|capitulo|cap\.?)\s*(?:cap\.?\s*)?(\d{2}\.\d)\b", _lowE)
+    _libE = _reE.search(r"\b(?:abre|abrir|abreme|muestra|estudia|revisa|repasa)\w*\s+(?:el\s+|la\s+)?(?:cgalpha[- ]transform|libro(?:\s+cgalpha)?)\b", _lowE)
+    if _capE or _libE:
+        _dossiers = pathlib.Path.home() / "dossiers"
+        if _capE:
+            _cap = _capE.group(1)
+            _est = _dossiers / _cap / "estudio.html"
+            _ind = _dossiers / _cap / "INDICE.md"
+            if _est.exists():
+                _titulo = ""
+                if _ind.exists():
+                    _primero = _ind.read_text(encoding="utf-8", errors="replace").splitlines()[0].strip("# ").strip()
+                    _titulo = f" · «{_primero}»" if _primero else ""
+                reply = (f"Aquí está: file://{_est}#capitulo (estudio-cgalpha, cap. {_cap}{_titulo}). "
+                         f"Material del capítulo en {_dossiers / _cap}/: INDICE.md (estructura y verificaciones), "
+                         "GUIA.md, enlaces.md, extractos/ y python.md. La revisión se lleva con "
+                         "`hermes --profile cgalpha --continue lila1`.")
+            else:
+                _hab = sorted(p.name for p in _dossiers.iterdir() if (p / "estudio.html").exists())
+                reply = f"No hay estudio.html para el capítulo {_cap}. Con estudio: {', '.join(_hab)}."
         else:
-            reply = "No encuentro /home/vaclav/dossiers/03.2/estudio.html."
+            from subprocess import run as _run
+            _chs = sorted((pathlib.Path.home() / "cgalpha-transform" / "wiki_llm" / "book" / "chapters").glob("*.md"))
+            reply = (f"El libro CGAlpha → NAF tiene {len(_chs)} capítulos en "
+                     f"/home/vaclav/cgalpha-transform/wiki_llm/book/chapters. "
+                     "Para repasar uno con la app de estudio: «abre estudio-cgalpha cap.03.2» "
+                     "(con estudio.html: 03.1 y 03.2). La revisión se lleva con "
+                     "`hermes --profile cgalpha --continue lila1`.")
+        _open_url = f"file://{_est}#capitulo" if _capE and _est.exists() else ""
         assistant_store.append_message(uid, "user", message, {"module": krk9_context.resolve_module(path)}, session_id=session_id)
         assistant_store.append_message(uid, "assistant", reply, {"provider": "local", "kind": "command"}, session_id=session_id)
         return {"ok": True, "reply": reply, "provider": "local", "model": None, "latency_ms": 0,
                 "kind": "command", "correction": None, "suggested_words": [],
                 "needs_confirmation": False, "preview": None,
-                "open_url": f"file://{_est}#capitulo", "pending_harness": _pending_harness_count()}
+                **({"open_url": _open_url} if _open_url else {}), "pending_harness": _pending_harness_count()}
 
     # 0a2) Apuntar las TAREAS pendientes de la reunión: "apunta las tareas pendientes
     #      de la reunion para este miércoles, omita punto 1".
