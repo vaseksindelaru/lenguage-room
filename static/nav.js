@@ -25,7 +25,7 @@
             { id: 'mail',       label: '💬 Messages',  href: '/mail' },
         ],
         [
-            { id: 'assistant',  label: '🦜 Puente',     href: '/assistant' },
+            { id: 'assistant',  label: '🦜 Roost',     href: '/assistant' },
             { id: 'library',    label: '📚 Library',    href: '/library' },
             { id: 'radio',      label: '📻 Radio',      href: '/radio' },
             { id: 'widgets',    label: '🧩 Widgets',    href: '/widgets' },

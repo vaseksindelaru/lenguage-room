@@ -107,7 +107,7 @@
             <option value="correccion">Corr.</option>
             <option value="silencio">Silenc.</option>
           </select>
-          <a class="krk9-icon-btn" href="/assistant" title="Abrir Puente de mando completo">↗</a>
+          <a class="krk9-icon-btn" href="/assistant" title="Abrir The Command Roost completo">↗</a>
           <button type="button" class="krk9-icon-btn" id="krk9-close" title="Cerrar (Esc)">×</button>
         </div>
       </div>

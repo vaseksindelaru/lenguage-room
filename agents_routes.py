@@ -1,4 +1,4 @@
-"""Rutas de la "reunión" del Puente de mando.
+"""Rutas de la "reunión" del The Command Roost.
 
 GET  /api/agents/sections            → registro de secciones
 GET  /api/agents/report?section=     → informe de una sección
@@ -97,7 +97,7 @@ async def challenges_post_handler(request: web.Request) -> web.Response:
         import gcalendar
         ev = gcalendar.create_event(
             title=f"Reto: {title}", start=due, end=due, all_day=True,
-            description=entry["description"] or "Reto apuntado desde el Puente de mando de KRK-9.",
+            description=entry["description"] or "Reto apuntado desde el The Command Roost de KRK-9.",
         )
         entry["calendar_event_id"] = ev.get("id")
     except Exception as e:  # noqa: BLE001

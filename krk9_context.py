@@ -366,7 +366,7 @@ def build_page_context(
 
     elif module == "assistant":
         parts.append(_read_briefing_snapshot(state, uid, max_items=6))
-        summary = "Puente de mando"
+        summary = "The Command Roost"
 
     # Selección manual opcional del usuario (si subrayó un fragmento)
     sel = str(meta.get("selection") or "").strip()

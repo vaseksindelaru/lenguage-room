@@ -326,7 +326,7 @@
       <button class="modal-close" onclick="document.getElementById('modal-ws-rooms').classList.remove('open')">&times;</button>
     </div>
     <div class="ws-new-list" id="wsAddRoom">
-      <a data-route="/assistant" style="border-color:#facc15;">🦜 Puente de mando <span>asistente KRK-9</span></a>
+      <a data-route="/assistant" style="border-color:#facc15;">🦜 The Command Roost <span>asistente KRK-9</span></a>
       <div id="wsGroupList" style="margin-top:6px;"></div>
       <button type="button" class="btn-create-room ws-mini" id="wsAddSelected" style="margin-top:8px;">➕ Añadir al espacio</button>
     </div>
@@ -344,7 +344,7 @@ const ROOM_NAMES = {
     conversation: 'Chat', chat: 'Chat', dictionary: 'Dictionary', news: 'News Room',
     briefing: 'Briefing', library: 'Library', story: 'Story', ideas: 'Ideas',
     projects: 'Proyectos', charts: 'Charts', calendar: 'Calendar', mail: 'Messages',
-    games: 'Juegos', assistant: 'Puente de mando',
+    games: 'Juegos', assistant: 'The Command Roost',
 };
 const ROOM_ROUTES = { 
     conversation: '/chat', 
@@ -364,7 +364,7 @@ const ROOM_ROUTES = {
     assistant: '/assistant' 
 };
 
-// Enlaces directos del panel Add (p.ej. 🦜 Puente de mando): solo navegan.
+// Enlaces directos del panel Add (p.ej. 🦜 The Command Roost): solo navegan.
 document.querySelectorAll('#wsAddRoom a[data-route]:not([data-room-type])').forEach(a => {
     a.addEventListener('click', () => { location.href = a.dataset.route; });
 });

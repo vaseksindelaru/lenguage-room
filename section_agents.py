@@ -1,4 +1,4 @@
-"""Agentes de sección del Puente de mando (KRK-9).
+"""Agentes de sección del The Command Roost (KRK-9).
 
 Cada sección de KRK-9 tiene un agente ligero que NO piensa con un LLM:
 solo comprueba hechos reales (estado, ficheros, servicios, APIs) y devuelve

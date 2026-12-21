@@ -24,6 +24,12 @@ def _uid_from_req(request: web.Request, body: dict | None = None) -> str:
     return request.query.get("user_id", DEFAULT_UID)
 
 
+async def assistant_help_handler(request: web.Request) -> web.Response:
+    """GET /api/assistant/help → el CLI del loro (misma fuente que /cli)."""
+    import krk9_harness
+    return web.json_response({"ok": True, "cli": krk9_harness._CLI_HELP})
+
+
 async def assistant_chat_handler(request: web.Request) -> web.Response:
     """POST /api/assistant/chat {user_id, message, page?, mode?, lang?}"""
     try:
@@ -257,6 +263,7 @@ async def harness_dispatch_handler(request: web.Request) -> web.Response:
 def register_assistant_routes(app: web.Application, cors=None) -> None:
     routes = [
         app.router.add_post("/api/assistant/chat", assistant_chat_handler),
+        app.router.add_get("/api/assistant/help", assistant_help_handler),
         app.router.add_get("/api/assistant/context", assistant_context_handler),
         app.router.add_get("/api/assistant/prefs", assistant_prefs_get_handler),
         app.router.add_patch("/api/assistant/prefs", assistant_prefs_patch_handler),

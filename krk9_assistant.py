@@ -372,7 +372,7 @@ async def assistant_reply_full(
                 _ev = gcalendar.create_event(
                     title="Reunión de secciones KRK-9", start=_ini.isoformat(timespec="minutes"),
                     end=(_ini + _td(hours=1)).isoformat(timespec="minutes"),
-                    description="Reunión de secciones del Puente de mando (apuntada desde el chat).")
+                    description="Reunión de secciones del The Command Roost (apuntada desde el chat).")
             reply = f"Reunión apuntada en el calendario: {_dia} {_hora} (evento {_ev.get('id')})."
             okk, kind = True, "command"
         except Exception as e:  # noqa: BLE001

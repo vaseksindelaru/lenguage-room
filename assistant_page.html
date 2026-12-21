@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>🦜 KRK-9 — Puente de mando</title>
+<title>🦜 KRK-9 — The Command Roost</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -169,7 +169,7 @@
 <main class="bridge">
   <div class="bridge-head">
     <div>
-      <h1><img src="/static/krk9_parrot_pixel.png?v=1" alt="KRK-9" style="width:42px;height:42px;border-radius:50%;border:2px solid #facc15;image-rendering:pixelated;object-fit:cover;"> KRK-9 — Puente de mando</h1>
+      <h1><img src="/static/krk9_parrot_pixel.png?v=1" alt="KRK-9" style="width:42px;height:42px;border-radius:50%;border:2px solid #facc15;image-rendering:pixelated;object-fit:cover;"> KRK-9 — The Command Roost</h1>
       <div class="bridge-sub" id="bridgeSub">Loro androide copiloto · aislado de Discord · memoria y harnés locales</div>
     </div>
     <div class="tabs">
@@ -178,7 +178,7 @@
       <button class="tab-btn" data-tab="memory">🧠 Memoria</button>
       <button class="tab-btn" data-tab="harness">📮 Recados</button>
       <button class="tab-btn" data-tab="settings">⚙️ Ajustes</button>
-      <a class="tab-btn" href="/" title="Cerrar el Puente de mando y volver a Rooms" style="text-decoration:none;">✕ Cerrar</a>
+      <button class="tab-btn" data-tab="help">❓ Help</button>
     </div>
   </div>
 
@@ -318,6 +318,61 @@
       <div id="providersInfo" class="muted">Cargando…</div>
     </div>
   </section>
+
+  <section class="panel" id="tab-help">
+    <div class="card">
+      <h3>Qué es The Command Roost</h3>
+      <p class="muted">Es el puesto de mando del loro KRK-9 (página /assistant): aquí se habla con él,
+      se convoca la reunión de secciones, se ve su memoria y se ajustan sus preferencias.
+      El loro no escribe código por su cuenta: los cambios de código se piden con /dev.</p>
+    </div>
+    <div class="card">
+      <h3>CLI del loro · comandos</h3>
+      <pre id="helpCli" style="white-space:pre-wrap;font-size:.85rem;">Cargando…</pre>
+    </div>
+    <div class="card">
+      <h3>Ideas y proyectos</h3>
+      <ul class="muted" style="line-height:1.5;margin:0;padding-left:18px;">
+        <li><b>/idea &lt;texto&gt;</b> guarda la idea en Ideas; si no sabe el proyecto, PREGUNTA (no adivina).</li>
+        <li><b>/idea proy &lt;nombre&gt;</b> completa la idea pendiente en ese proyecto.</li>
+        <li><b>/idea mover ID-004 ibbex</b> mueve una idea ya guardada.</li>
+        <li><b>/ideas</b> lista las ideas con su proyecto. <b>/idea cancelar</b> descarta la pendiente.</li>
+        <li>Nunca crea un proyecto que no exista ni duplica la misma idea en el mismo proyecto.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Reunión, tareas y calendario</h3>
+      <ul class="muted" style="line-height:1.5;margin:0;padding-left:18px;">
+        <li><b>/reunion</b> convoca la reunión de secciones y muestra el estado real de cada una.</li>
+        <li>«convoca la reunión y propón 3 decisiones» → estado real + propuestas razonadas.</li>
+        <li>«apunta las tareas pendientes de la reunión para este miércoles, omitiendo el punto 1» →
+          crea las tareas en KRK-9 y los eventos en Google Calendar.</li>
+        <li>«apunta la reunión el 2026-12-28 a las 10:00» → evento de la próxima reunión.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Aprendizaje, memoria y puentes</h3>
+      <ul class="muted" style="line-height:1.5;margin:0;padding-left:18px;">
+        <li><b>/idioma</b>, <b>/modo</b>, <b>/lore</b> ajustan la práctica de idiomas del loro.</li>
+        <li><b>/memoria</b> muestra sus hechos duraderos; <b>/memoria + &lt;texto&gt;</b> guarda uno.</li>
+        <li><b>/estado</b> preferencias y cadena de modelos · <b>/recados</b> cola del harnés · <b>/limpiar</b> vacía el hilo.</li>
+        <li><b>/hermes &lt;texto&gt;</b> piensa con Hermes (sin tocar código) · <b>/dev &lt;texto&gt;</b> pide un cambio de código
+          (jaula que solo escribe en el repo, commit local, verificación y reversión).</li>
+        <li><b>abre estudio-cgalpha cap.03.2</b> abre el material de estudio del libro CGAlpha.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Para harneses y agentes</h3>
+      <ul class="muted" style="line-height:1.5;margin:0;padding-left:18px;">
+        <li>API del loro: <code>POST /api/assistant/chat</code> con <code>{user_id, message, session_id?}</code>.</li>
+        <li>Reunión y secciones: <code>GET /api/agents/sections</code>, <code>POST /api/agents/meeting</code>,
+          <code>POST /api/agents/decide</code>, <code>GET /api/agents/decisions</code>.</li>
+        <li>Ideas: <code>POST /api/ideas/items</code> con <code>{title, text, project_id}</code> (project_id real, no inventado).</li>
+        <li>Contexto del proyecto: <code>docs/krk9-contexto.md</code> · salud del servidor: <code>GET /health</code>.</li>
+        <li>Regla para cualquier harnés: no inventar datos; si no está verificado, decirlo o preguntar.</li>
+      </ul>
+    </div>
+  </section>
 </main>
 
 <script>
@@ -347,6 +402,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     if (btn.dataset.tab === 'memory') loadMemory();
     if (btn.dataset.tab === 'harness') loadHarness();
     if (btn.dataset.tab === 'settings') loadSettings();
+    if (btn.dataset.tab === 'help') loadHelp();
   });
 });
 
@@ -372,7 +428,7 @@ async function addChallenge() {
     const r = await fetch('/api/agents/challenges', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title, due: date,
-        description: 'Reto apuntado desde el Puente de mando de KRK-9 para la próxima reunión.' }),
+        description: 'Reto apuntado desde el The Command Roost de KRK-9 para la próxima reunión.' }),
     });
     const d = await r.json();
     if (!d.ok) { alert(d.error || 'No se pudo apuntar el reto'); return; }
@@ -559,6 +615,17 @@ function renderMsg(role, text, opts = {}) {
   return div;
 }
 
+async function loadHelp() {
+  const pre = document.getElementById('helpCli');
+  if (!pre || pre.dataset.loaded) return;
+  try {
+    const r = await fetch('/api/assistant/help');
+    const d = await r.json();
+    pre.textContent = d.cli || d.error || 'Sin ayuda disponible.';
+    pre.dataset.loaded = '1';
+  } catch (e) { pre.textContent = 'No pude cargar el help: ' + e.message; }
+}
+
 async function loadSessions() {
   const sel = document.getElementById('sessionSelect');
   try {
@@ -585,7 +652,7 @@ async function loadHistory() {
   msgsEl.innerHTML = '';
   const list = d.messages || [];
   if (!list.length) {
-    renderMsg('assistant', 'Puente de mando operativo. Puedes probar /ayuda, hablar de tus proyectos o encolar recados con @hermes.');
+    renderMsg('assistant', 'The Command Roost operativo. Puedes probar /ayuda, hablar de tus proyectos o encolar recados con @hermes.');
     return;
   }
   list.forEach(m => {
