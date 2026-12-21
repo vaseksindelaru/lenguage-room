@@ -260,6 +260,14 @@
       font-size: .78rem; color: #d1fae5;
   }
   .quick-prompts { display: flex; gap: 6px; flex-wrap: wrap; }
+  /* El botón de reunión va con los demás, pero en el amarillo de las estrellas. */
+  .btn-meeting {
+      color: #ffc83d; border-color: rgba(255, 200, 61, 0.45);
+      background: rgba(255, 200, 61, 0.1);
+      /* misma altura que los demás y sin emoji grande que lo haga saltar de línea */
+      padding: 3px 8px; font-size: .72rem; line-height: 1.4; white-space: nowrap;
+  }
+  .btn-meeting:hover { background: rgba(255, 200, 61, 0.18); }
   .chat-input-row { display: flex; gap: 8px; }
   .project-modal { max-width: 1220px; }
   .project-workspace { display:grid; grid-template-columns: .82fr 1.18fr 1fr; flex:1; min-height:0; }
@@ -655,7 +663,6 @@
       <div class="pane-right">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
           <strong style="font-size:.86rem;color:#95a4ff;" id="lblChatTitle">🤖 Colaborador LLM (edición de idea)</strong>
-          <button type="button" class="btn-primary btn-sm" id="btnIdeaMeeting" onclick="planIdeaMeeting()" title="Reunión de agentes expertos sobre esta idea, con plan y práctica de idioma">🗣 Reunión sobre esta idea</button>
           <span class="badge" id="chatLangBadge">ES</span>
         </div>
         <div class="quick-prompts" id="quickPrompts"></div>
@@ -1845,7 +1852,8 @@ function renderQuickPrompts() {
   const box = document.getElementById('quickPrompts');
   box.innerHTML = t('quickPrompts').map((qp, idx) =>
     `<button type="button" class="btn-secondary btn-sm" onclick="sendQuickPrompt(${idx})">${esc(qp.label)}</button>`
-  ).join('');
+    ).join('') +
+    `<button type="button" class="btn-secondary btn-sm btn-meeting" id="btnIdeaMeeting" onclick="planIdeaMeeting()" title="Reunión de agentes expertos sobre esta idea (plan + práctica de idioma)">🗣 Meeting</button>`;
 }
 
 function sendQuickPrompt(idx) {
@@ -1896,8 +1904,8 @@ async function planIdeaMeeting() {
   if (!idea) return;
   const btn = document.getElementById('btnIdeaMeeting');
   const chat = document.getElementById('chatMessages');
-  const prev = btn.textContent;
-  btn.disabled = true; btn.textContent = '⏳ preparando la reunión…';
+  const prev = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ …'; }
   if (chat) chat.insertAdjacentHTML('beforeend', '<div class="chat-msg assistant">⏳ KRK-9 está preparando el plan de la reunión sobre esta idea…</div>');
   try {
     const r = await fetch(`/api/ideas/items/${encodeURIComponent(idea.id)}/meeting`, {
@@ -1920,7 +1928,7 @@ async function planIdeaMeeting() {
   } catch (e) {
     if (chat) chat.insertAdjacentHTML('beforeend', `<div class="chat-msg assistant">⚠ ${esc(e.message)}</div>`);
   } finally {
-    btn.disabled = false; btn.textContent = prev;
+    if (btn) { btn.disabled = false; btn.textContent = prev; }
   }
 }
 
