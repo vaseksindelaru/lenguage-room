@@ -280,6 +280,25 @@ async def assistant_reply_full(
                 line += " — " + "; ".join(str(p) for p in pend[:3])
             lines.append(line)
         reply = "\n".join(lines)
+        # Si además piden propuestas, el resumen se pasa al modelo para que las razone.
+        if _re.search(r"\b(prop[oó]n|propuesta|decide|decisi|recomiend|qu[eé] hago|prioridad)\w*", _low):
+            from llm_client import call_openrouter
+            prompt = (
+                f"El usuario pidió una reunión de secciones y la app ya la convocó. Este es el estado real "
+                f"(no inventes nada más):\n{reply}\n\n"
+                "Propón como máximo 3 decisiones concretas, de más a menos urgente. Cada una en 3 líneas: "
+                "Qué se hace / Sección que toca / Cómo se verifica. No ejecutes nada: espera su aprobación."
+            )
+            extra = await call_openrouter([{"role": "user", "content": prompt}],
+                                          system="Eres el orquestador de KRK-9. Sé breve y concreto. Responde en español.",
+                                          max_tokens=1200)
+            if extra:
+                reply += "\n\n" + extra.strip()
+                assistant_store.append_message(uid, "user", message, {"module": krk9_context.resolve_module(path)}, session_id=session_id)
+                assistant_store.append_message(uid, "assistant", reply, {"provider": "subq", "kind": "meeting"}, session_id=session_id)
+                return {"ok": True, "reply": reply, "provider": "subq", "model": None, "latency_ms": 0,
+                        "kind": "meeting", "correction": None, "suggested_words": [],
+                        "needs_confirmation": False, "preview": None, "pending_harness": _pending_harness_count()}
         assistant_store.append_message(uid, "user", message, {"module": krk9_context.resolve_module(path)}, session_id=session_id)
         assistant_store.append_message(uid, "assistant", reply, {"provider": "local", "kind": "command"}, session_id=session_id)
         return {"ok": True, "reply": reply, "provider": "local", "model": None, "latency_ms": 0,
