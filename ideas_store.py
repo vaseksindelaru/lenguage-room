@@ -614,6 +614,12 @@ def create_idea(payload: Dict[str, Any]) -> Dict[str, Any]:
         "stars": _clamp_stars(payload.get("stars", 2)),
         "related_projects": list(dict.fromkeys(related_projects)),
         "related_ideas": list(dict.fromkeys(related_ideas)),
+        "corr_origin": {
+            str(k).strip(): str(v).strip().lower()
+            for k, v in (payload.get("corr_origin") or {}).items()
+            if str(k).strip() in set(related_projects) | set(related_ideas)
+            and str(v).strip().lower() in ("humano", "ia")
+        },
         "rank": max_rank + 1,
         "created_at": now,
         "updated_at": now,
@@ -659,6 +665,22 @@ def update_idea(idea_id: str, fields: Dict[str, Any]) -> Optional[Dict[str, Any]
             str(i).strip() for i in fields["related_ideas"]
             if str(i).strip() in valid_idea_ids and str(i).strip() != idea_id
         ))
+    if "corr_origin" in fields and isinstance(fields["corr_origin"], dict):
+        # Origen de cada correlación (proyecto o idea): 'humano' o 'ia'.
+        # Solo se guardan las que siguen existiendo como correlación.
+        vinculadas = set(idea.get("related_projects") or []) | set(idea.get("related_ideas") or [])
+        orig = dict(idea.get("corr_origin") or {})
+        for tid, src in fields["corr_origin"].items():
+            tid, src = str(tid).strip(), str(src).strip().lower()
+            if tid not in vinculadas:
+                continue
+            if src not in ("humano", "ia"):
+                raise ValueError(f"Origen no válido para {tid}: usa 'humano' o 'ia'")
+            orig[tid] = src
+        idea["corr_origin"] = {k: v for k, v in orig.items() if k in vinculadas}
+    if idea.get("corr_origin"):
+        _vinc = set(idea.get("related_projects") or []) | set(idea.get("related_ideas") or [])
+        idea["corr_origin"] = {k: v for k, v in idea["corr_origin"].items() if k in _vinc}
     if "rank" in fields and fields["rank"] is not None:
         try:
             idea["rank"] = int(fields["rank"])

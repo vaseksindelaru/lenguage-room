@@ -99,7 +99,11 @@
       background: rgba(88, 101, 242, 0.14); border: 1px solid rgba(88,101,242,0.35);
       color: #c8d0ff; padding: 3px 8px; border-radius: 999px; font-size: .74rem; font-weight: 600;
   }
-  .chip.idea-chip { background: rgba(87, 242, 135, 0.12); border-color: rgba(87,242,135,0.3); color: #9cf5b8; cursor: pointer; }
+  .chip.corr-origin { font-size: .7rem; padding: 1px 3px; margin-left: 2px; border-radius: 4px; border: 1px solid var(--border, #444); background: transparent; color: inherit; }
+.corr-origin.is-humano { border-color: #5b9d6b; }
+.corr-origin.is-ia { border-color: #7a7ad1; }
+.corr-origin.is-nulo { border-style: dashed; opacity: .75; }
+.idea-chip { background: rgba(87, 242, 135, 0.12); border-color: rgba(87,242,135,0.3); color: #9cf5b8; cursor: pointer; }
   .chip button {
       background: none; border: none; color: inherit; padding: 0 2px;
       font-size: .8rem; cursor: pointer; opacity: .75;
@@ -1422,12 +1426,23 @@ function renderIdeaCard(idea, showMoveBtns) {
     `<button type="button" class="star-btn ${n <= (idea.stars || 1) ? 'lit' : ''}" onclick="patchIdea('${esc(idea.id)}', {stars:${n}})" title="${n} ★">★</button>`
   ).join('');
 
+  const corrOrigin = idea.corr_origin || {};
+  const originSel = (tid) => {
+    const o = corrOrigin[tid] || '';
+    return `<select class="corr-origin ${o === 'humano' ? 'is-humano' : o === 'ia' ? 'is-ia' : 'is-nulo'}"
+       onchange="setCorrOrigin('${esc(idea.id)}','${esc(tid)}', this.value)" title="Quién concibió esta correlación">
+       <option value="" ${o === '' ? 'selected' : ''}>origen?</option>
+       <option value="humano" ${o === 'humano' ? 'selected' : ''}>👤 humano</option>
+       <option value="ia" ${o === 'ia' ? 'selected' : ''}>🤖 ia</option>
+     </select>`;
+  };
+
   const relProjChips = (idea.related_projects || []).map(pid =>
-    `<span class="chip">${esc(projLabel(pid))} <button type="button" onclick="removeCardCorrProject('${esc(idea.id)}','${esc(pid)}')">×</button></span>`
+    `<span class="chip">${esc(projLabel(pid))} ${originSel(pid)} <button type="button" onclick="removeCardCorrProject('${esc(idea.id)}','${esc(pid)}')">×</button></span>`
   ).join('');
 
   const relIdeaChips = (idea.related_ideas || []).map(iid =>
-    `<span class="chip idea-chip" onclick="openIdeaModal('${esc(iid)}')">${esc(ideaLabel(iid))} <button type="button" onclick="event.stopPropagation();removeCardCorrIdea('${esc(idea.id)}','${esc(iid)}')">×</button></span>`
+    `<span class="chip idea-chip" onclick="openIdeaModal('${esc(iid)}')">${esc(ideaLabel(iid))} ${originSel(iid)} <button type="button" onclick="event.stopPropagation();removeCardCorrIdea('${esc(idea.id)}','${esc(iid)}')">×</button></span>`
   ).join('');
 
   const dateStr = (idea.created_at || '').slice(0, 10);
@@ -1612,6 +1627,14 @@ async function addCardCorrProject(ideaId, pid) {
   const next = Array.from(new Set([...(idea.related_projects || []), pid]));
   await patchIdea(ideaId, { related_projects: next });
 }
+async function setCorrOrigin(ideaId, targetId, origin) {
+  const idea = storeData.ideas.find(i => i.id === ideaId);
+  if (!idea) return;
+  const next = { ...(idea.corr_origin || {}) };
+  if (origin) next[targetId] = origin; else delete next[targetId];
+  await patchIdea(ideaId, { corr_origin: next });
+}
+
 async function removeCardCorrProject(ideaId, pid) {
   const idea = storeData.ideas.find(i => i.id === ideaId);
   if (!idea) return;
