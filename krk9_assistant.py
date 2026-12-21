@@ -259,11 +259,86 @@ async def assistant_reply_full(
             "preview": None, "pending_harness": _pending_harness_count(),
         }
 
-    # 0b) Apuntar la próxima reunión en el calendario: "apunta la reunion el 2026-12-28".
+    # 0a2) Apuntar las TAREAS pendientes de la reunión: "apunta las tareas pendientes
+    #      de la reunion para este miércoles, omita punto 1".
+    import re as _reT
+    _lowT = message.lower()
+    if _reT.search(r"\b(?:apunta|agenda|pon|programa)\w*\s+(?:las\s+)?tareas", _lowT):
+        _fiso = _reT.search(r"(\d{4}-\d{2}-\d{2})", _lowT)
+        _frel = _reT.search(r"\b(?:este|el|para el|proxim[oa])\s+(lunes|martes|miercoles|miércoles|jueves|viernes|sabado|sábado|domingo)\b", _lowT)
+        _diaT = None
+        if _fiso:
+            _diaT = _fiso.group(1)
+        elif _frel:
+            from datetime import date as _d0, timedelta as _t0
+            _nm = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]
+            _w = _nm.index(_frel.group(1).replace("é", "e"))
+            _ho = _d0.today()
+            _diaT = (_ho + _t0(days=((_w - _ho.weekday()) % 7 or 7))).isoformat()
+        if _diaT:
+            import section_agents
+            import agents_routes as _AR
+            import gcalendar
+            _omit = _reT.search(r"omit[ai]\w*\s+(?:el\s+)?punto\s+(\d+)", _lowT)
+            _omit_n = int(_omit.group(1)) if _omit else 0
+            _mm = section_agents.meeting()
+            _pends = [p for r_ in _mm.get("reports") or [] for p in (r_.get("pending") or [])]
+            if _omit_n:
+                _pends = [p for i, p in enumerate(_pends, 1) if i != _omit_n]
+            _items = _AR._read_challenges()
+            _titles = {c.get("title") for c in _items}
+            _anadidos, _errores = [], []
+            for _p in _pends:
+                _t = ("Tarea: " + str(_p))[:200]
+                if _t in _titles:
+                    continue
+                _e = {"id": "ch_" + __import__("uuid").uuid4().hex[:8], "title": _t, "due": _diaT,
+                      "description": "Pendiente de la reunión de KRK-9.", "created": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(timespec="seconds"),
+                      "calendar_event_id": None, "calendar_error": None}
+                try:
+                    _ev = gcalendar.create_event(title=_t, start=_diaT, end=_diaT, all_day=True,
+                                                 description="Pendiente de la reunión de KRK-9.")
+                    _e["calendar_event_id"] = _ev.get("id")
+                except Exception as _ex:  # noqa: BLE001
+                    _e["calendar_error"] = str(_ex)
+                    _errores.append(str(_ex)[:120])
+                _items.append(_e)
+                _anadidos.append(_t)
+            _AR._write_challenges(_items)
+            # La próxima reunión también queda en la agenda.
+            try:
+                _rev = gcalendar.create_event(title="Reunión de secciones KRK-9", start=_diaT, end=_diaT,
+                                              all_day=True, description="Próxima reunión de secciones.")
+                _rev_txt = f"Reunión apuntada para {_diaT} (evento {_rev.get('id')})."
+            except Exception as _ex:  # noqa: BLE001
+                _rev_txt = f"⚠ No pude apuntar la reunión: {_ex}"
+            _lines = [_rev_txt, f"Tareas apuntadas para {_diaT}: {len(_anadidos)}"]
+            _lines += [f"  · {t}" for t in _anadidos]
+            if _errores:
+                _lines.append("⚠ Sin calendario: " + "; ".join(_errores[:2]))
+            _rep = "\n".join(_lines)
+            assistant_store.append_message(uid, "user", message, {"module": krk9_context.resolve_module(path)}, session_id=session_id)
+            assistant_store.append_message(uid, "assistant", _rep, {"provider": "local", "kind": "command"}, session_id=session_id)
+            return {"ok": True, "reply": _rep, "provider": "local", "model": None, "latency_ms": 0,
+                    "kind": "command", "correction": None, "suggested_words": [],
+                    "needs_confirmation": False, "preview": None, "pending_harness": _pending_harness_count()}
+
+    # 0b) Apuntar la próxima reunión en el calendario:
+    #     "apunta la reunion el 2026-12-28 [a las 10:00]" o "… este miércoles".
     import re as _re0
-    _m = _re0.search(r"\b(?:apunta|agenda|pon|programa|reserva)\w*\s+(?:la\s+)?reuni[oó]n\s+(?:para\s+)?(?:el\s+)?(\d{4}-\d{2}-\d{2})(?:\s+(?:a\s+las\s+)?(\d{1,2}:\d{2}))?", message.lower())
-    if _m:
-        _dia, _hora = _m.group(1), _m.group(2) or "10:00"
+    _lowb = message.lower()
+    _m = _re0.search(r"\b(?:apunta|agenda|pon|programa|reserva)\w*\s+(?:la\s+)?reuni[oó]n\b[^.]*?(\d{4}-\d{2}-\d{2})(?:\s+(?:a\s+las\s+)?(\d{1,2}:\d{2}))?", _lowb)
+    _rel = _re0.search(r"\breuni[oó]n\b[^.]*?\b(?:este|el|para el)\s+(lunes|martes|miercoles|miércoles|jueves|viernes|sabado|sábado|domingo)\b", _lowb)
+    if _m or (_rel and _re0.search(r"\b(?:apunta|agenda|pon|programa|reserva)\w*", _lowb)):
+        if _m:
+            _dia, _hora = _m.group(1), (_m.group(2) or "10:00")
+        else:
+            from datetime import date as _date, timedelta as _tdays
+            _names = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]
+            _want = _names.index(_rel.group(1).replace("é", "e"))
+            _today = _date.today()
+            _delta = (_want - _today.weekday()) % 7 or 7  # "este miércoles" = el próximo
+            _dia, _hora = (_today + _tdays(days=_delta)).isoformat(), "10:00"
         try:
             import gcalendar
             if ":" in _hora:
