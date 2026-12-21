@@ -279,18 +279,19 @@ async def assistant_reply_full(
             import section_agents
             import agents_routes as _AR
             import gcalendar
-            _omit = _reT.search(r"omit[ai]\w*\s+(?:el\s+)?punto\s+(\d+)", _lowT)
+            _omit = _reT.search(r"omit\w*\s+(?:el\s+)?punto\s+(\d+)", _lowT)
             _omit_n = int(_omit.group(1)) if _omit else 0
             _mm = section_agents.meeting()
             _pends = [p for r_ in _mm.get("reports") or [] for p in (r_.get("pending") or [])]
             if _omit_n:
                 _pends = [p for i, p in enumerate(_pends, 1) if i != _omit_n]
             _items = _AR._read_challenges()
-            _titles = {c.get("title") for c in _items}
+            # Solo se salta si ya existe la MISMA tarea para la MISMA fecha.
+            _titles = {(c.get("title"), c.get("due")) for c in _items}
             _anadidos, _errores = [], []
             for _p in _pends:
                 _t = ("Tarea: " + str(_p))[:200]
-                if _t in _titles:
+                if (_t, _diaT) in _titles:
                     continue
                 _e = {"id": "ch_" + __import__("uuid").uuid4().hex[:8], "title": _t, "due": _diaT,
                       "description": "Pendiente de la reunión de KRK-9.", "created": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(timespec="seconds"),
