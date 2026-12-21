@@ -679,8 +679,10 @@ const I18N = {
     lblCorrIdea: 'Correlación con otra idea',
     lblPostEditHint: 'Todo (proyecto, estrellas y correlaciones) se puede corregir después.',
     btnAddIdea: '➕ Agregar idea',
-    optSelectProject: 'Correlacionar con proyecto...',
-    optSelectIdea: 'Correlacionar con idea...',
+    optSelectProject: '+ Elegir proyecto...',
+    optSelectIdea: '+ Elegir idea...',
+    corrSelectProject: 'Correlacionar con proyecto...',
+    corrSelectIdea: 'Correlacionar con idea...',
     lblProjectsSummary: '📁 Proyectos',
     lblAddProject: '➕ Nuevo proyecto',
     phProjName: 'Nombre del proyecto',
@@ -755,8 +757,10 @@ const I18N = {
     lblCorrIdea: 'Correlated idea',
     lblPostEditHint: 'Everything (project, stars, and correlations) can be corrected later.',
     btnAddIdea: '➕ Add idea',
-    optSelectProject: 'Correlate with project...',
-    optSelectIdea: 'Correlate with idea...',
+    optSelectProject: '+ Pick project...',
+    optSelectIdea: '+ Pick idea...',
+    corrSelectProject: 'Correlate with project...',
+    corrSelectIdea: 'Correlate with idea...',
     lblProjectsSummary: '📁 Projects',
     lblAddProject: '➕ New project',
     phProjName: 'Project name',
@@ -831,8 +835,10 @@ const I18N = {
     lblCorrIdea: 'Korrelation mit Idee',
     lblPostEditHint: 'Alles (Projekt, Sterne und Korrelationen) lässt sich später korrigieren.',
     btnAddIdea: '➕ Idee hinzufügen',
-    optSelectProject: 'Mit Projekt korrelieren...',
-    optSelectIdea: 'Mit Idee korrelieren...',
+    optSelectProject: '+ Projekt wählen...',
+    optSelectIdea: '+ Idee wählen...',
+    corrSelectProject: 'Mit Projekt korrelieren...',
+    corrSelectIdea: 'Mit Idee korrelieren...',
     lblProjectsSummary: '📁 Projekte',
     lblAddProject: '➕ Neues Projekt',
     phProjName: 'Projektname',
@@ -1419,11 +1425,11 @@ function renderIdeaCard(idea, showMoveBtns) {
     `<option value="${esc(p.id)}" ${p.id === idea.project_id ? 'selected' : ''}>${esc(p.name)} (${esc(p.brand || p.id)})</option>`
   ).join('');
 
-  const addProjOptions = `<option value="">${esc(t('optSelectProject'))}</option>` +
+  const addProjOptions = `<option value="">${esc(t('corrSelectProject'))}</option>` +
     storeData.projects.filter(p => p.id !== idea.project_id && !(idea.related_projects || []).includes(p.id))
       .map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.brand || p.id)})</option>`).join('');
 
-  const addIdeaOptions = `<option value="">${esc(t('optSelectIdea'))}</option>` +
+  const addIdeaOptions = `<option value="">${esc(t('corrSelectIdea'))}</option>` +
     storeData.ideas.filter(i => i.id !== idea.id && !(idea.related_ideas || []).includes(i.id))
       .map(i => `<option value="${esc(i.id)}">${esc(i.id)} — ${esc(i.title)}</option>`).join('');
 
