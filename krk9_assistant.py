@@ -259,6 +259,30 @@ async def assistant_reply_full(
             "preview": None, "pending_harness": _pending_harness_count(),
         }
 
+    # 0b) Apuntar la próxima reunión en el calendario: "apunta la reunion el 2026-12-28".
+    import re as _re0
+    _m = _re0.search(r"\b(?:apunta|agenda|pon|programa|reserva)\w*\s+(?:la\s+)?reuni[oó]n\s+(?:para\s+)?(?:el\s+)?(\d{4}-\d{2}-\d{2})(?:\s+(?:a\s+las\s+)?(\d{1,2}:\d{2}))?", message.lower())
+    if _m:
+        _dia, _hora = _m.group(1), _m.group(2) or "10:00"
+        try:
+            import gcalendar
+            if ":" in _hora:
+                from datetime import datetime as _dt, timedelta as _td
+                _ini = _dt.fromisoformat(f"{_dia}T{_hora}")
+                _ev = gcalendar.create_event(
+                    title="Reunión de secciones KRK-9", start=_ini.isoformat(timespec="minutes"),
+                    end=(_ini + _td(hours=1)).isoformat(timespec="minutes"),
+                    description="Reunión de secciones del Puente de mando (apuntada desde el chat).")
+            reply = f"Reunión apuntada en el calendario: {_dia} {_hora} (evento {_ev.get('id')})."
+            okk, kind = True, "command"
+        except Exception as e:  # noqa: BLE001
+            reply, okk, kind = f"⚠ No pude apuntar la reunión: {e}", False, "error"
+        assistant_store.append_message(uid, "user", message, {"module": krk9_context.resolve_module(path)}, session_id=session_id)
+        assistant_store.append_message(uid, "assistant", reply, {"provider": "local", "kind": kind}, session_id=session_id)
+        return {"ok": okk, "reply": reply, "provider": "local", "model": None, "latency_ms": 0,
+                "kind": kind, "correction": None, "suggested_words": [],
+                "needs_confirmation": False, "preview": None, "pending_harness": _pending_harness_count()}
+
     # 0c) Reunión de secciones pedida en lenguaje natural: la convoca la app
     #     (datos reales, sin LLM) en vez de que el modelo diga que no puede.
     import re as _re

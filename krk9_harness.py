@@ -260,10 +260,18 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
             lines.append(line)
         retos = m.get("challenges") or []
         if retos:
-            lines.append(f"Retos abiertos: {len(retos)}")
+            lines.append(f"Tareas/retos abiertos: {len(retos)}")
+            for c in retos[:5]:
+                lines.append(f"  · {c.get('title', '?')} ({c.get('due', 'sin fecha')})")
         prox = m.get("next_meeting")
         if prox:
-            lines.append(f"Próxima reunión: {prox}")
+            lines.append(f"Próxima reunión (en agenda): {prox}")
+        else:
+            # Sin reunión apuntada: proponer una fecha (una semana después de la última reunión).
+            from datetime import date, timedelta
+            prop = (date.today() + timedelta(days=7)).isoformat()
+            lines.append(f"Próxima reunión propuesta: {prop} (no hay ninguna en la agenda; "
+                         f"dime «apunta la reunión el {prop}» y la pongo en el calendario)")
         return _cmd_resp("\n".join(lines))
 
     if cmd in ("estado", "status"):

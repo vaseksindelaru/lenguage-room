@@ -150,7 +150,32 @@ async def decide_handler(request: web.Request) -> web.Response:
         "after": body.get("after"),
         "reason": body.get("reason") or "",
         "approved_by": body.get("approved_by") or "operador",
+        "task_id": None, "calendar_event_id": None, "calendar_error": None,
     }
+    # Tarea en KRK-9 (+ espejo al calendario) si la decisión tiene fecha.
+    due = (body.get("due") or "").strip()
+    if due:
+        task = {
+            "id": "ch_" + uuid.uuid4().hex[:8],
+            "title": (body.get("task_title") or decision)[:200], "due": due,
+            "description": (body.get("after") or decision)[:2000],
+            "created": entry["at"], "calendar_event_id": None, "calendar_error": None,
+        }
+        try:
+            import gcalendar
+            ev = gcalendar.create_event(
+                title=f"Tarea: {task['title']}", start=due, end=due, all_day=True,
+                description=task["description"] or "Tarea aprobada en la reunión de KRK-9.",
+            )
+            task["calendar_event_id"] = ev.get("id")
+        except Exception as e:  # noqa: BLE001
+            task["calendar_error"] = str(e)
+        items = _read_challenges()
+        items.append(task)
+        _write_challenges(items)
+        entry["task_id"] = task["id"]
+        entry["calendar_event_id"] = task["calendar_event_id"]
+        entry["calendar_error"] = task["calendar_error"]
     _append_decision(entry)
     return web.json_response({"ok": True, "decision": entry})
 
