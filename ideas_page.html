@@ -931,6 +931,19 @@ let activeModalIdeaId = null;
 let editStarsVal = 2;
 let editRelProjects = [];
 let editRelIdeas = [];
+let editCorrOrigin = {};  // mismo sello que la tarjeta: destino -> 'humano' | 'ia' ('')
+
+function _corrSeal(ideaId, tid) {
+  // Sello permanente idéntico al de la tarjeta: 👤 si el humano la reconoció, 🤖 si no.
+  const o = editCorrOrigin[tid] || 'ia';
+  return o === 'humano'
+    ? `<span class="corr-seal is-humano" title="Correlación identificada por el humano">👤</span>`
+    : `<span class="corr-seal is-ia" title="KRK-9 descubrió esta correlación; el humano aún no la ha reconocido">🤖 <button type="button" class="corr-mine" onclick="event.stopPropagation();claimEditCorr('${esc(tid)}')" title="Sí, esta correlación es mía">es mía</button></span>`;
+}
+function claimEditCorr(tid) {
+  editCorrOrigin[tid] = 'humano';
+  renderEditModalPickers();
+}
 let dragIdeaId = null;
 
 function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.es[key] || key; }
@@ -1768,6 +1781,7 @@ function openIdeaModal(ideaId) {
   editStarsVal = idea.stars || 2;
   editRelProjects = [...(idea.related_projects || [])];
   editRelIdeas = [...(idea.related_ideas || [])];
+  editCorrOrigin = { ...(idea.corr_origin || {}) };
 
   document.getElementById('modalIdeaId').textContent = idea.id;
   document.getElementById('modalHeadTitle').textContent = idea.title;
@@ -1807,10 +1821,10 @@ function renderEditModalPickers() {
       .map(i => `<option value="${esc(i.id)}">${esc(i.id)} — ${esc(i.title)}</option>`).join('');
 
   document.getElementById('editRelProjChips').innerHTML = editRelProjects.map(pid =>
-    `<span class="chip">${esc(projLabel(pid))} <button type="button" onclick="removeEditCorrProject('${esc(pid)}')">×</button></span>`
+    `<span class="chip">${esc(projLabel(pid))} ${_corrSeal(activeModalIdeaId, pid)} <button type="button" onclick="removeEditCorrProject('${esc(pid)}')">×</button></span>`
   ).join('');
   document.getElementById('editRelIdeaChips').innerHTML = editRelIdeas.map(iid =>
-    `<span class="chip idea-chip">${esc(ideaLabel(iid))} <button type="button" onclick="removeEditCorrIdea('${esc(iid)}')">×</button></span>`
+    `<span class="chip idea-chip">${esc(ideaLabel(iid))} ${_corrSeal(activeModalIdeaId, iid)} <button type="button" onclick="removeEditCorrIdea('${esc(iid)}')">×</button></span>`
   ).join('');
 }
 
@@ -1841,6 +1855,7 @@ async function saveModalIdea() {
     stars: editStarsVal,
     related_projects: editRelProjects,
     related_ideas: editRelIdeas,
+    corr_origin: editCorrOrigin,
     doc: document.getElementById('editDoc').value,
   });
   if (updated) {
