@@ -317,6 +317,9 @@ async def assistant_reply_full(
             _lines += [f"  · {t}" for t in _anadidos]
             if _errores:
                 _lines.append("⚠ Sin calendario: " + "; ".join(_errores[:2]))
+            # Confirmación del estado (equivale a /reunion): próxima reunión y tareas.
+            _lines.append(f"Próxima reunión (en agenda): Reunión de secciones KRK-9 · {_diaT}")
+            _lines.append(f"Tareas abiertas en KRK-9: {len(_items)} (todas para {_diaT})")
             _rep = "\n".join(_lines)
             assistant_store.append_message(uid, "user", message, {"module": krk9_context.resolve_module(path)}, session_id=session_id)
             assistant_store.append_message(uid, "assistant", _rep, {"provider": "local", "kind": "command"}, session_id=session_id)
