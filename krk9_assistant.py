@@ -104,6 +104,7 @@ def _build_system_prompt(prefs: Dict[str, Any], facts: List[Dict[str, Any]]) -> 
         "- Honestidad absoluta: si un dato no está en el contexto ni verificado, di '[NO VERIFICADO]'. No inventes citas ni cifras.",
         "- No puedes ejecutar comandos de terminal, ni cambiar la constitución de IBBEX, ni enviar correos sin confirmación.",
         "- Para delegar recados a otros agentes, sugiere `@hermes ...`, `@lila ...` o `@ibbex ...`.",
+        "- Sí puedes convocar la reunión de secciones: es el comando `/reunion` (lo ejecuta la app con datos reales). Si te lo piden hablando, responde que lo convocas con `/reunion` y pídelo; no digas que no tienes acceso.",
         lore_block,
         mode_block,
     ]
@@ -257,6 +258,33 @@ async def assistant_reply_full(
             "correction": None, "suggested_words": [], "needs_confirmation": False,
             "preview": None, "pending_harness": _pending_harness_count(),
         }
+
+    # 0c) Reunión de secciones pedida en lenguaje natural: la convoca la app
+    #     (datos reales, sin LLM) en vez de que el modelo diga que no puede.
+    import re as _re
+    _low = message.lower()
+    # Solo una orden clara ("convoca", "abre", "muestra"…), nunca una pregunta ("qué es…")
+    # ni una negación ("no convoques").
+    _orden = _re.search(r"\b(convoca|convocar|convoque|abre|abrir|muestra|mostrar|lanza|haz|hacer|dame)\b", _low)
+    if ("reunion" in _low.replace("ó", "o")) and _orden and not _re.search(
+            r"\b(no|nunca|sin)\s+(\w+\s+)?(convoca|convocar|convoque|abre|abrir|muestra|mostrar|lanza|haz|dame)", _low):
+        import section_agents
+        m = section_agents.meeting()
+        counts = m.get("counts") or {}
+        lines = [f"Reunión convocada ({m.get('health', '?')}: {counts.get('ok', 0)} ok · {counts.get('warn', 0)} aviso · "
+                 f"{counts.get('error', 0)} error · {counts.get('off', 0)} apagadas)"]
+        for r_ in m.get("reports") or []:
+            line = f"• {r_.get('label', r_.get('section', '?'))}: {r_.get('health', '?')}"
+            pend = r_.get("pending") or []
+            if pend:
+                line += " — " + "; ".join(str(p) for p in pend[:3])
+            lines.append(line)
+        reply = "\n".join(lines)
+        assistant_store.append_message(uid, "user", message, {"module": krk9_context.resolve_module(path)}, session_id=session_id)
+        assistant_store.append_message(uid, "assistant", reply, {"provider": "local", "kind": "command"}, session_id=session_id)
+        return {"ok": True, "reply": reply, "provider": "local", "model": None, "latency_ms": 0,
+                "kind": "command", "correction": None, "suggested_words": [],
+                "needs_confirmation": False, "preview": None, "pending_harness": _pending_harness_count()}
 
     # 1) Comandos deterministas '/' (0 tokens, siempre operativos)
     cmd_res = krk9_harness.handle_slash_command(uid, message)
