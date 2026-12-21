@@ -676,11 +676,13 @@ def update_idea(idea_id: str, fields: Dict[str, Any]) -> Optional[Dict[str, Any]
                 continue
             if src not in ("humano", "ia"):
                 raise ValueError(f"Origen no válido para {tid}: usa 'humano' o 'ia'")
+            if orig.get(tid) == "humano" and src != "humano":
+                # El sello del humano es permanente: no se puede deshacer.
+                continue
             orig[tid] = src
         idea["corr_origin"] = {k: v for k, v in orig.items() if k in vinculadas}
-    if idea.get("corr_origin"):
-        _vinc = set(idea.get("related_projects") or []) | set(idea.get("related_ideas") or [])
-        idea["corr_origin"] = {k: v for k, v in idea["corr_origin"].items() if k in _vinc}
+    _vinc = set(idea.get("related_projects") or []) | set(idea.get("related_ideas") or [])
+    idea["corr_origin"] = {k: v for k, v in (idea.get("corr_origin") or {}).items() if k in _vinc}
     if "rank" in fields and fields["rank"] is not None:
         try:
             idea["rank"] = int(fields["rank"])

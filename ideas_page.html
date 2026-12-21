@@ -99,10 +99,14 @@
       background: rgba(88, 101, 242, 0.14); border: 1px solid rgba(88,101,242,0.35);
       color: #c8d0ff; padding: 3px 8px; border-radius: 999px; font-size: .74rem; font-weight: 600;
   }
-  .chip.corr-origin { font-size: .7rem; padding: 1px 3px; margin-left: 2px; border-radius: 4px; border: 1px solid var(--border, #444); background: transparent; color: inherit; }
-.corr-origin.is-humano { border-color: #5b9d6b; }
-.corr-origin.is-ia { border-color: #7a7ad1; }
-.corr-origin.is-nulo { border-style: dashed; opacity: .75; }
+  .chip.corr-notice { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--border, #444); border-left: 3px solid #7a7ad1; border-radius: 6px; }
+.corr-notice-head { font-size: .9rem; margin-bottom: 6px; }
+.corr-notice-list { margin: 0; padding-left: 16px; font-size: .85rem; line-height: 1.9; }
+.corr-seal { font-size: .72rem; margin-left: 3px; white-space: nowrap; }
+.corr-seal.is-humano { opacity: .9; }
+.corr-seal.is-ia { opacity: .7; }
+.corr-mine { font-size: .68rem; padding: 0 4px; margin-left: 1px; border: 1px solid var(--border, #444); border-radius: 3px; background: transparent; color: inherit; cursor: pointer; opacity: .8; }
+.corr-mine:hover { opacity: 1; }
 .idea-chip { background: rgba(87, 242, 135, 0.12); border-color: rgba(87,242,135,0.3); color: #9cf5b8; cursor: pointer; }
   .chip button {
       background: none; border: none; color: inherit; padding: 0 2px;
@@ -586,6 +590,7 @@
   </section>
 
   <!-- Ideas List -->
+  <section id="corrNotice" class="corr-notice" hidden></section>
   <section id="ideasContainer"></section>
 </main>
 
@@ -1427,22 +1432,21 @@ function renderIdeaCard(idea, showMoveBtns) {
   ).join('');
 
   const corrOrigin = idea.corr_origin || {};
-  const originSel = (tid) => {
-    const o = corrOrigin[tid] || '';
-    return `<select class="corr-origin ${o === 'humano' ? 'is-humano' : o === 'ia' ? 'is-ia' : 'is-nulo'}"
-       onchange="setCorrOrigin('${esc(idea.id)}','${esc(tid)}', this.value)" title="Quién concibió esta correlación">
-       <option value="" ${o === '' ? 'selected' : ''}>origen?</option>
-       <option value="humano" ${o === 'humano' ? 'selected' : ''}>👤 humano</option>
-       <option value="ia" ${o === 'ia' ? 'selected' : ''}>🤖 ia</option>
-     </select>`;
+  // Sello permanente: sin identificar = 🤖 (la descubrió KRK-9); el humano solo
+  // puede reconocerla como suya (👤) y eso ya no se cambia.
+  const seal = (tid) => {
+    const o = corrOrigin[tid] || 'ia';
+    return o === 'humano'
+      ? `<span class="corr-seal is-humano" title="Correlación identificada por el humano">👤</span>`
+      : `<span class="corr-seal is-ia" title="KRK-9 descubrió esta correlación; el humano aún no la ha reconocido">🤖 <button type="button" class="corr-mine" onclick="event.stopPropagation();claimCorr('${esc(idea.id)}','${esc(tid)}')" title="Sí, esta correlación es mía">es mía</button></span>`;
   };
 
   const relProjChips = (idea.related_projects || []).map(pid =>
-    `<span class="chip">${esc(projLabel(pid))} ${originSel(pid)} <button type="button" onclick="removeCardCorrProject('${esc(idea.id)}','${esc(pid)}')">×</button></span>`
+    `<span class="chip">${esc(projLabel(pid))} ${seal(pid)} <button type="button" onclick="removeCardCorrProject('${esc(idea.id)}','${esc(pid)}')">×</button></span>`
   ).join('');
 
   const relIdeaChips = (idea.related_ideas || []).map(iid =>
-    `<span class="chip idea-chip" onclick="openIdeaModal('${esc(iid)}')">${esc(ideaLabel(iid))} ${originSel(iid)} <button type="button" onclick="event.stopPropagation();removeCardCorrIdea('${esc(idea.id)}','${esc(iid)}')">×</button></span>`
+    `<span class="chip idea-chip" onclick="openIdeaModal('${esc(iid)}')">${esc(ideaLabel(iid))} ${seal(iid)} <button type="button" onclick="event.stopPropagation();removeCardCorrIdea('${esc(idea.id)}','${esc(iid)}')">×</button></span>`
   ).join('');
 
   const dateStr = (idea.created_at || '').slice(0, 10);
@@ -1477,7 +1481,37 @@ function renderIdeaCard(idea, showMoveBtns) {
   `;
 }
 
+function renderCorrNotice() {
+  const box = document.getElementById('corrNotice');
+  if (!box) return;
+  // Solo las correlaciones que KRK-9 descubrió y el humano aún no ha reconocido.
+  const pend = [];
+  for (const idea of storeData.ideas || []) {
+    const origin = idea.corr_origin || {};
+    for (const tid of [...(idea.related_projects || []), ...(idea.related_ideas || [])]) {
+      if ((origin[tid] || 'ia') !== 'ia') continue;
+      const isProj = (idea.related_projects || []).includes(tid);
+      const label = isProj ? projLabel(tid) : ideaLabel(tid);
+      pend.push({ idea, tid, label, isProj });
+    }
+  }
+  if (!pend.length) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = `
+    <div class="corr-notice-head">🤖 KRK-9 encontró ${pend.length} correlación${pend.length === 1 ? '' : 'es'} que aún no has identificado. ¿Estás de acuerdo?</div>
+    <ul class="corr-notice-list">
+      ${pend.map(p => `
+        <li>
+          <span class="badge badge-id">${esc(p.idea.id)}</span>
+          ${p.isProj ? 'proyecto' : 'idea'} <b>${esc(p.label)}</b>
+          <button type="button" class="btn-primary btn-sm" onclick="claimCorr('${esc(p.idea.id)}','${esc(p.tid)}')">Sí, es mía</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="removeCard${p.isProj ? 'CorrProject' : 'CorrIdea'}('${esc(p.idea.id)}','${esc(p.tid)}')">No, quítala</button>
+        </li>`).join('')}
+    </ul>`;
+}
+
 function renderIdeas() {
+  renderCorrNotice();
   const container = document.getElementById('ideasContainer');
   const query = (document.getElementById('searchInput').value || '').trim().toLowerCase();
   const fProj = '';
@@ -1627,11 +1661,10 @@ async function addCardCorrProject(ideaId, pid) {
   const next = Array.from(new Set([...(idea.related_projects || []), pid]));
   await patchIdea(ideaId, { related_projects: next });
 }
-async function setCorrOrigin(ideaId, targetId, origin) {
+async function claimCorr(ideaId, targetId) {
   const idea = storeData.ideas.find(i => i.id === ideaId);
   if (!idea) return;
-  const next = { ...(idea.corr_origin || {}) };
-  if (origin) next[targetId] = origin; else delete next[targetId];
+  const next = { ...(idea.corr_origin || {}), [targetId]: 'humano' };
   await patchIdea(ideaId, { corr_origin: next });
 }
 
