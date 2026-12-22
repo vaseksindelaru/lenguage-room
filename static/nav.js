@@ -323,7 +323,7 @@
         function applyHidden(hidden) {
             const eye = document.getElementById('krk9-nav-hide');
             if (eye) {
-                eye.textContent = hidden ? '🙈' : '👁';
+                eye.textContent = hidden ? '🙈' : '👀';
                 eye.title = hidden ? 'Mostrar barra' : 'Ocultar barra';
             }
             host.classList.toggle('krk9-hidden', hidden);
