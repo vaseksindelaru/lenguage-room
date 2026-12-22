@@ -190,6 +190,14 @@
                 transition: all .15s;
             }
             .krk9-nav-show:hover { background: #5865f2; color: #fff; border-color: #5865f2; }
+            .krk9-lang-menu { position: fixed; z-index: 1003; background: #161421; border: 1px solid #3c4678;
+                border-radius: 10px; padding: 4px; display: flex; flex-direction: column; gap: 2px;
+                box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+            .krk9-lang-menu[hidden] { display: none; }
+            .krk9-lang-menu button { background: none; border: none; color: #d6ddfa; text-align: left;
+                padding: 6px 10px; border-radius: 7px; cursor: pointer; font-size: .84rem; white-space: nowrap; }
+            .krk9-lang-menu button:hover { background: #2a2e54; }
+            .krk9-lang-menu button.active { background: #5865f2; color: #fff; }
             .krk9-nav-show.visible { display: inline-flex; }
             .top-nav .nav-links a.has-sub::after { content: '▾'; margin-left: 4px; font-size: .62rem; opacity: .7; }
             .krk9-submenu {
@@ -278,7 +286,7 @@
                 ${extraHtml ? `<div class="nav-extra">${extraHtml}</div>` : ''}
                 <div class="krk9-dock">
                     <a class="krk9-bell" id="krk9-bell" href="/mail" title="Notificaciones">🔔<span class="krk9-bell-count" id="krk9-bell-count" hidden>0</span></a>
-                    ${extraHtml.includes('krk9-has-lang') ? '<button type="button" class="krk9-radio-btn krk9-lang-btn" id="krk9-lang-btn" title="Idioma de la página" aria-haspopup="true" aria-expanded="false">🌐 ES</button>' : ''}
+                    <button type="button" class="krk9-radio-btn krk9-lang-btn" id="krk9-lang-btn" title="Idioma" aria-haspopup="true" aria-expanded="false">🌐 ES</button>
                     <button type="button" class="krk9-radio-btn" id="krk9-radio-mute" title="Silenciar radio" aria-label="Silenciar radio">🔊</button>
                     <button type="button" class="krk9-nav-toggle" id="krk9-nav-hide" title="Ocultar barra" aria-label="Ocultar barra">👁</button>
                 </div>
@@ -332,6 +340,48 @@
         }
 
         document.getElementById('krk9-nav-hide').addEventListener('click', () => applyHidden(true));
+
+        // Idioma: menú del nav (en todas las páginas). Guarda la preferencia y avisa a la página.
+        const langBtn = document.getElementById('krk9-lang-btn');
+        const langMenu = document.createElement('div');
+        langMenu.className = 'krk9-lang-menu';
+        langMenu.id = 'krk9-lang-menu';
+        langMenu.hidden = true;
+        langMenu.innerHTML = ['es|🇪🇸 ES', 'en|🇬🇧 EN', 'de|🇩🇪 DE']
+            .map(x => { const [code, label] = x.split('|'); return `<button type="button" data-lang="${code}">${label}</button>`; }).join('');
+        document.body.appendChild(langMenu);
+        const langNow = () => { try { return localStorage.getItem('krk9_ideas_lang') || 'es'; } catch (e) { return 'es'; } };
+        function syncLangBtn() {
+            const lang = langNow();
+            const flag = { es: '🇪🇸', en: '🇬🇧', de: '🇩🇪' }[lang] || '🌐';
+            langBtn.textContent = flag + ' ' + lang.toUpperCase();
+            langMenu.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
+        }
+        langBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const open = langMenu.hidden;
+            if (open) {
+                const r = langBtn.getBoundingClientRect();
+                langMenu.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
+                langMenu.style.top = (r.bottom + 4) + 'px';
+            }
+            langMenu.hidden = !open;
+            langBtn.setAttribute('aria-expanded', String(open));
+        });
+        langMenu.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+            try { localStorage.setItem('krk9_ideas_lang', b.dataset.lang); } catch (e) {}
+            langMenu.hidden = true;
+            langBtn.setAttribute('aria-expanded', 'false');
+            syncLangBtn();
+            document.dispatchEvent(new CustomEvent('krk9:langselect', { detail: { lang: b.dataset.lang } }));
+        }));
+        document.addEventListener('click', (e) => {
+            if (!langMenu.hidden && !langMenu.contains(e.target) && e.target !== langBtn) { langMenu.hidden = true; langBtn.setAttribute('aria-expanded', 'false'); }
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') { langMenu.hidden = true; langBtn.setAttribute('aria-expanded', 'false'); }
+        });
+        syncLangBtn();
 
         // Botón pequeño de radio: enciende/apaga el widget y silencia.
         // Corneta: silencio temporal de TODO (radio incluida, que sigue encendida).

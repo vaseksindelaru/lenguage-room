@@ -480,14 +480,7 @@
 </head>
 <body>
 <nav class="top-nav" id="top-nav" data-active="ideas"></nav>
-<template id="nav-extra-template">
-  <span class="krk9-has-lang" hidden></span>
-  <div class="krk9-lang-menu" id="krk9-lang-menu" hidden>
-    <button type="button" data-lang="es">🇪🇸 ES</button>
-    <button type="button" data-lang="en">🇬🇧 EN</button>
-    <button type="button" data-lang="de">🇩🇪 DE</button>
-  </div>
-</template>
+
 <script src="/static/nav_submenu.js"></script>
 <script src="/static/nav.js"></script>
 
@@ -1413,38 +1406,9 @@ function showToast(msg, isError = false) {
   setTimeout(() => { el.className = 'toast'; }, 2800);
 }
 
-// El botón de idioma vive en el dock del nav (extra template); aquí se conecta con setLang.
-document.addEventListener('DOMContentLoaded', () => {
-  const btn = document.getElementById('krk9-lang-btn');
-  const menu = document.getElementById('krk9-lang-menu');
-  if (!btn || !menu) return;
-  const sync = () => {
-    const flag = { es: '🇪🇸', en: '🇬🇧', de: '🇩🇪' }[currentLang] || '🌐';
-    btn.textContent = flag + ' ' + currentLang.toUpperCase();
-    menu.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.lang === currentLang));
-  };
-  btn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const open = menu.hidden;
-    if (open) {
-      const r = btn.getBoundingClientRect();
-      menu.style.right = Math.max(8, innerWidth - r.right) + 'px';
-      menu.style.top = (r.bottom + 4) + 'px';
-      menu.style.left = 'auto';
-    }
-    menu.hidden = !open;
-    btn.setAttribute('aria-expanded', String(open));
-  });
-  menu.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
-    setLang(b.dataset.lang);
-    menu.hidden = true;
-    btn.setAttribute('aria-expanded', 'false');
-    sync();
-  }));
-  document.addEventListener('click', (e) => { if (!menu.hidden && !menu.contains(e.target) && e.target !== btn) { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
-  document.addEventListener('krk9:langchange', sync);
-  sync();
+// El selector de idioma vive en el dock del nav; esta página aplica la traducción al elegir.
+document.addEventListener('krk9:langselect', (e) => {
+  if (e.detail?.lang && e.detail.lang !== currentLang) setLang(e.detail.lang);
 });
 
 function setLang(lang) {
