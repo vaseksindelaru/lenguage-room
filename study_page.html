@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/codemirror/codemirror.min.css">
+<link rel="stylesheet" href="/static/codemirror/addon/hint/show-hint.min.css">
 <title>📖 Sala de estudio · KRK-9</title>
 <style>
   :root { --bg:#10131a; --panel:#171b25; --panel2:#1d2230; --line:#2a3142; --txt:#e8ecf4; --dim:#94a0b8;
@@ -69,6 +71,24 @@
   .term-head .dot.err { background:var(--red); }
   .term textarea { width:100%; min-height:120px; resize:vertical; border:0; outline:0; background:#0b0e14;
                    color:#d7e2f0; font:13px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; padding:10px 12px; }
+  .term .CodeMirror { height: 180px; font:13px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace;
+                      background:#0b0e14; color:#d7e2f0; }
+  .term .CodeMirror-gutters { background:#0b0e14; border-right:1px solid #1d2433; }
+  .term .CodeMirror-linenumber { color:#4a5673; }
+  .term .CodeMirror-cursor { border-left-color:#ffc83d; }
+  .term .CodeMirror-selected { background:#23304d !important; }
+  .term .CodeMirror-activeline-background { background:#121826; }
+  .CodeMirror-hints { z-index: 3000; font:12.5px ui-monospace, Consolas, monospace;
+                      background:#141926; border:1px solid #2a3142; color:#d7e2f0; }
+  .CodeMirror-hint-active { background:#5865f2 !important; color:#fff !important; }
+  /* resaltado de sintaxis (tema propio) */
+  .cm-s-default .cm-keyword { color:#c792ea; } .cm-s-default .cm-def { color:#82aaff; }
+  .cm-s-default .cm-variable { color:#d7e2f0; } .cm-s-default .cm-variable-2 { color:#ffcb6b; }
+  .cm-s-default .cm-property { color:#89ddff; } .cm-s-default .cm-string { color:#c3e88d; }
+  .cm-s-default .cm-string-2 { color:#c3e88d; } .cm-s-default .cm-number { color:#f78c6c; }
+  .cm-s-default .cm-comment { color:#637777; font-style:italic; } .cm-s-default .cm-operator { color:#89ddff; }
+  .cm-s-default .cm-builtin { color:#ffcb6b; } .cm-s-default .cm-meta { color:#ffcb6b; }
+  .cm-s-default .cm-atom { color:#f78c6c; } .cm-s-default .cm-bracket { color:#d7e2f0; }
   .term-out { border-top:1px solid var(--line); padding:8px 12px; max-height:34vh; overflow:auto;
               font:12.5px/1.45 ui-monospace, "Cascadia Code", Consolas, monospace; white-space:pre-wrap;
               color:#a9e3b2; background:#080a10; }
@@ -158,8 +178,66 @@
 </div>
 
 <script src="/static/nav.js"></script>
+<script src="/static/codemirror/codemirror.min.js"></script>
+<script src="/static/codemirror/mode/python.min.js"></script>
+<script src="/static/codemirror/addon/edit/closebrackets.min.js"></script>
+<script src="/static/codemirror/addon/edit/matchbrackets.min.js"></script>
+<script src="/static/codemirror/addon/hint/show-hint.min.js"></script>
 <script>
-const S = { tab:'cg', data:null, chapter:null, anchor:null, concept:null, history:[], lastRun:{cg:null, py:null} };
+const S = { tab:'cg', data:null, chapter:null, anchor:null, concept:null, history:[], lastRun:{cg:null, py:null}, editors:{} };
+
+// --- editor de código (CodeMirror): colores, números de línea, paréntesis y autocompletado ---
+const PY_WORDS = ('and as assert async await break class continue def del elif else except False finally for from ' +
+  'global if import in is lambda None nonlocal not or pass raise return True try while with yield ' +
+  'print len range enumerate zip map filter sorted reversed sum min max abs round int float str bool list dict set tuple ' +
+  'isinstance type super self open input repr any all dir getattr setattr hasattr isinstance issubclass').split(' ');
+
+function pyHints(cm) {
+  const cur = cm.getCursor(), tok = cm.getTokenAt(cur);
+  const start = tok.string.match(/[\w.]*$/);
+  const word = start ? start[0] : '';
+  if (!word && tok.type !== 'property') return null;
+  // nombres definidos en el propio código (funciones, variables, clases)
+  const code = cm.getValue();
+  const defined = new Set();
+  for (const m of code.matchAll(/^\s*(?:def|class)\s+([A-Za-z_]\w*)/gm)) defined.add(m[1]);
+  for (const m of code.matchAll(/^\s*([A-Za-z_]\w*)\s*=(?!=)/gm)) defined.add(m[1]);
+  const pool = [...defined, ...PY_WORDS];
+  const list = [...new Set(pool)].filter(w => w.toLowerCase().startsWith(word.toLowerCase()) && w !== word).sort();
+  if (!list.length) return null;
+  return {list, from: CodeMirror.Pos(cur.line, tok.start + (tok.string.length - word.length)), to: cur};
+}
+
+function makeEditor(id) {
+  const ed = CodeMirror.fromTextArea(document.getElementById(id), {
+    mode: {name: 'python', singleLineStringErrors: false},
+    lineNumbers: true, indentUnit: 4, tabSize: 4, indentWithTabs: false,
+    matchBrackets: true, autoCloseBrackets: true, lineWrapping: true,
+    extraKeys: {
+      'Ctrl-Space': cm => cm.showHint({hint: pyHints, completeSingle: false}),
+      'Tab': cm => cm.indentMore ? (cm.somethingSelected() ? cm.indentSelection('add') : cm.replaceSelection('    ', 'end')) : null,
+      'Shift-Tab': cm => cm.indentSelection('subtract'),
+      'Ctrl-Enter': () => runCode(id.replace('Code', '')),
+    },
+  });
+  ed.on('inputRead', (cm, change) => {
+    if (change.origin !== '+input') return;
+    const c = change.text[0].slice(-1);
+    if (/[A-Za-z_.]/.test(c)) cm.showHint({hint: pyHints, completeSingle: false});
+  });
+  S.editors[id] = ed;
+  return ed;
+}
+
+function codeValue(which) {
+  const ed = S.editors[which + 'Code'];
+  return ed ? ed.getValue() : document.getElementById(which + 'Code').value;
+}
+
+function setCode(which, value) {
+  const ed = S.editors[which + 'Code'];
+  if (ed) ed.setValue(value); else document.getElementById(which + 'Code').value = value;
+}
 
 async function loadData() {
   try {
@@ -260,7 +338,7 @@ function addMsg(role, text, meta) {
 }
 
 async function runCode(which) {
-  const code = document.getElementById(which + 'Code').value;
+  const code = codeValue(which);
   const outEl = document.getElementById(which + 'Out');
   const dot = document.getElementById(which + 'Dot');
   const state = document.getElementById(which + 'TermState');
@@ -285,7 +363,7 @@ async function runCode(which) {
 }
 
 function clearCode(which) {
-  document.getElementById(which + 'Code').value = '';
+  setCode(which, '');
   document.getElementById(which + 'Out').textContent = '';
   S.lastRun[which] = null;
   document.getElementById(which + 'Dot').className = 'dot';
@@ -293,7 +371,7 @@ function clearCode(which) {
 }
 
 function askAboutCode(which) {
-  const code = document.getElementById(which + 'Code').value;
+  const code = codeValue(which);
   if (!code.trim()) { addMsg('err', 'El terminal está vacío: escribe código primero.'); return; }
   const out = document.getElementById(which + 'Out').textContent;
   document.getElementById('chatInput').value =
@@ -315,8 +393,8 @@ async function sendChat(ev) {
   try {
     const active = S.tab === 'cg' ? 'cg' : 'py';
     const other = active === 'cg' ? 'py' : 'cg';
-    const which = document.getElementById(active + 'Code').value.trim() || !document.getElementById(other + 'Code').value.trim() ? active : other;
-    const termCode = document.getElementById(which + 'Code').value;
+    const which = codeValue(active).trim() || !codeValue(other).trim() ? active : other;
+    const termCode = codeValue(which);
     const termOut = document.getElementById(which + 'Out').textContent;
     const r = await fetch('/api/study/chat', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({message:text, section:S.tab === 'cg' ? 'cgalpha' : 'python',
@@ -348,6 +426,8 @@ document.getElementById('chatInput').addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); sendChat(ev); }
 });
 loadData();
+makeEditor('cgCode');
+makeEditor('pyCode');
 </script>
 </body>
 </html>
