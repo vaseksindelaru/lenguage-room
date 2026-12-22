@@ -181,7 +181,12 @@
       letter-spacing: .05em; margin: 14px 0 8px; padding-bottom: 4px;
       border-bottom: 1px solid #2a2a4a; display: flex; align-items: center; gap: 8px;
   }
-  .ideas-grid { display: flex; flex-direction: column; gap: 10px; }
+  .ideas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+  .collapsible-head { cursor: pointer; user-select: none; }
+  .collapsible-head:hover { color: #fff; }
+  .fold-caret { margin-left: auto; font-size: .9rem; color: #8b95b5; padding: 0 6px; }
+  .folded .fold-caret { color: #5865f2; }
+  .tb-field { display: flex; flex-direction: column; }
   .idea-card {
       background: rgba(22, 33, 62, 0.72); border: 1px solid #2a2a4a; border-radius: 12px;
       padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
@@ -478,10 +483,13 @@
   </script>
 
   <section class="card new-idea-card" id="newIdeaSection">
-    <div class="card-title">
+    <div class="card-title collapsible-head" role="button" tabindex="0" aria-expanded="true"
+         onclick="togglePanel('newIdeaBody', this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();togglePanel('newIdeaBody', this);}">
       <span id="lblNewIdeaTitle">✨ Nueva Idea</span>
       <span class="hint-text" id="lblEnterHint">Pulsa Enter para agregar al proyecto elegido</span>
+      <span class="fold-caret" aria-hidden="true">⌃</span>
     </div>
+    <div id="newIdeaBody">
     <div class="new-idea-top">
       <div>
         <label class="field-lbl" for="newIdeaTitle" id="lblShortName">Nombre corto y descriptivo</label>
@@ -516,6 +524,7 @@
       <span class="hint-text" id="lblPostEditHint">Todo (proyecto, estrellas y correlaciones) se puede corregir después.</span>
       <button type="button" class="btn-primary" id="btnAddIdea" onclick="submitNewIdea()">➕ Agregar idea</button>
     </div>
+    </div>
   </section>
 
   <!-- IEX: Idea Extractor -->
@@ -523,6 +532,7 @@
     <summary class="iex-summary">
       <span>🧪 IEX · Idea Extractor</span>
       <span class="badge" id="iexCountBadge">0</span>
+      <span class="fold-caret" aria-hidden="true">⌃</span>
     </summary>
     <div class="iex-body">
       <p class="hint-text iex-hint">Paso 1: trae el material al quirófano. Se guarda en el storage de IEX listo para la extracción posterior (según el método que elijas).</p>
@@ -610,8 +620,15 @@
 
   <!-- Organize Toolbar -->
   <section class="toolbar" id="ideasToolbar">
-    <input type="text" class="search-box" id="searchInput" placeholder="Buscar por ID, nombre o texto..." oninput="renderIdeas()">
+    <div class="tb-field tb-search">
+      <input type="text" class="search-box" id="searchInput" placeholder="Buscar por ID, nombre o texto..."
+             list="ideaNames" autocomplete="off" oninput="renderIdeas()">
+      <datalist id="ideaNames"></datalist>
+    </div>
+    <select id="filterProject" onchange="renderIdeas()" title="Por proyecto"></select>
     <select id="sortMode" onchange="renderIdeas()"></select>
+    <select id="filterRel" onchange="renderIdeas()" title="Por relación"></select>
+    <button type="button" class="btn-secondary btn-sm" onclick="clearIdeaFilters()" title="Quitar filtros">✕</button>
   </section>
 
   <!-- Ideas List -->
@@ -1389,8 +1406,59 @@ function applyTranslations() {
     <option value="stars">${t('sortStars')}</option>
     <option value="date_desc">${t('sortDateDesc')}</option>
     <option value="date_asc">${t('sortDateAsc')}</option>
+    <option value="az">Orden: A-Z</option>
+    <option value="rel_proj">Orden: relación con proyectos</option>
+    <option value="rel_idea">Orden: relación con ideas</option>
   `;
   sortMode.value = prevSort;
+
+  // autocompletado del buscador: nombres e ids de ideas
+  const dl = document.getElementById('ideaNames');
+  if (dl) dl.innerHTML = (storeData.ideas || []).map(i => `<option value="${esc(i.title)}">${esc(i.id)}</option>`).join('');
+
+  // abanico de proyectos
+  const fp = document.getElementById('filterProject');
+  const prevFp = fp.value;
+  fp.innerHTML = `<option value="">Proyecto: todos</option>` +
+    (storeData.projects || []).map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.brand || p.id)})</option>`).join('');
+  fp.value = prevFp;
+
+  // abanico de relación
+  const fr = document.getElementById('filterRel');
+  const prevFr = fr.value;
+  fr.innerHTML = `<option value="">Relación: todas</option>
+    <option value="proj">Con proyectos</option>
+    <option value="idea">Con ideas</option>
+    <option value="none">Sin relaciones</option>`;
+  fr.value = prevFr;
+}
+
+// Ocultar/mostrar un panel con ^ (recuerda el estado).
+function togglePanel(bodyId, head) {
+  const body = document.getElementById(bodyId);
+  if (!body) return;
+  const open = body.hasAttribute('hidden') ? false : true;
+  if (open) { body.setAttribute('hidden', ''); head?.setAttribute('aria-expanded', 'false'); }
+  else { body.removeAttribute('hidden'); head?.setAttribute('aria-expanded', 'true'); }
+  head?.classList.toggle('folded', open);
+  // ⌃ = abierto (pulsa para ocultar), ⌄ = oculto (pulsa para mostrar)
+  head?.querySelector('.fold-caret')?.replaceChildren(body.hasAttribute('hidden') ? '⌄' : '⌃');
+  try { localStorage.setItem('krk9_ideas_fold_' + bodyId, open ? '1' : '0'); } catch (e) {}
+}
+function restoreFolds() {
+  ['newIdeaBody'].forEach(id => {
+    if (localStorage.getItem('krk9_ideas_fold_' + id) === '1') {
+      const head = document.getElementById(id)?.previousElementSibling;
+      if (head) togglePanel(id, head);
+    }
+  });
+}
+
+function clearIdeaFilters() {
+  document.getElementById('searchInput').value = '';
+  document.getElementById('filterProject').value = '';
+  document.getElementById('filterRel').value = '';
+  renderIdeas();
 }
 
 function renderStarsPicker(containerId, currentVal, onPick) {
@@ -1568,12 +1636,26 @@ function renderIdeas() {
   renderCorrNotice();
   const container = document.getElementById('ideasContainer');
   const query = (document.getElementById('searchInput').value || '').trim().toLowerCase();
-  const fProj = '';
+  const fProj = document.getElementById('filterProject')?.value || '';
+  const fRel = document.getElementById('filterRel')?.value || '';
   const fStars = 0;
   const sort = document.getElementById('sortMode').value || 'hierarchy';
 
+  // mantener abanicos y autocompletado al día con los datos
+  const dl = document.getElementById('ideaNames');
+  if (dl && dl.options.length !== (storeData.ideas || []).length) dl.innerHTML = (storeData.ideas || []).map(i => `<option value="${esc(i.title)}">${esc(i.id)}</option>`).join('');
+  const fp = document.getElementById('filterProject');
+  if (fp && fp.options.length !== (storeData.projects || []).length + 1) {
+    const v = fp.value;
+    fp.innerHTML = `<option value="">Proyecto: todos</option>` + (storeData.projects || []).map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.brand || p.id)})</option>`).join('');
+    fp.value = v;
+  }
+
   let list = [...(storeData.ideas || [])];
-  if (fProj) list = list.filter(i => i.project_id === fProj);
+  if (fProj) list = list.filter(i => i.project_id === fProj || (i.related_projects || []).includes(fProj));
+  if (fRel === 'proj') list = list.filter(i => (i.related_projects || []).length > 0);
+  else if (fRel === 'idea') list = list.filter(i => (i.related_ideas || []).length > 0);
+  else if (fRel === 'none') list = list.filter(i => !(i.related_projects || []).length && !(i.related_ideas || []).length);
   if (fStars) list = list.filter(i => (i.stars || 0) === fStars);
   if (query) {
     list = list.filter(i =>
@@ -1613,6 +1695,12 @@ function renderIdeas() {
     list.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
   } else if (sort === 'date_asc') {
     list.sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
+  } else if (sort === 'az') {
+    list.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'es'));
+  } else if (sort === 'rel_proj') {
+    list.sort((a, b) => (b.related_projects || []).length - (a.related_projects || []).length || (b.stars || 0) - (a.stars || 0));
+  } else if (sort === 'rel_idea') {
+    list.sort((a, b) => (b.related_ideas || []).length - (a.related_ideas || []).length || (b.stars || 0) - (a.stars || 0));
   } else {
     list.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
   }
@@ -1629,6 +1717,7 @@ function setNewIdeaStars(n) {
 function renderAll() {
   renderStarsPicker('newIdeaStars', newIdeaStars, setNewIdeaStars);
   renderDropdowns();
+  restoreFolds();
   renderIdeas();
 }
 
