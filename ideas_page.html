@@ -188,6 +188,7 @@
   .folded .fold-caret { color: #5865f2; }
   .tb-field { display: flex; flex-direction: column; }
   #ideasToolbar .toolbar { background: none; border: none; padding: 6px 0 0; border-radius: 0; }
+  [hidden] { display: none !important; }
   .idea-card {
       background: rgba(22, 33, 62, 0.72); border: 1px solid #2a2a4a; border-radius: 12px;
       padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
@@ -529,7 +530,7 @@
   </section>
 
   <!-- IEX: Idea Extractor -->
-  <details class="card" id="iexSection" open>
+  <details class="card" id="iexSection" open ontoggle="iexCaret(this)">
     <summary class="iex-summary">
       <span>🧪 IEX · Idea Extractor</span>
       <span class="badge" id="iexCountBadge">0</span>
@@ -1440,6 +1441,13 @@ function applyTranslations() {
   fr.value = prevFr;
 }
 
+// Caret del panel IEX siguiendo su estado abierto/cerrado.
+function iexCaret(d) {
+  const caret = d.querySelector('.fold-caret');
+  if (caret) caret.textContent = d.open ? '⌃' : '⌄';
+  try { localStorage.setItem('krk9_ideas_fold_iex', d.open ? '0' : '1'); } catch (e) {}
+}
+
 // Ocultar/mostrar un panel con ^ (recuerda el estado).
 function togglePanel(bodyId, head) {
   const body = document.getElementById(bodyId);
@@ -1453,6 +1461,8 @@ function togglePanel(bodyId, head) {
   try { localStorage.setItem('krk9_ideas_fold_' + bodyId, open ? '1' : '0'); } catch (e) {}
 }
 function restoreFolds() {
+  const iex = document.getElementById('iexSection');
+  if (iex && localStorage.getItem('krk9_ideas_fold_iex') === '1') { iex.open = false; iexCaret(iex); }
   ['newIdeaBody', 'ideasFilterBody'].forEach(id => {
     if (localStorage.getItem('krk9_ideas_fold_' + id) === '1') {
       const head = document.getElementById(id)?.previousElementSibling;
