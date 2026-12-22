@@ -35,7 +35,7 @@
     ];
 
     // Módulos con variedad: al pasar el cursor despliegan su lista real + «Crear».
-    const WITH_SUBMENU = new Set(['projects', 'ideas', 'news', 'briefing', 'story', 'chat', 'charts', 'dictionary', 'calendar', 'mail', 'games', 'library']);
+    const WITH_SUBMENU = new Set(['projects', 'ideas', 'news', 'briefing', 'story', 'chat', 'charts', 'dictionary', 'calendar', 'mail', 'games', 'library', 'study']);
 
     function injectStyles() {
         if (document.getElementById('krk9-nav-styles')) return;

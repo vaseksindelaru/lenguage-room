@@ -19,8 +19,39 @@ from aiohttp import web
 DOSSIERS = pathlib.Path.home() / "dossiers"
 CONCEPTOS = DOSSIERS / "PYTHON-CONCEPTOS.md"
 STUDY_HTML = pathlib.Path(__file__).parent / "study_page.html"
+STUDY_STORE = pathlib.Path.home() / ".english-bot" / "study_rooms.json"
 
 _CHAPTER = re.compile(r"^\d{2}\.\d$")
+
+
+def _load_rooms() -> Dict[str, Any]:
+    """Salas de estudio guardadas: {rooms: [{id, name, chapter, section}]}."""
+    try:
+        data = json.loads(STUDY_STORE.read_text())
+    except (OSError, json.JSONDecodeError):
+        return {"rooms": []}
+    data.setdefault("rooms", [])
+    return data
+
+
+def _save_rooms(data: Dict[str, Any]) -> None:
+    STUDY_STORE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STUDY_STORE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2))
+    tmp.replace(STUDY_STORE)
+
+
+def _default_rooms() -> List[Dict[str, Any]]:
+    """Las dos salas fijas si aún no hay ninguna guardada."""
+    return [
+        {"id": "cgalpha", "name": "Estudiar cgAlpha", "chapter": "", "section": "cg", "builtin": True},
+        {"id": "python", "name": "Estudiar Python", "chapter": "", "section": "py", "builtin": True},
+    ]
+
+
+def _all_rooms() -> List[Dict[str, Any]]:
+    rooms = _load_rooms()["rooms"]
+    return _default_rooms() + rooms
 
 
 def _chapters() -> List[Dict[str, Any]]:
@@ -210,15 +241,67 @@ async def chapter_file_handler(request):
 async def study_data_handler(request):
     return web.json_response({
         "ok": True,
+        "rooms": [{"id": r["id"], "name": r["name"], "chapter": r.get("chapter", ""),
+                   "section": r.get("section", "cg"), "builtin": bool(r.get("builtin")),
+                   "href": f"/studying-room?room={r['id']}"} for r in _all_rooms()],
         "chapters": _chapters(),
         "concepts": [{"title": c["title"], "anchor": c["anchor"], "section": c["section"]}
                      for c in _parse_conceptos()],
     })
 
 
+async def study_rooms_get_handler(request):
+    return web.json_response({"ok": True, "rooms": _all_rooms()})
+
+
+async def study_rooms_create_handler(request):
+    """POST {name, chapter?, section?} → crea una sala de estudio."""
+    import uuid
+
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    name = (body.get("name") or "").strip()
+    chapter = (body.get("chapter") or "").strip()
+    section = body.get("section") if body.get("section") in ("cg", "py") else "cg"
+    if not name:
+        return web.json_response({"ok": False, "error": "El nombre es obligatorio"}, status=400)
+    if len(name) > 60:
+        return web.json_response({"ok": False, "error": "Nombre demasiado largo (máx. 60)"}, status=400)
+    if chapter and not _CHAPTER.match(chapter):
+        return web.json_response({"ok": False, "error": "Capítulo inválido (formato NN.N)"}, status=400)
+    if chapter and not (DOSSIERS / chapter).is_dir():
+        return web.json_response({"ok": False, "error": f"No existe el capítulo {chapter}"}, status=400)
+    data = _load_rooms()
+    room = {"id": "sr-" + uuid.uuid4().hex[:8], "name": name, "chapter": chapter, "section": section}
+    data["rooms"].append(room)
+    _save_rooms(data)
+    return web.json_response({"ok": True, "room": room}, status=201)
+
+
+async def study_rooms_delete_handler(request):
+    room_id = request.match_info["room_id"]
+    data = _load_rooms()
+    before = len(data["rooms"])
+    data["rooms"] = [r for r in data["rooms"] if r["id"] != room_id]
+    if len(data["rooms"]) == before:
+        return web.json_response({"ok": False, "error": "Sala no encontrada (las fijas no se borran)"}, status=404)
+    _save_rooms(data)
+    return web.json_response({"ok": True})
+
+
+async def study_create_page_handler(request):
+    return web.FileResponse(str(pathlib.Path(__file__).parent / "study_create_page.html"))
+
+
 def register_study_routes(app):
     app.router.add_get("/studying-room", study_page_handler)
+    app.router.add_get("/studying-room/new", study_create_page_handler)
     app.router.add_get("/api/study/data", study_data_handler)
+    app.router.add_get("/api/study/rooms", study_rooms_get_handler)
+    app.router.add_post("/api/study/rooms", study_rooms_create_handler)
+    app.router.add_delete("/api/study/rooms/{room_id}", study_rooms_delete_handler)
     app.router.add_post("/api/study/chat", study_chat_handler)
     app.router.add_post("/api/study/run", study_run_handler)
     app.router.add_get("/studying-room/chapter/{chapter}/{file:.*}", chapter_file_handler)

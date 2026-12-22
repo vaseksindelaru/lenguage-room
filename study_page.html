@@ -252,6 +252,18 @@ function setCode(which, value) {
   if (ed) ed.setValue(value); else document.getElementById(which + 'Code').value = value;
 }
 
+function applyRoomFromUrl() {
+  const id = new URLSearchParams(location.search).get('room');
+  if (!id) return;
+  const room = (S.rooms || []).find(r => r.id === id);
+  if (!room) return;
+  S.room = room;
+  setTab(room.section === 'py' ? 'py' : 'cg');
+  if (room.chapter) openChapter(room.chapter);
+  document.querySelector('.wrap header h1').textContent = '📖 ' + room.name;
+  document.title = room.name + ' · Sala de estudio · KRK-9';
+}
+
 function toggleFold(key, btn) {
   const targets = {chapterList: ['chapterList'], concepts: ['conceptsBox']}[key] || [key];
   const boxes = targets.map(id => document.getElementById(id)).filter(Boolean);
@@ -281,6 +293,7 @@ async function loadData() {
     S.data = {chapters:[], concepts:[]};
   }
   const chapters = S.data.chapters || [];
+  S.rooms = S.data.rooms || [];
   document.getElementById('chapterList').innerHTML = chapters.length ? chapters.map(c => `
     <div class="chapter-row">
       <div><span class="t"><span class="id">${esc(c.id)}</span>${esc(c.title)}</span>
@@ -288,6 +301,7 @@ async function loadData() {
       <button class="btn ghost" onclick="openChapter('${esc(c.id)}')">Abrir</button>
     </div>`).join('') : '<div class="muted">No hay capítulos con estudio.html en ~/dossiers.</div>';
   renderConcepts();
+  applyRoomFromUrl();
 }
 
 function esc(s) {

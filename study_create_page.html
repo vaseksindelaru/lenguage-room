@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/codemirror/codemirror.min.css">
+<title>Nueva sala de estudio · KRK-9</title>
+<style>
+  :root { --bg:#10131a; --panel:#171b25; --panel2:#1d2230; --line:#2a3142; --txt:#e8ecf4; --dim:#94a0b8;
+          --blue:#5865f2; --blue2:#4752c4; --yellow:#ffc83d; --green:#3ba55d; --red:#e5544b; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--txt);
+    font:14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 12px 20px 40px; }
+  h1 { font-size:1.3rem; margin:6px 0 4px; }
+  p.sub { color:var(--dim); margin:0 0 16px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
+  label { display:block; font-weight:600; margin:10px 0 5px; }
+  label small { font-weight:400; color:var(--dim); }
+  input[type=text], select { width:100%; padding:9px 11px; border-radius:8px; border:1px solid var(--line);
+    background:var(--panel2); color:var(--txt); font:inherit; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; }
+  .row > div { flex:1; min-width:200px; }
+  .btn { background:var(--blue); border:0; color:#fff; border-radius:8px; padding:9px 16px; cursor:pointer; font-weight:600; }
+  .btn:hover { background:var(--blue2); }
+  .btn.ghost { background:transparent; border:1px solid var(--line); color:var(--txt); }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .msg { margin-top:10px; min-height:1.2em; }
+  .msg.err { color:#ff9c94; }
+  .msg.ok { color:#a9e3b2; }
+  .room-row { display:flex; align-items:center; justify-content:space-between; gap:8px;
+              padding:9px 10px; border-bottom:1px solid var(--line); }
+  .room-row:last-child { border-bottom:0; }
+  .room-row .n { font-weight:600; }
+  .room-row .d { color:var(--dim); font-size:.8rem; }
+  .del { background:transparent; border:1px solid var(--line); color:var(--dim); border-radius:7px;
+         padding:4px 9px; cursor:pointer; }
+  .del:hover { color:#ff9c94; border-color:var(--red); }
+  .hint { color:var(--dim); font-size:.85rem; margin-top:8px; }
+</style>
+</head>
+<body>
+<div id="top-nav" data-active="study"></div>
+<div class="wrap">
+  <h1>📖 Nueva sala de estudio</h1>
+  <p class="sub">Una sala de estudio es una página para estudiar un capítulo o un tema de Python, con su chat del asistente.</p>
+
+  <form class="card" id="form" onsubmit="crear(event)">
+    <label for="name">Nombre de la sala</label>
+    <input type="text" id="name" maxlength="60" placeholder="p. ej. Python: funciones" required>
+
+    <div class="row">
+      <div>
+        <label for="chapter">Capítulo del libro <small>(opcional)</small></label>
+        <select id="chapter"><option value="">— ninguno —</option></select>
+      </div>
+      <div>
+        <label for="section">Empieza en</label>
+        <select id="section">
+          <option value="cg">📚 Estudiar cgAlpha</option>
+          <option value="py">🐍 Estudiar Python</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:8px;margin-top:16px;">
+      <button class="btn" type="submit" id="submit">Crear sala</button>
+      <a class="btn ghost" href="/studying-room" style="text-decoration:none;display:inline-flex;align-items:center;">Volver</a>
+    </div>
+    <div class="msg" id="msg"></div>
+  </form>
+
+  <div class="card">
+    <h2 style="font-size:1rem;margin:0 0 10px;">Salas existentes</h2>
+    <div id="rooms" class="muted">Cargando…</div>
+  </div>
+</div>
+
+<script src="/static/nav_submenu.js"></script>
+<script src="/static/nav.js"></script>
+<script>
+async function cargar() {
+  const [r, d] = await Promise.all([fetch('/api/study/rooms').then(x => x.json()),
+                                   fetch('/api/study/data').then(x => x.json())]);
+  const sel = document.getElementById('chapter');
+  sel.innerHTML = '<option value="">— ninguno —</option>' +
+    (d.chapters || []).map(c => `<option value="${esc(c.id)}">${esc(c.id)} · ${esc(c.title)}</option>`).join('');
+  const rooms = r.rooms || [];
+  document.getElementById('rooms').innerHTML = rooms.map(x => `
+    <div class="room-row">
+      <div><span class="n">${esc(x.name)}</span>
+        <span class="d"> · ${x.section === 'py' ? 'Python' : 'cgAlpha'}${x.chapter ? ' · cap. ' + esc(x.chapter) : ''}${x.builtin ? ' · fija' : ''}</span></div>
+      ${x.builtin ? '' : `<button class="del" onclick="borrar('${esc(x.id)}', this)">Borrar</button>`}
+    </div>`).join('') || '<div class="muted">Sin salas.</div>';
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function crear(ev) {
+  ev.preventDefault();
+  const msg = document.getElementById('msg');
+  const btn = document.getElementById('submit');
+  msg.className = 'msg'; msg.textContent = '';
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/study/rooms', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({name: document.getElementById('name').value,
+                            chapter: document.getElementById('chapter').value,
+                            section: document.getElementById('section').value})});
+    const j = await r.json();
+    if (!j.ok) { msg.className = 'msg err'; msg.textContent = j.error || 'No se pudo crear.'; return; }
+    msg.className = 'msg ok'; msg.textContent = 'Sala creada. Abriendo…';
+    location.href = '/studying-room?room=' + encodeURIComponent(j.room.id);
+  } catch (e) {
+    msg.className = 'msg err'; msg.textContent = 'Error de red.';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function borrar(id, btn) {
+  if (!confirm('¿Borrar esta sala?')) return;
+  btn.disabled = true;
+  const r = await fetch('/api/study/rooms/' + encodeURIComponent(id), {method:'DELETE'});
+  const j = await r.json();
+  if (j.ok) cargar(); else { btn.disabled = false; alert(j.error || 'No se pudo borrar.'); }
+}
+
+cargar();
+</script>
+</body>
+</html>
