@@ -75,14 +75,20 @@
       <label class="fld">Nombre
         <input id="fName" maxlength="60" placeholder="p. ej. Python: funciones" oninput="onEdit('name', this.value)">
       </label>
-      <label class="fld">Sección
+      <label class="fld">Tipo de sala
         <select id="fSection" onchange="onEdit('section', this.value)">
-          <option value="cg">📚 cgAlpha</option>
-          <option value="py">🐍 Python</option>
+          <option value="cg">📚 cgAlpha · un capítulo del libro</option>
+          <option value="py">🐍 Python · conceptos registrados</option>
+          <option value="custom">📝 Sección propia · mi propio material</option>
         </select>
       </label>
-      <label class="fld">Capítulo
+      <label class="fld" id="chapterWrap">Capítulo
         <select id="fChapter" onchange="onEdit('chapter', this.value)"><option value="">— ninguno —</option></select>
+      </label>
+      <label class="fld" id="materialWrap" hidden>Material de la sección
+        <textarea id="fMaterial" rows="6" placeholder="Pega aquí lo que quieras estudiar: vocabulario, apuntes, frases…"
+                  style="display:block;width:100%;margin-top:5px;font:inherit;font-weight:400;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical;"
+                  oninput="onEdit('material', this.value)"></textarea>
       </label>
       <label class="fld">Para qué
         <input id="fGoal" maxlength="300" placeholder="opcional: qué quieres practicar" oninput="onEdit('goal', this.value)">
@@ -100,7 +106,7 @@
 <script src="/static/nav_submenu.js"></script>
 <script src="/static/nav.js"></script>
 <script>
-const D = { draft: {name:'', chapter:'', section:'cg', goal:''}, history: [], chapters: [], origin: {} };
+const D = { draft: {name:'', chapter:'', section:'cg', goal:'', material:''}, history: [], chapters: [], origin: {} };
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -120,26 +126,43 @@ function addMsg(role, text, meta) {
 function setField(k, v) {
   D.draft[k] = v;
   D.origin[k] = 'llm';
-  document.getElementById({name:'fName', section:'fSection', chapter:'fChapter', goal:'fGoal'}[k]).value = v;
+  document.getElementById({name:'fName', section:'fSection', chapter:'fChapter', goal:'fGoal', material:'fMaterial'}[k]).value = v;
+  syncVisibility();
 }
 
 function onEdit(k, v) {
   D.draft[k] = v.trim();
   D.origin[k] = 'user';
+  if (k === 'section') {
+    if (v !== 'custom') D.draft.material = '';
+    if (v === 'custom') D.draft.chapter = '';
+    syncVisibility();
+  }
   renderDraft();
+}
+
+function syncVisibility() {
+  const custom = D.draft.section === 'custom';
+  document.getElementById('materialWrap').hidden = !custom;
+  document.getElementById('chapterWrap').hidden = custom;
+  if (custom && document.getElementById('fMaterial').value !== D.draft.material)
+    document.getElementById('fMaterial').value = D.draft.material;
+  if (custom && document.getElementById('fChapter').value !== '')
+    { document.getElementById('fChapter').value = ''; D.draft.chapter = ''; }
 }
 
 function renderDraft() {
   const d = D.draft;
-  const has = Object.values(d).some(v => v && v !== 'cg') || !!d.name;
+  const has = !!d.name || !!d.material;
   document.getElementById('draftEmpty').hidden = has;
   const badge = document.getElementById('draftBadge');
-  const prop = D.origin.name === 'llm' || D.origin.chapter === 'llm' || D.origin.goal === 'llm';
+  const prop = ['name','chapter','goal','material'].some(k => D.origin[k] === 'llm');
   const mine = Object.values(D.origin).includes('user');
   badge.hidden = !has;
   badge.className = 'badge ' + (mine && !prop ? 'user' : 'llm');
   badge.textContent = mine ? (prop ? 'propuesta + tus cambios' : 'tú editable') : 'propuesta del asistente';
-  document.getElementById('create').disabled = !d.name;
+  const needsMaterial = d.section === 'custom' && !d.material;
+  document.getElementById('create').disabled = !d.name || needsMaterial;
 }
 
 async function cargarCapitulos() {
@@ -179,13 +202,12 @@ async function enviar(ev) {
     D.history.push({role:'assistant', content:j.say || ''});
     if (j.room) {
       setField('name', j.room.name || '');
-      setField('chapter', j.room.chapter || '');
       setField('section', j.room.section || 'cg');
+      setField('chapter', j.room.chapter || '');
       setField('goal', j.room.goal || '');
-      document.getElementById('problem').textContent = '';
-    } else if (j.problem) {
-      document.getElementById('problem').textContent = 'Falta: ' + j.problem;
+      setField('material', j.room.material || '');
     }
+    document.getElementById('problem').textContent = j.problem ? 'Falta: ' + j.problem : '';
     renderDraft();
   } catch (e) {
     pending.className = 'msg err';
@@ -203,7 +225,8 @@ async function crear() {
   btn.disabled = true;
   try {
     const r = await fetch('/api/study/rooms', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({name: D.draft.name, chapter: D.draft.chapter, section: D.draft.section})});
+      body: JSON.stringify({name: D.draft.name, chapter: D.draft.chapter, section: D.draft.section,
+                            material: D.draft.material})});
     const j = await r.json();
     if (!j.ok) { msg.textContent = j.error || 'No se pudo crear.'; return; }
     location.href = '/studying-room?room=' + encodeURIComponent(j.room.id);

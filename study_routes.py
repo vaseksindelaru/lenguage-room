@@ -138,6 +138,7 @@ async def study_chat_handler(request):
     section = body.get("section") or "python"
     chapter = body.get("chapter") or ""
     anchor = body.get("anchor") or ""
+    material = (body.get("material") or "")[:30000]
     code = (body.get("code") or "")[:8000]
     output = (body.get("output") or "")[:4000]
     history = body.get("history") or []
@@ -146,6 +147,9 @@ async def study_chat_handler(request):
         return web.json_response({"ok": False, "error": "capítulo inválido"}, status=400)
 
     ctx = ""
+    if material.strip():
+        ctx += ("Material de la sección propia (lo que el usuario estudia aquí):\n"
+                + material.strip() + "\n\n")
     if anchor:
         ctx += _concept_context(anchor) + "\n\n"
     if chapter:
@@ -243,6 +247,7 @@ async def study_data_handler(request):
         "ok": True,
         "rooms": [{"id": r["id"], "name": r["name"], "chapter": r.get("chapter", ""),
                    "section": r.get("section", "cg"), "builtin": bool(r.get("builtin")),
+                   "custom": r.get("section") == "custom", "material": r.get("material", ""),
                    "href": f"/studying-room?room={r['id']}"} for r in _all_rooms()],
         "chapters": _chapters(),
         "concepts": [{"title": c["title"], "anchor": c["anchor"], "section": c["section"]}
@@ -255,7 +260,10 @@ async def study_rooms_get_handler(request):
 
 
 async def study_rooms_create_handler(request):
-    """POST {name, chapter?, section?} → crea una sala de estudio."""
+    """POST {name, chapter?, section?, material?} → crea una sala de estudio.
+
+    section 'custom' = sección propia: el material libre (material) es su contenido.
+    """
     import uuid
 
     try:
@@ -264,7 +272,8 @@ async def study_rooms_create_handler(request):
         return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
     name = (body.get("name") or "").strip()
     chapter = (body.get("chapter") or "").strip()
-    section = body.get("section") if body.get("section") in ("cg", "py") else "cg"
+    material = (body.get("material") or "").strip()
+    section = body.get("section") if body.get("section") in ("cg", "py", "custom") else "cg"
     if not name:
         return web.json_response({"ok": False, "error": "El nombre es obligatorio"}, status=400)
     if len(name) > 60:
@@ -273,8 +282,15 @@ async def study_rooms_create_handler(request):
         return web.json_response({"ok": False, "error": "Capítulo inválido (formato NN.N)"}, status=400)
     if chapter and not (DOSSIERS / chapter).is_dir():
         return web.json_response({"ok": False, "error": f"No existe el capítulo {chapter}"}, status=400)
+    if section == "custom":
+        if not material:
+            return web.json_response({"ok": False, "error": "Una sección propia necesita material"}, status=400)
+        if len(material) > 60000:
+            return web.json_response({"ok": False, "error": "Material demasiado largo (máx. 60 000)"}, status=400)
     data = _load_rooms()
     room = {"id": "sr-" + uuid.uuid4().hex[:8], "name": name, "chapter": chapter, "section": section}
+    if section == "custom":
+        room["material"] = material
     data["rooms"].append(room)
     _save_rooms(data)
     return web.json_response({"ok": True, "room": room}, status=201)
@@ -307,18 +323,23 @@ async def study_design_handler(request):
 
     caps = ", ".join(sorted({c["id"] for c in _chapters()})) or "ninguno"
     system = (
-        "Diseñas salas de estudio de KRK-9 (una app web personal). Una sala es una página "
-        "con dos secciones posibles: 'cg' (estudiar un capítulo del libro cgAlpha) y 'py' "
-        "(estudiar conceptos de Python). Cada sala tiene: name (corto, máx. 60), chapter "
-        f"(un capítulo del libro, o vacío; disponibles: {caps}), section ('cg' o 'py') y "
-        "goal (para qué la quiere el usuario, 1 frase).\n"
-        "Reglas: no inventes capítulos; si el usuario pide uno que no existe, dilo y propón "
-        "uno de los disponibles o déjalo vacío. Si falta un dato clave, pregunta (una sola "
-        "cosa a la vez) en vez de adivinar.\n"
+        "Diseñas salas de estudio de KRK-9 (una app web personal). Una sala tiene: name "
+        "(corto, máx. 60), section, chapter y goal (para qué la quiere el usuario, 1 frase).\n"
+        "section puede ser:\n"
+        "- 'cg': estudiar un capítulo del libro cgAlpha.\n"
+        "- 'py': estudiar los conceptos de Python ya registrados.\n"
+        "- 'custom': una sección NUEVA, con su propio material libre (material: el texto "
+        "que el usuario quiera estudiar, p. ej. una lista de vocabulario, apuntes, frases). "
+        "Es para temas que no son cgAlpha ni Python (idiomas, vocabulario, cualquier tema). "
+        "En 'custom' el campo material es obligatorio y chapter debe ir vacío.\n"
+        f"Capítulos disponibles: {caps}.\n"
+        "Reglas: no inventes capítulos; no inventes el material (solo lo que el usuario "
+        "dé o pegue). Si falta un dato clave, pregunta UNA sola cosa en vez de adivinar.\n"
         "Responde SIEMPRE en este formato exacto:\n"
         "TEXTO: <tu respuesta breve, en el idioma del usuario>\n"
-        "SALA: <JSON de una línea con las claves name, chapter, section, goal>\n"
-        "Si te falta información, pon SALA: null y pregunta.\n"
+        "SALA: <JSON de una línea con las claves name, section, chapter, goal, material>\n"
+        "Emite el JSON con lo que ya sepas aunque falte algo (p. ej. section 'custom' sin "
+        "material): la app mostrará qué falta. Usa SALA: null solo si no sabes nada aún.\n"
         "Borrador actual (puede venir vacío): " + json.dumps(draft, ensure_ascii=False)
     )
     turns = [{"role": "system", "content": system}]
@@ -362,12 +383,23 @@ def _validate_draft(prop: Dict[str, Any]):
     name = str(prop.get("name") or "").strip()[:60]
     if not name:
         return None, "falta el nombre"
+    section = prop.get("section") if prop.get("section") in ("cg", "py", "custom") else "cg"
     chapter = str(prop.get("chapter") or "").strip()
+    material = str(prop.get("material") or "").strip()
+    if section == "custom":
+        chapter = ""
+        if len(material) > 60000:
+            return None, "el material es demasiado largo (máx. 60 000)"
+        goal = str(prop.get("goal") or "").strip()[:300]
+        if not material:
+            # se propone la sección propia igual, para que el usuario pegue el material
+            return ({"name": name, "chapter": "", "section": "custom", "goal": goal, "material": ""},
+                    "el material de la sección propia")
     if chapter and not (_CHAPTER.match(chapter) and chapter in {c["id"] for c in _chapters()}):
         return None, f"el capítulo {chapter} no existe"
-    section = prop.get("section") if prop.get("section") in ("cg", "py") else "cg"
     goal = str(prop.get("goal") or "").strip()[:300]
-    return {"name": name, "chapter": chapter, "section": section, "goal": goal}, None
+    return {"name": name, "chapter": chapter, "section": section, "goal": goal,
+            "material": material if section == "custom" else ""}, None
 
 
 async def study_create_page_handler(request):

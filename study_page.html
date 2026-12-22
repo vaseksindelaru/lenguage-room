@@ -23,6 +23,9 @@
   .tab { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:10px;
          padding:9px 16px; cursor:pointer; font-weight:600; }
   .tab.active { background:var(--blue); border-color:var(--blue); }
+  .material { width:100%; min-height: 46vh; resize:vertical; background:var(--panel2); color:var(--txt);
+              border:1px solid var(--line); border-radius:10px; padding:12px; font:inherit; line-height:1.5; }
+  .material-actions { display:flex; gap:8px; margin-top:10px; }
   .grid { display:grid; grid-template-columns: 1fr 380px; gap:14px; align-items:start; }
   @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; }
@@ -119,6 +122,7 @@
   <div class="tabs" role="tablist">
     <button class="tab active" id="tab-cg" onclick="setTab('cg')">📚 Estudiar cgAlpha</button>
     <button class="tab" id="tab-py" onclick="setTab('py')">🐍 Estudiar Python</button>
+    <button class="tab hidden" id="tab-cu" onclick="setTab('cu')">📝 Sección propia</button>
   </div>
 
   <div class="grid">
@@ -173,6 +177,20 @@
             <button class="btn ghost" onclick="clearCode('py')">Limpiar</button>
             <button class="btn ghost" onclick="askAboutCode('py')">Preguntar al asistente sobre esto</button>
           </div>
+        </div>
+      </div>
+      <!-- sección propia de una sala (material libre) -->
+      <div class="card hidden" id="sec-cu">
+        <div class="card-head">
+          <h2 id="cuTitle">Sección propia</h2>
+          <span class="muted" style="font-size:.78rem;">tu material · el asistente lo lee</span>
+        </div>
+        <textarea id="cuMaterial" class="material" spellcheck="false"
+                  placeholder="Pega aquí tu material: vocabulario, apuntes, frases…"></textarea>
+        <div class="material-actions">
+          <button class="btn" onclick="pedirConMaterial()">Preguntar al asistente sobre esto</button>
+          <button class="btn ghost" onclick="copiarMaterial()">Copiar</button>
+          <span class="muted" id="cuSent" style="align-self:center;font-size:.8rem;"></span>
         </div>
       </div>
     </div>
@@ -263,10 +281,43 @@ function applyRoomFromUrl() {
   const room = (S.rooms || []).find(r => r.id === id);
   if (!room) return;
   S.room = room;
-  setTab(room.section === 'py' ? 'py' : 'cg');
-  if (room.chapter) openChapter(room.chapter);
+  if (room.section === 'custom') {
+    document.getElementById('tab-cu').classList.remove('hidden');
+    document.getElementById('tab-cu').textContent = '📝 ' + room.name;
+    document.getElementById('cuTitle').textContent = room.name;
+    const saved = localStorage.getItem('krk9_study_material_' + room.id);
+    document.getElementById('cuMaterial').value = saved ?? room.material ?? '';
+    setTab('cu');
+  } else {
+    setTab(room.section === 'py' ? 'py' : 'cg');
+    if (room.chapter) openChapter(room.chapter);
+  }
   document.querySelector('.wrap header h1').textContent = '📖 ' + room.name;
   document.title = room.name + ' · Sala de estudio · KRK-9';
+}
+
+function materialValue() {
+  const el = document.getElementById('cuMaterial');
+  const v = el.value;
+  if (S.room && S.room.section === 'custom') localStorage.setItem('krk9_study_material_' + S.room.id, v);
+  return v;
+}
+
+function pedirConMaterial() {
+  const m = materialValue();
+  if (!m.trim()) { addMsg('err', 'La sección propia está vacía: pega tu material primero.'); return; }
+  document.getElementById('chatInput').value =
+    'Con este material, ayúdame a estudiarlo:\n\n' + m.slice(0, 3000);
+  document.getElementById('chatInput').focus();
+}
+
+async function copiarMaterial() {
+  try {
+    await navigator.clipboard.writeText(materialValue());
+    document.getElementById('cuSent').textContent = 'copiado';
+  } catch (e) {
+    document.getElementById('cuSent').textContent = 'no se pudo copiar';
+  }
 }
 
 function toggleFold(key, btn) {
@@ -317,8 +368,10 @@ function setTab(tab) {
   S.tab = tab;
   document.getElementById('tab-cg').classList.toggle('active', tab === 'cg');
   document.getElementById('tab-py').classList.toggle('active', tab === 'py');
+  document.getElementById('tab-cu').classList.toggle('active', tab === 'cu');
   document.getElementById('sec-cg').classList.toggle('hidden', tab !== 'cg');
   document.getElementById('sec-py').classList.toggle('hidden', tab !== 'py');
+  document.getElementById('sec-cu').classList.toggle('hidden', tab !== 'cu');
   updateCtx();
 }
 
@@ -369,7 +422,9 @@ function updateCtx() {
   const parts = [];
   if (S.chapter) parts.push('cap. ' + S.chapter);
   if (S.concept) parts.push(S.concept.title);
-  document.getElementById('chatCtx').textContent = (S.tab === 'cg' ? 'cgAlpha' : 'Python') + (parts.length ? ' · ' + parts.join(' · ') : '');
+  if (S.tab === 'cu' && S.room) parts.push('material propio');
+  const label = S.tab === 'cg' ? 'cgAlpha' : (S.tab === 'py' ? 'Python' : (S.room ? S.room.name : 'Sección propia'));
+  document.getElementById('chatCtx').textContent = label + (parts.length ? ' · ' + parts.join(' · ') : '');
 }
 
 function addMsg(role, text, meta) {
@@ -448,8 +503,9 @@ async function sendChat(ev) {
     const termCode = codeValue(which);
     const termOut = document.getElementById(which + 'Out').textContent;
     const r = await fetch('/api/study/chat', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({message:text, section:S.tab === 'cg' ? 'cgalpha' : 'python',
-        chapter:S.chapter || '', anchor:S.concept ? S.concept.anchor : '',
+      body: JSON.stringify({message:text, section:S.tab === 'cg' ? 'cgalpha' : (S.tab === 'py' ? 'python' : 'custom'),
+        chapter:S.tab === 'cu' ? '' : (S.chapter || ''), anchor:S.concept ? S.concept.anchor : '',
+        material: S.tab === 'cu' ? materialValue() : '',
         code: termCode, output: termOut === '(sin salida)' ? '' : termOut,
         history:S.history.slice(-8, -1)})});
     const j = await r.json();
