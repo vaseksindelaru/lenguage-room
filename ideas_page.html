@@ -102,6 +102,12 @@
   .chip.corr-notice { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--border, #444); border-left: 3px solid #7a7ad1; border-radius: 6px; }
 .corr-notice-head { font-size: .9rem; margin-bottom: 6px; }
 .corr-notice-list { margin: 0; padding-left: 16px; font-size: .85rem; line-height: 1.9; }
+.pin-list { display: flex; flex-direction: column; gap: 6px; }
+.pin-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #2a2a4a; border-radius: 8px; cursor: pointer; }
+.pin-row:hover, .pin-row:focus { border-color: #5865f2; outline: none; background: rgba(88,101,242,.08); }
+.pin-row .hint-text { margin-left: auto; }
+.pin-btn { background: #0f0f1a; border: 1px solid #2a2a4a; color: #8b95b5; border-radius: 7px; cursor: pointer; }
+.pin-btn:hover { background: #5865f2; color: #fff; }
 .corr-seal { font-size: .72rem; margin-left: 3px; white-space: nowrap; }
 .corr-seal.is-humano { opacity: .9; }
 .corr-seal.is-ia { opacity: .7; }
@@ -674,6 +680,17 @@
         </div>
       </div>
     </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="pinModal">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle" style="max-width:460px;">
+    <div class="modal-header">
+      <div class="brand" id="pinModalTitle">📌 Adjuntar a un panel</div>
+      <button class="modal-close" onclick="document.getElementById('pinModal').classList.remove('open')">&times;</button>
+    </div>
+    <p class="hint-text" style="margin:0 0 8px;">Elige el panel de inicio y pulsa Enter.</p>
+    <div id="pinModalList" class="pin-list"></div>
   </div>
 </div>
 
@@ -1501,6 +1518,7 @@ function renderIdeaCard(idea, showMoveBtns) {
             <button type="button" class="btn-secondary btn-sm" onclick="moveIdea('${esc(idea.id)}', -1)" title="Up">↑</button>
             <button type="button" class="btn-secondary btn-sm" onclick="moveIdea('${esc(idea.id)}', 1)" title="Down">↓</button>
           ` : ''}
+          <button type="button" class="btn-secondary btn-sm pin-btn" title="Adjuntar al inicio: elige el panel" onclick="pinIdeaToHome('${esc(idea.id)}')">📌</button>
           <button type="button" class="btn-primary btn-sm" onclick="openIdeaModal('${esc(idea.id)}')">${esc(t('btnDocChat'))}</button>
           <button type="button" class="btn-danger btn-sm" onclick="removeIdea('${esc(idea.id)}')">${esc(t('btnDelete'))}</button>
         </div>
@@ -1614,25 +1632,68 @@ function renderAll() {
   renderIdeas();
 }
 
-async function pinIdeasToHome() {
+// Paneles de inicio (mismos espacios que la página de entrada).
+function homeWorkspaceList() {
   try {
-    const r = await fetch('/api/rooms?user_id=legacy_vaclav');
-    const data = await r.json();
-    if ((data.rooms || []).some(x => x.type === 'ideas')) {
-      showToast(t('pinAlready'));
-      return;
+    const d = JSON.parse(localStorage.getItem('krk9_home_workspaces') || 'null');
+    if (d && Array.isArray(d.list) && d.list.length) return d.list;
+  } catch (e) {}
+  return [{ id: 'default', name: 'Inicio principal', rooms: null }];
+}
+
+let pinModalIdeaId = null;
+async function pinIdeaToHome(ideaId) {
+  const idea = storeData.ideas.find(i => i.id === ideaId);
+  if (!idea) return;
+  pinModalIdeaId = ideaId;
+  const subKey = `ideas::${ideaId}`;
+  const paneles = homeWorkspaceList();
+  document.getElementById('pinModalTitle').textContent = `📌 Adjuntar «${idea.id} · ${idea.title}» a un panel`;
+  document.getElementById('pinModalList').innerHTML = paneles.map((w, idx) => {
+    const ya = (Array.isArray(w.subs) ? w.subs : []).some(s => s.room === 'ideas' && String(s.name).includes(ideaId));
+    return `
+    <label class="pin-row" tabindex="0" data-idx="${idx}"
+           onkeydown="if(event.key==='Enter'){event.preventDefault();this.querySelector('input').click();confirmIdeaPin(this.dataset.idx);}">
+      <input type="radio" name="pinPanelIdea" value="${esc(w.id)}" ${idx === 0 ? 'checked' : ''}>
+      <span>${esc(w.name)}</span>
+      <span class="hint-text">${w.rooms === null ? 'todas las salas' : (w.rooms || []).length + ' salas'}</span>
+      ${ya ? '<span class="badge">ya está</span>' : ''}
+    </label>`;
+  }).join('');
+  document.getElementById('pinModal').classList.add('open');
+  setTimeout(() => document.querySelector('#pinModalList .pin-row')?.focus(), 50);
+}
+
+async function confirmIdeaPin(idx) {
+  const idea = storeData.ideas.find(i => i.id === pinModalIdeaId);
+  const chosen = document.querySelector(`#pinModalList .pin-row[data-idx="${idx}"] input`)?.value;
+  if (!idea || !chosen) return;
+  try {
+    // 1) la sala de Ideas (si no existe)
+    const data = await (await fetch('/api/rooms?user_id=legacy_vaclav')).json();
+    let room = (data.rooms || []).find(x => x.type === 'ideas');
+    if (!room) {
+      const res = await (await fetch('/api/rooms', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: 'legacy_vaclav', room_type: 'ideas', name: 'Ideas' }),
+      })).json();
+      if (!res.success) throw new Error(res.error || 'No se pudo crear la sala');
+      room = res.room;
     }
-    const resp = await fetch('/api/rooms', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user_id: 'legacy_vaclav', room_type: 'ideas', name: 'Ideas' }),
-    });
-    const res = await resp.json();
-    if (res.success) showToast(t('pinAdded'));
-    else showToast('❌ ' + (res.error || 'Error'), true);
-  } catch (e) {
-    showToast('❌ ' + e.message, true);
-  }
+    // 2) la idea como subsala propia dentro del panel elegido
+    const list = homeWorkspaceList();
+    const w = list.find(x => x.id === chosen);
+    if (!w) throw new Error('Panel no encontrado');
+    if (Array.isArray(w.rooms) && !w.rooms.includes(room.id)) w.rooms.push(room.id);
+    w.subs = Array.isArray(w.subs) ? w.subs : [];
+    const name = `${idea.id} · ${idea.title}`;
+    if (!w.subs.some(s => s.room === room.id && s.name === name)) {
+      w.subs.push({ room: room.id, name, href: `/ideas?idea=${encodeURIComponent(idea.id)}` });
+    }
+    localStorage.setItem('krk9_home_workspaces', JSON.stringify({ list }));
+    document.getElementById('pinModal').classList.remove('open');
+    showToast(`📌 «${idea.id}» adjuntada al panel «${w.name}»`);
+  } catch (e) { showToast('❌ ' + e.message, true); }
 }
 
 async function loadAllData() {
