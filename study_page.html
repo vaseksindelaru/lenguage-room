@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>📖 Sala de estudio · KRK-9</title>
+<style>
+  :root { --bg:#10131a; --panel:#171b25; --panel2:#1d2230; --line:#2a3142; --txt:#e8ecf4; --dim:#94a0b8;
+          --blue:#5865f2; --blue2:#4752c4; --yellow:#ffc83d; --green:#3ba55d; --red:#e5544b; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--txt);
+    font:14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 70px 20px 40px; }
+  header.top h1 { margin:0 0 4px; font-size:1.35rem; }
+  header.top p { margin:0 0 16px; color:var(--dim); }
+  .tabs { display:flex; gap:8px; margin-bottom:14px; }
+  .tab { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:10px;
+         padding:9px 16px; cursor:pointer; font-weight:600; }
+  .tab.active { background:var(--blue); border-color:var(--blue); }
+  .grid { display:grid; grid-template-columns: 1fr 380px; gap:14px; align-items:start; }
+  @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .card h2 { margin:0 0 10px; font-size:1rem; }
+  .muted { color:var(--dim); }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { background:var(--panel2); border:1px solid var(--line); color:var(--txt); border-radius:999px;
+          padding:6px 12px; cursor:pointer; font-size:.85rem; }
+  .chip.active, .chip:hover { border-color:var(--blue); }
+  .chip.active { background:var(--blue); }
+  .chapter-row { display:flex; align-items:center; justify-content:space-between; gap:8px;
+                 padding:9px 10px; border-bottom:1px solid var(--line); }
+  .chapter-row:last-child { border-bottom:0; }
+  .chapter-row .t { font-weight:600; }
+  .chapter-row .id { color:var(--dim); margin-right:6px; }
+  .btn { background:var(--blue); border:0; color:#fff; border-radius:8px; padding:7px 12px; cursor:pointer; font-weight:600; }
+  .btn:hover { background:var(--blue2); }
+  .btn.ghost { background:transparent; border:1px solid var(--line); color:var(--txt); }
+  .btn.py { background:var(--yellow); color:#231a00; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .frame-box { height: 68vh; min-height: 420px; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#fff; margin-top:10px; }
+  .frame-box iframe { width:100%; height:100%; border:0; }
+  .concept-list { max-height: 34vh; overflow:auto; margin-top:8px; }
+  .concept { padding:6px 8px; border-radius:8px; cursor:pointer; display:flex; gap:6px; align-items:baseline; }
+  .concept:hover, .concept.active { background:var(--panel2); }
+  .concept .sec { color:var(--dim); font-size:.75rem; }
+  /* chat */
+  .chat-box { display:flex; flex-direction:column; height: 70vh; min-height: 420px;
+              background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .chat-head { padding:10px 12px; border-bottom:1px solid var(--line); font-weight:600; display:flex;
+               justify-content:space-between; align-items:center; gap:8px; }
+  .chat-head .ctx { color:var(--dim); font-size:.78rem; font-weight:400; }
+  .chat-log { flex:1; overflow:auto; padding:12px; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:92%; padding:9px 12px; border-radius:12px; white-space:pre-wrap; word-wrap:break-word; }
+  .msg.user { align-self:flex-end; background:var(--blue); }
+  .msg.assistant { align-self:flex-start; background:var(--panel2); border:1px solid var(--line); }
+  .msg.err { align-self:flex-start; background:#3a1d1d; border:1px solid var(--red); color:#ffd9d5; }
+  .msg .meta { display:block; margin-top:6px; font-size:.7rem; color:var(--dim); }
+  .chat-form { display:flex; gap:8px; padding:10px; border-top:1px solid var(--line); }
+  .chat-form textarea { flex:1; resize:none; height:44px; background:var(--panel2); color:var(--txt);
+                        border:1px solid var(--line); border-radius:8px; padding:9px; font:inherit; }
+  .chat-form button { align-self:stretch; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>📖 Sala de estudio</h1>
+    <p>Estudiar cgAlpha y Python con el asistente, sin salir de KRK-9.</p>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button class="tab active" id="tab-cg" onclick="setTab('cg')">📚 Estudiar cgAlpha</button>
+    <button class="tab" id="tab-py" onclick="setTab('py')">🐍 Estudiar Python</button>
+  </div>
+
+  <div class="grid">
+    <div>
+      <!-- cgAlpha -->
+      <div class="card" id="sec-cg">
+        <h2>Capítulo del libro</h2>
+        <div class="muted" id="cgEmpty" style="margin-bottom:8px;">Cargando capítulos…</div>
+        <div id="chapterList"></div>
+        <div class="frame-box hidden" id="cgFrameBox">
+          <iframe id="cgFrame" title="estudio del capítulo"></iframe>
+        </div>
+      </div>
+      <!-- Python -->
+      <div class="card hidden" id="sec-py">
+        <h2>Conceptos de Python <span class="muted" style="font-weight:400;font-size:.8rem;">· registro acumulado</span></h2>
+        <input id="pySearch" placeholder="Buscar concepto…" oninput="renderConcepts()"
+               style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--txt);font:inherit;">
+        <div class="concept-list" id="conceptList"></div>
+        <div id="pyDetail" class="hidden" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line);">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+            <strong id="pyDetailTitle"></strong>
+            <button class="btn py" id="pyOpenChapter" onclick="openPythonFile()">Abrir python.md del capítulo</button>
+          </div>
+          <div id="pyDetailBody" class="muted" style="margin-top:8px;white-space:pre-wrap;max-height:40vh;overflow:auto;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- chat -->
+    <div class="chat-box">
+      <div class="chat-head">
+        <span>💬 Asistente de estudio</span>
+        <span class="ctx" id="chatCtx">Python</span>
+      </div>
+      <div class="chat-log" id="chatLog">
+        <div class="msg assistant">Hola. Elige un capítulo o un concepto a la izquierda y pregúntame lo que quieras sobre él.</div>
+      </div>
+      <form class="chat-form" onsubmit="sendChat(event)">
+        <textarea id="chatInput" placeholder="Pregunta… (Enter envía, Shift+Enter salto)"></textarea>
+        <button class="btn" id="chatSend" type="submit">Enviar</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script src="/static/nav.js"></script>
+<script>
+const S = { tab:'cg', data:null, chapter:null, anchor:null, concept:null, history:[] };
+
+async function loadData() {
+  try {
+    const r = await fetch('/api/study/data');
+    S.data = await r.json();
+  } catch (e) {
+    S.data = {chapters:[], concepts:[]};
+  }
+  const chapters = S.data.chapters || [];
+  document.getElementById('cgEmpty').classList.toggle('hidden', chapters.length > 0);
+  if (!chapters.length) document.getElementById('cgEmpty').textContent = 'No hay capítulos con estudio.html en ~/dossiers.';
+  document.getElementById('chapterList').innerHTML = chapters.map(c => `
+    <div class="chapter-row">
+      <div><span class="t"><span class="id">${esc(c.id)}</span>${esc(c.title)}</span>
+        ${c.python ? '<span class="muted" style="font-size:.75rem;"> · tiene python.md</span>' : ''}</div>
+      <button class="btn ghost" onclick="openChapter('${esc(c.id)}')">Abrir</button>
+    </div>`).join('');
+  renderConcepts();
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function setTab(tab) {
+  S.tab = tab;
+  document.getElementById('tab-cg').classList.toggle('active', tab === 'cg');
+  document.getElementById('tab-py').classList.toggle('active', tab === 'py');
+  document.getElementById('sec-cg').classList.toggle('hidden', tab !== 'cg');
+  document.getElementById('sec-py').classList.toggle('hidden', tab !== 'py');
+  updateCtx();
+}
+
+function openChapter(id) {
+  S.chapter = id;
+  const box = document.getElementById('cgFrameBox');
+  box.classList.remove('hidden');
+  document.getElementById('cgFrame').src = `/studying-room/chapter/${encodeURIComponent(id)}/estudio.html#capitulo`;
+  updateCtx();
+}
+
+function renderConcepts() {
+  const q = (document.getElementById('pySearch').value || '').toLowerCase();
+  const list = (S.data?.concepts || []).filter(c =>
+    !q || c.title.toLowerCase().includes(q) || c.section.toLowerCase().includes(q));
+  document.getElementById('conceptList').innerHTML = list.map(c => `
+    <div class="concept ${S.anchor === c.anchor ? 'active' : ''}" onclick="openConcept('${esc(c.anchor)}')">
+      <span>${esc(c.title)}</span><span class="sec">${esc(c.section)}</span>
+    </div>`).join('') || '<div class="muted">Sin coincidencias.</div>';
+}
+
+async function openConcept(anchor) {
+  S.anchor = anchor;
+  renderConcepts();
+  const c = (S.data?.concepts || []).find(x => x.anchor === anchor);
+  S.concept = c || null;
+  document.getElementById('pyDetail').classList.remove('hidden');
+  document.getElementById('pyDetailTitle').textContent = c ? c.title : anchor;
+  document.getElementById('pyDetailBody').textContent = 'Pidiendo la ficha…';
+  document.getElementById('pyOpenChapter').classList.toggle('hidden', !S.chapter);
+  try {
+    const r = await fetch('/api/study/chat', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({message: `Muéstrame la ficha completa del concepto «${c ? c.title : anchor}» tal como está en el registro, sin añadir nada.`, section:'python', anchor, chapter: S.chapter || ''})});
+    const j = await r.json();
+    document.getElementById('pyDetailBody').textContent = j.ok ? j.reply : ('Error: ' + (j.error || ''));
+  } catch (e) {
+    document.getElementById('pyDetailBody').textContent = 'Error de red.';
+  }
+  updateCtx();
+}
+
+function openPythonFile() {
+  if (!S.chapter) return;
+  window.open(`/studying-room/chapter/${encodeURIComponent(S.chapter)}/python.md`, '_blank');
+}
+
+function updateCtx() {
+  const parts = [];
+  if (S.chapter) parts.push('cap. ' + S.chapter);
+  if (S.concept) parts.push(S.concept.title);
+  document.getElementById('chatCtx').textContent = (S.tab === 'cg' ? 'cgAlpha' : 'Python') + (parts.length ? ' · ' + parts.join(' · ') : '');
+}
+
+function addMsg(role, text, meta) {
+  const log = document.getElementById('chatLog');
+  const d = document.createElement('div');
+  d.className = 'msg ' + role;
+  d.textContent = text;
+  if (meta) {
+    const m = document.createElement('span');
+    m.className = 'meta';
+    m.textContent = meta;
+    d.appendChild(m);
+  }
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+  return d;
+}
+
+async function sendChat(ev) {
+  ev.preventDefault();
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  addMsg('user', text);
+  S.history.push({role:'user', content:text});
+  const btn = document.getElementById('chatSend');
+  btn.disabled = true;
+  const pending = addMsg('assistant', '⏳ pensando…');
+  try {
+    const r = await fetch('/api/study/chat', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({message:text, section:S.tab === 'cg' ? 'cgalpha' : 'python',
+        chapter:S.chapter || '', anchor:S.concept ? S.concept.anchor : '',
+        history:S.history.slice(-8, -1)})});
+    const j = await r.json();
+    if (j.ok) {
+      pending.className = 'msg assistant';
+      pending.textContent = j.reply;
+      const m = document.createElement('span'); m.className='meta';
+      m.textContent = [j.provider, j.model, j.latency_ms ? j.latency_ms + ' ms' : ''].filter(Boolean).join(' · ');
+      pending.appendChild(m);
+      S.history.push({role:'assistant', content:j.reply});
+    } else {
+      pending.className = 'msg err';
+      pending.textContent = 'Error: ' + (j.error || 'desconocido');
+    }
+  } catch (e) {
+    pending.className = 'msg err';
+    pending.textContent = 'Error de red.';
+  } finally {
+    btn.disabled = false;
+    input.focus();
+  }
+}
+
+document.getElementById('chatInput').addEventListener('keydown', ev => {
+  if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); sendChat(ev); }
+});
+loadData();
+</script>
+</body>
+</html>
