@@ -187,6 +187,13 @@
   .fold-caret { margin-left: auto; font-size: .9rem; color: #8b95b5; padding: 0 6px; }
   .folded .fold-caret { color: #5865f2; }
   .tb-field { display: flex; flex-direction: column; }
+  /* tres botones en vez de tres paneles cerrados */
+  .panel-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .panel-btn { background: rgba(22,33,62,.72); border: 1px solid #2a2a4a; color: #dbe2ff; border-radius: 10px; padding: 7px 14px; cursor: pointer; font-size: .86rem; font-weight: 600; }
+  .panel-btn:hover { border-color: #5865f2; }
+  .panel-btn.active { background: rgba(88,101,242,.18); border-color: #5865f2; color: #fff; }
+  .panel-close { margin-left: auto; background: none; border: none; color: #8b95b5; cursor: pointer; font-size: .9rem; }
+  .panel-close:hover { color: #fff; }
   /* los tres paneles en una fila para ahorrar espacio */
   .panel-row { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
   .panel-row > .card { margin: 0; }
@@ -492,14 +499,20 @@
     }, 1200));
   </script>
 
+  <!-- Tres paneles plegados = tres botones; al pulsar uno se abre debajo -->
+  <div class="panel-btns" id="ideasPanelBtns" role="tablist" aria-label="Paneles de ideas">
+    <button type="button" class="panel-btn" data-panel="newIdeaSection" aria-expanded="false" onclick="toggleIdeaPanel('newIdeaSection', this)">✨ Nueva Idea</button>
+    <button type="button" class="panel-btn" data-panel="iexSection" aria-expanded="false" onclick="toggleIdeaPanel('iexSection', this)">🧪 IEX · Idea Extractor</button>
+    <button type="button" class="panel-btn" data-panel="ideasToolbar" aria-expanded="false" onclick="toggleIdeaPanel('ideasToolbar', this)">🔎 Buscar y ordenar</button>
+  </div>
+
   <div class="panel-row" id="ideasPanelRow">
 
-  <section class="card new-idea-card" id="newIdeaSection">
-    <div class="card-title collapsible-head" role="button" tabindex="0" aria-expanded="true"
-         onclick="togglePanel('newIdeaBody', this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();togglePanel('newIdeaBody', this);}">
+  <section class="card new-idea-card" id="newIdeaSection" hidden>
+    <div class="card-title">
       <span id="lblNewIdeaTitle">✨ Nueva Idea</span>
       <span class="hint-text" id="lblEnterHint">Pulsa Enter para agregar al proyecto elegido</span>
-      <span class="fold-caret" aria-hidden="true">⌃</span>
+      <button type="button" class="panel-close" title="Cerrar" onclick="toggleIdeaPanel('newIdeaSection')">✕</button>
     </div>
     <div id="newIdeaBody">
     <div class="new-idea-top">
@@ -540,11 +553,11 @@
   </section>
 
   <!-- IEX: Idea Extractor -->
-  <details class="card" id="iexSection" open ontoggle="iexCaret(this)">
-    <summary class="iex-summary">
+  <details class="card" id="iexSection" hidden>
+    <summary class="iex-summary" onclick="event.preventDefault()">
       <span>🧪 IEX · Idea Extractor</span>
       <span class="badge" id="iexCountBadge">0</span>
-      <span class="fold-caret" aria-hidden="true">⌃</span>
+      <button type="button" class="panel-close" title="Cerrar" onclick="event.preventDefault();event.stopPropagation();toggleIdeaPanel('iexSection')">✕</button>
     </summary>
     <div class="iex-body">
       <p class="hint-text iex-hint">Paso 1: trae el material al quirófano. Se guarda en el storage de IEX listo para la extracción posterior (según el método que elijas).</p>
@@ -631,11 +644,10 @@
   </details>
 
   <!-- Organize Toolbar: buscar y ordenar ideas -->
-  <section class="card" id="ideasToolbar">
-    <div class="card-title collapsible-head" role="button" tabindex="0" aria-expanded="true"
-         onclick="togglePanel('ideasFilterBody', this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();togglePanel('ideasFilterBody', this);}">
+  <section class="card" id="ideasToolbar" hidden>
+    <div class="card-title">
       <span>🔎 Buscar y ordenar ideas</span>
-      <span class="fold-caret" aria-hidden="true">⌃</span>
+      <button type="button" class="panel-close" title="Cerrar" onclick="toggleIdeaPanel('ideasToolbar')">✕</button>
     </div>
     <div id="ideasFilterBody" class="toolbar">
       <div class="tb-field tb-search">
@@ -1453,11 +1465,18 @@ function applyTranslations() {
   fr.value = prevFr;
 }
 
-// Caret del panel IEX siguiendo su estado abierto/cerrado.
-function iexCaret(d) {
-  const caret = d.querySelector('.fold-caret');
-  if (caret) caret.textContent = d.open ? '⌃' : '⌄';
-  try { localStorage.setItem('krk9_ideas_fold_iex', d.open ? '0' : '1'); } catch (e) {}
+// Abrir/cerrar un panel desde su botón (los tres paneles).
+function toggleIdeaPanel(panelId, btn) {
+  const panel = document.getElementById(panelId);
+  if (!panel) return;
+  const open = panel.hasAttribute('hidden');
+  if (open) panel.removeAttribute('hidden'); else panel.setAttribute('hidden', '');
+  if (panelId === 'iexSection') panel.open = open;
+  document.querySelectorAll(`#ideasPanelBtns .panel-btn[data-panel="${panelId}"]`).forEach(b => {
+    b.setAttribute('aria-expanded', String(open));
+    b.classList.toggle('active', open);
+  });
+  try { localStorage.setItem('krk9_ideas_panel_' + panelId, open ? '1' : '0'); } catch (e) {}
 }
 
 // Ocultar/mostrar un panel con ^ (recuerda el estado).
@@ -1473,12 +1492,9 @@ function togglePanel(bodyId, head) {
   try { localStorage.setItem('krk9_ideas_fold_' + bodyId, open ? '1' : '0'); } catch (e) {}
 }
 function restoreFolds() {
-  const iex = document.getElementById('iexSection');
-  if (iex && localStorage.getItem('krk9_ideas_fold_iex') === '1') { iex.open = false; iexCaret(iex); }
-  ['newIdeaBody', 'ideasFilterBody'].forEach(id => {
-    if (localStorage.getItem('krk9_ideas_fold_' + id) === '1') {
-      const head = document.getElementById(id)?.previousElementSibling;
-      if (head) togglePanel(id, head);
+  ['newIdeaSection', 'iexSection', 'ideasToolbar'].forEach(id => {
+    if (localStorage.getItem('krk9_ideas_panel_' + id) === '1' && document.getElementById(id).hasAttribute('hidden')) {
+      toggleIdeaPanel(id);
     }
   });
 }
