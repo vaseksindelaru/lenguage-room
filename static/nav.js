@@ -152,7 +152,7 @@
             .krk9-radio-btn.muted { color: #f2a5b0; border-color: #6b2233; }
             .krk9-dock { display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px; align-items: center; width: 110px; }
             /* flecha de ocultar: fila inferior, delgada y del ancho de los 3 botones */
-            .krk9-dock .krk9-nav-toggle { flex: 0 0 100%; height: 16px; padding: 0; font-size: .82rem;
+            .krk9-dock .krk9-nav-toggle { flex: 0 0 100%; height: 14px; padding: 0; font-size: .8rem;
                 display: flex; align-items: center; justify-content: center; line-height: 1;
                 border: none; background: none; box-shadow: none; color: #9aa6d6; cursor: pointer; }
             .krk9-dock .krk9-nav-toggle:hover { background: none; color: #fff; }
@@ -277,10 +277,10 @@
             <div class="nav-right">
                 ${extraHtml ? `<div class="nav-extra">${extraHtml}</div>` : ''}
                 <div class="krk9-dock">
+                    <button type="button" class="krk9-nav-toggle" id="krk9-nav-hide" title="Ocultar barra" aria-label="Ocultar barra">^</button>
                     <button type="button" class="krk9-radio-btn" id="krk9-radio-mute" title="Silenciar radio" aria-label="Silenciar radio">🔊</button>
                     <a class="krk9-bell" id="krk9-bell" href="/mail" title="Notificaciones">🔔<span class="krk9-bell-count" id="krk9-bell-count" hidden>0</span></a>
                     ${extraHtml.includes('krk9-has-lang') ? '<button type="button" class="krk9-radio-btn krk9-lang-btn" id="krk9-lang-btn" title="Idioma de la página" aria-haspopup="true" aria-expanded="false">🌐 ES</button>' : ''}
-                    <button type="button" class="krk9-nav-toggle" id="krk9-nav-hide" title="Ocultar barra" aria-label="Ocultar barra">↑</button>
                 </div>
             </div>
         `;
