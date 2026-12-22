@@ -150,14 +150,14 @@
             }
             .krk9-radio-btn:hover { background: #3f4880; border-color: #5865f2; }
             .krk9-radio-btn.muted { color: #f2a5b0; border-color: #6b2233; }
-            .krk9-dock { display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px; align-items: center; width: 110px; }
+            .krk9-dock { display: grid; grid-template-columns: repeat(2, 30px); grid-auto-rows: 26px;
+                gap: 4px; align-items: center; justify-items: center;
+                padding: 5px; border: 1px solid rgba(88, 101, 242, 0.45); border-radius: 14px;
+                background: rgba(88, 101, 242, 0.06); }
             /* flecha de ocultar: fila inferior, delgada y del ancho de los 3 botones */
-            .krk9-dock .krk9-nav-toggle { flex: 0 0 100%; height: 14px; padding: 0; font-size: .8rem;
-                display: flex; align-items: center; justify-content: center; line-height: 1;
-                border: none; background: none; box-shadow: none; color: #9aa6d6; cursor: pointer; }
-            .krk9-dock .krk9-nav-toggle:hover { background: none; color: #fff; }
+            .krk9-dock .krk9-nav-toggle { font-size: .8rem; }
             /* los cuatro botones pequeños del dock, del mismo tamaño */
-            .krk9-dock > * { box-sizing: border-box; width: 34px; height: 23px; padding: 0;
+            .krk9-dock > * { box-sizing: border-box; width: 30px; height: 26px; padding: 0;
                 display: flex; align-items: center; justify-content: center;
                 font-size: .8rem; line-height: 1; border-radius: 8px;
                 background: rgba(42, 46, 84, 0.85); color: #d6ddfa;
@@ -277,10 +277,10 @@
             <div class="nav-right">
                 ${extraHtml ? `<div class="nav-extra">${extraHtml}</div>` : ''}
                 <div class="krk9-dock">
-                    <button type="button" class="krk9-nav-toggle" id="krk9-nav-hide" title="Ocultar barra" aria-label="Ocultar barra">^</button>
-                    <button type="button" class="krk9-radio-btn" id="krk9-radio-mute" title="Silenciar radio" aria-label="Silenciar radio">🔊</button>
                     <a class="krk9-bell" id="krk9-bell" href="/mail" title="Notificaciones">🔔<span class="krk9-bell-count" id="krk9-bell-count" hidden>0</span></a>
                     ${extraHtml.includes('krk9-has-lang') ? '<button type="button" class="krk9-radio-btn krk9-lang-btn" id="krk9-lang-btn" title="Idioma de la página" aria-haspopup="true" aria-expanded="false">🌐 ES</button>' : ''}
+                    <button type="button" class="krk9-radio-btn" id="krk9-radio-mute" title="Silenciar radio" aria-label="Silenciar radio">🔊</button>
+                    <button type="button" class="krk9-nav-toggle" id="krk9-nav-hide" title="Ocultar barra" aria-label="Ocultar barra">👁</button>
                 </div>
             </div>
         `;
@@ -319,6 +319,11 @@
         }
 
         function applyHidden(hidden) {
+            const eye = document.getElementById('krk9-nav-hide');
+            if (eye) {
+                eye.textContent = hidden ? '🙈' : '👁';
+                eye.title = hidden ? 'Mostrar barra' : 'Ocultar barra';
+            }
             host.classList.toggle('krk9-hidden', hidden);
             showBtn.classList.toggle('visible', hidden);
             document.body.classList.toggle('krk9-nav-hidden', hidden);
