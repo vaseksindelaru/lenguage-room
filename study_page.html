@@ -23,6 +23,11 @@
   @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; }
   .card h2 { margin:0 0 10px; font-size:1rem; }
+  .card-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .card-head h2 { margin:0 0 10px; }
+  .fold { background:transparent; border:1px solid var(--line); color:var(--dim); border-radius:7px;
+          width:28px; height:26px; cursor:pointer; font-size:.9rem; line-height:1; }
+  .fold:hover { color:var(--txt); border-color:var(--blue); }
   .muted { color:var(--dim); }
   .chips { display:flex; flex-wrap:wrap; gap:8px; }
   .chip { background:var(--panel2); border:1px solid var(--line); color:var(--txt); border-radius:999px;
@@ -115,8 +120,10 @@
     <div>
       <!-- cgAlpha -->
       <div class="card" id="sec-cg">
-        <h2>Capítulo del libro</h2>
-        <div class="muted" id="cgEmpty" style="margin-bottom:8px;">Cargando capítulos…</div>
+        <div class="card-head">
+          <h2>Capítulo del libro</h2>
+          <button class="fold" onclick="toggleFold('chapterList', this)" aria-expanded="true" title="Ocultar capítulos">⌃</button>
+        </div>
         <div id="chapterList"></div>
         <div class="frame-box hidden" id="cgFrameBox">
           <iframe id="cgFrame" title="estudio del capítulo"></iframe>
@@ -135,10 +142,15 @@
       </div>
       <!-- Python -->
       <div class="card hidden" id="sec-py">
-        <h2>Conceptos de Python <span class="muted" style="font-weight:400;font-size:.8rem;">· registro acumulado</span></h2>
+        <div class="card-head">
+          <h2>Conceptos de Python <span class="muted" style="font-weight:400;font-size:.8rem;">· registro acumulado</span></h2>
+          <button class="fold" onclick="toggleFold('concepts', this)" aria-expanded="true" title="Ocultar conceptos">⌃</button>
+        </div>
+        <div id="conceptsBox">
         <input id="pySearch" placeholder="Buscar concepto…" oninput="renderConcepts()"
                style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--txt);font:inherit;">
         <div class="concept-list" id="conceptList"></div>
+        </div>
         <div id="pyDetail" class="hidden" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line);">
           <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
             <strong id="pyDetailTitle"></strong>
@@ -237,6 +249,27 @@ function codeValue(which) {
 function setCode(which, value) {
   const ed = S.editors[which + 'Code'];
   if (ed) ed.setValue(value); else document.getElementById(which + 'Code').value = value;
+}
+
+function toggleFold(key, btn) {
+  const targets = {chapterList: ['chapterList'], concepts: ['conceptsBox']}[key] || [key];
+  const boxes = targets.map(id => document.getElementById(id)).filter(Boolean);
+  const hidden = boxes[0].classList.toggle('hidden');
+  boxes.forEach(b => b.classList.toggle('hidden', hidden));
+  btn.textContent = hidden ? '⌄' : '⌃';
+  btn.setAttribute('aria-expanded', String(!hidden));
+  btn.title = (hidden ? 'Mostrar ' : 'Ocultar ') + (key === 'concepts' ? 'conceptos' : 'capítulos');
+  localStorage.setItem('krk9_study_fold_' + key, hidden ? '1' : '0');
+}
+
+function restoreFolds() {
+  const st = {chapterList: ['chapterList'], concepts: ['conceptsBox']};
+  for (const [key, ids] of Object.entries(st)) {
+    if (localStorage.getItem('krk9_study_fold_' + key) !== '1') continue;
+    ids.forEach(id => document.getElementById(id)?.classList.add('hidden'));
+    const btn = document.querySelector(`[onclick="toggleFold('${key}', this)"]`);
+    if (btn) { btn.textContent = '⌄'; btn.setAttribute('aria-expanded', 'false'); }
+  }
 }
 
 async function loadData() {
@@ -426,6 +459,7 @@ document.getElementById('chatInput').addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); sendChat(ev); }
 });
 loadData();
+restoreFolds();
 makeEditor('cgCode');
 makeEditor('pyCode');
 </script>
