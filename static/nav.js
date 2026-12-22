@@ -155,7 +155,7 @@
                 padding: 5px; border: 1px solid rgba(88, 101, 242, 0.45); border-radius: 14px;
                 background: rgba(88, 101, 242, 0.06); }
             /* flecha de ocultar: fila inferior, delgada y del ancho de los 3 botones */
-            .krk9-dock .krk9-nav-toggle { font-size: .8rem; }
+            .krk9-dock .krk9-nav-toggle { font-size: 1.05rem; }
             /* los cuatro botones pequeños del dock, del mismo tamaño */
             .krk9-dock > * { box-sizing: border-box; width: 30px; height: 26px; padding: 0;
                 display: flex; align-items: center; justify-content: center;
@@ -166,7 +166,7 @@
                 transition: all .15s; }
             .krk9-dock > *:hover { background: #3f4880; color: #fff; border-color: #5865f2; }
             .krk9-dock .krk9-bell { text-decoration: none; }
-            .krk9-dock .krk9-nav-toggle { padding: 0; font-size: .72rem; }
+            .krk9-dock .krk9-nav-toggle { padding: 0; }
             .krk9-bell {
                 position: relative; text-align: center; text-decoration: none;
                 background: rgba(42, 46, 84, 0.85); color: #d6ddfa; border: 1px solid #3c4678;
