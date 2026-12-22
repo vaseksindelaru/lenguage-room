@@ -41,6 +41,13 @@
       background: rgba(22, 33, 62, 0.72); backdrop-filter: blur(8px);
       border: 1px solid #2a2a4a; border-radius: 14px; padding: 16px 18px;
   }
+  /* Botón de reunión con el mismo amarillo de las estrellas que en /ideas. */
+  .btn-secondary.btn-meeting, .btn-meeting {
+      color: #ffc83d; border-color: rgba(255, 200, 61, 0.45);
+      background: rgba(255, 200, 61, 0.1);
+      padding: 3px 8px; font-size: .72rem; line-height: 1.4; white-space: nowrap;
+  }
+  .btn-meeting:hover { background: rgba(255, 200, 61, 0.18); }
   .card-title {
       font-size: .88rem; font-weight: 700; color: #e2e8f0;
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -505,6 +512,7 @@
       <section class="project-pane">
         <div class="card-title"><span>🤖 LLM Project Editor</span><span class="badge" id="projectChatLang">ES</span></div>
         <p class="hint-text" style="margin-bottom:8px;">Consulta el proyecto con las fuentes adjuntas como contexto.</p>
+        <div class="hint-text" style="margin-bottom:4px;">Consultar a: <span id="projectChatAgents" class="chips-wrap" style="display:inline-flex;vertical-align:middle;"></span></div>
         <div class="chat-messages project-chat" id="projectChatMessages"></div>
         <div class="chat-input-row" style="margin-top:8px;">
           <input type="text" id="projectChatInput" placeholder="Pregunta sobre el proyecto o sus documentos..." onkeydown="if(event.key==='Enter'){event.preventDefault();sendProjectChat();}">
@@ -514,7 +522,7 @@
         <p class="hint-text" style="margin-bottom:8px;">El editor (KRK9-agent-investigator) reúne a los expertos y al Operador. Cada uno propone próximos pasos; se consensúa el plan y se pasa el informe al experto de inversión.</p>
         <input type="text" id="discussionQuestion" placeholder="Pregunta concreta para los expertos">
         <div id="discussionAgents" class="chips-wrap" style="margin:8px 0;"></div>
-        <button type="button" class="btn-primary btn-sm" onclick="startDiscordDiscussion()">📨 Convocar la reunión</button>
+        <button type="button" class="btn-secondary btn-sm btn-meeting" onclick="startDiscordDiscussion()">📨 Convocar la reunión</button>
         <div id="discussionStatus" style="margin-top:8px;"></div>
       </section>
       <section class="project-pane">
@@ -594,6 +602,7 @@ let storeData = { projects: [], ideas: [], discussions: [] };
 let activeProjectId = null;
 let personasData = { agents: {}, llm_providers: [] };
 let selectedDiscussionAgents = new Set();
+let selectedChatAgents = new Set();  // expertos consultados en el chat del editor (uno o varios)
 const USER_ID = 'legacy_vaclav';
 
 function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
@@ -782,6 +791,7 @@ function renderProjectWorkspace() {
       <button type="button" class="btn-secondary btn-sm" style="margin-top:7px;" onclick="openIdeaFromProject('${esc(idea.id)}')">💬 Doc &amp; LLM</button>
     </div>`).join('') : '<div class="empty-box" style="padding:16px 8px;">Este proyecto aún no tiene ideas.</div>';
   renderProjectChat(project.chat_history || []);
+  renderChatAgents();
   renderSubprojects();
   renderDiscussionAgents();
   renderAgentEditors();
@@ -792,7 +802,7 @@ function renderProjectChat(history) {
   const box = document.getElementById('projectChatMessages');
   box.innerHTML = history.length ? history.map(m => `
     <div class="chat-msg ${m.role === 'user' ? 'user' : 'assistant'}">
-      <div class="role">${m.role === 'user' ? 'Tú' : 'LLM Project Editor'}</div><div>${esc(m.content)}</div>
+      <div class="role">${m.role === 'user' ? 'Tú' : 'LLM Project Editor'}${(m.agents || []).length ? ' · con ' + m.agents.map(a => esc(a)).join(', ') : ''}</div><div>${esc(m.content)}</div>
     </div>`).join('') : '<div class="hint-text">Pregunta al editor sobre el proyecto, sus fuentes o la siguiente decisión.</div>';
   box.scrollTop = box.scrollHeight;
 }
@@ -843,7 +853,7 @@ async function sendProjectChat() {
   const project = activeProject();
   project.chat_history = [...(project.chat_history || []), {role:'user', content:message}]; renderProjectChat(project.chat_history);
   try {
-    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/chat`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message, lang:'es'})});
+    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/chat`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message, lang:'es', agents:[...selectedChatAgents]})});
     const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || 'Error del LLM');
     const idx = storeData.projects.findIndex(p => p.id === activeProjectId); if (idx >= 0) storeData.projects[idx] = d.project;
     renderProjectChat(d.project.chat_history || []);
@@ -1411,6 +1421,21 @@ async function removeSubSource(sourceId) {
 }
 
 /* ── Expertos ──────────────────────────────────────── */
+function renderChatAgents() {
+  const box = document.getElementById('projectChatAgents');
+  if (!box) return;
+  const names = Object.keys(personasData.agents || {});
+  // Por defecto el editor solo; se puede pedir a uno o a varios expertos.
+  box.innerHTML = names.map(name => `
+    <label class="chip" style="cursor:pointer;margin:2px 3px;">
+      <input type="checkbox" ${selectedChatAgents.has(name) ? 'checked' : ''}
+             onchange="toggleChatAgent('${esc(name)}', this.checked)">
+      ${esc((personasData.agents[name] || {}).emoji || '🤖')} ${esc(name)}
+    </label>`).join('') +
+    (selectedChatAgents.size ? `<button type="button" class="btn-secondary btn-sm" onclick="selectedChatAgents.clear(); renderChatAgents();">limpiar</button>` : '');
+}
+function toggleChatAgent(name, on) { if (on) selectedChatAgents.add(name); else selectedChatAgents.delete(name); renderChatAgents(); }
+
 function renderDiscussionAgents() {
   const box = document.getElementById('discussionAgents');
   box.innerHTML = Object.entries(personasData.agents || {}).map(([name, cfg]) => `

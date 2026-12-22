@@ -829,8 +829,22 @@ async def chat_with_idea_llm(
     }
 
 
-async def chat_with_project_llm(project_id: str, user_message: str, lang: str = "es") -> Dict[str, Any]:
-    """Project-level LLM editor, grounded in its attached document sources."""
+_EXPERT_PROFILES = {
+    "Alex": ("Investigación", "busca datos, fuentes y evidencia antes de opinar"),
+    "Maya": ("Seguridad", "mira riesgos, permisos y qué puede romperse"),
+    "Jordan": ("Infraestructura", "piensa en servidores, despliegue y coste operativo"),
+    "Sam": ("Inversión", "pesa coste, beneficio y da el veredicto final"),
+    "Casete": ("Asistente KRK-9", "conoce la app y organiza el trabajo"),
+}
+
+
+async def chat_with_project_llm(project_id: str, user_message: str, lang: str = "es",
+                                agents: List[str] | None = None) -> Dict[str, Any]:
+    """Project-level LLM editor, grounded in its attached document sources.
+
+    Si se pasan `agents`, responde COMO esos expertos (consulta directa en el chat,
+    sin convocar la reunión).
+    """
     from llm_client import call_openrouter
 
     message = (user_message or "").strip()
@@ -841,9 +855,20 @@ async def chat_with_project_llm(project_id: str, user_message: str, lang: str = 
     language = _LANG_NAMES.get(lang if lang in _LANG_NAMES else "es", _LANG_NAMES["es"])
     ideas = [i for i in data.get("ideas", []) if i.get("project_id") == project_id]
     idea_summary = "\n".join(f"- {i['id']}: {i.get('title', '')}" for i in ideas) or "No ideas yet."
+    consultados = [a for a in dict.fromkeys(agents or []) if a in _EXPERT_PROFILES]
+    expertos = ""
+    if consultados:
+        lines = [f"- {a} ({_EXPERT_PROFILES[a][0]}): {_EXPERT_PROFILES[a][1]}" for a in consultados]
+        expertos = (
+            "\nCONSULTA DIRECTA: el Operador te habla A TI en este chat, en nombre de estos expertos:\n"
+            + "\n".join(lines) +
+            "\nResponde como esa consulta experta (puedes separar por experto si son varios), "
+            "con su ámbito, sin convocar la reunión. Di al empezar quién responde.\n"
+        )
     system = (
         "You are the LLM Project Editor and project facilitator. "
         f"Respond always in {language}.\n"
+        f"{expertos}"
         f"Project: {project.get('name')} ({project.get('brand', project_id)})\n"
         f"Description: {project.get('description', '')}\n"
         f"Ideas in this project:\n{idea_summary}\n\n"
@@ -864,9 +889,9 @@ async def chat_with_project_llm(project_id: str, user_message: str, lang: str = 
         }.get(lang, "No pude contactar con el LLM en este momento.")
     now = _now_iso()
     history.extend([
-        {"role": "user", "content": message, "ts": now},
-        {"role": "assistant", "content": reply.strip(), "ts": now},
+        {"role": "user", "content": message, "agents": consultados, "ts": now},
+        {"role": "assistant", "content": reply.strip(), "agents": consultados, "ts": now},
     ])
     project["chat_history"] = history[-40:]
     _save_unlocked(data)
-    return {"ok": True, "reply": reply.strip(), "project": project}
+    return {"ok": True, "reply": reply.strip(), "agents": consultados, "project": project}

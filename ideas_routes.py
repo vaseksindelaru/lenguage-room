@@ -348,7 +348,8 @@ async def ideas_project_chat_handler(request):
     try:
         body = await request.json()
         result = await ideas_store.chat_with_project_llm(
-            pid, body.get("message", ""), (body.get("lang") or "es").strip().lower()
+            pid, body.get("message", ""), (body.get("lang") or "es").strip().lower(),
+            agents=body.get("agents") or []
         )
         return web.json_response(result)
     except KeyError as exc:
