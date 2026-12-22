@@ -40,6 +40,13 @@
   .draft-row .k { color:var(--dim); }
   .draft-row .v { font-weight:600; text-align:right; }
   .vacio { color:var(--dim); font-style:italic; font-weight:400; }
+  .badge { font-size:.72rem; font-weight:600; border-radius:999px; padding:2px 9px; vertical-align:middle; }
+  .badge.llm { background:#2c2a52; color:#b9bcff; }
+  .badge.user { background:#1f3a2b; color:#a9e3b2; }
+  .fld { display:block; font-weight:600; margin:10px 0 0; font-size:.88rem; }
+  .fld input, .fld select { display:block; width:100%; margin-top:5px; font:inherit; font-weight:400;
+    background:var(--panel2); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  .fld input:focus, .fld select:focus { outline:none; border-color:var(--blue); }
   .problem { color:#ffbd8d; margin-top:10px; min-height:1.2em; }
   .hint { color:var(--dim); font-size:.85rem; }
 </style>
@@ -63,8 +70,23 @@
     </div>
 
     <div class="card">
-      <h2>📋 Ficha de la sala</h2>
-      <div id="draft"></div>
+      <h2>📋 Ficha de la sala <span class="badge" id="draftBadge" hidden></span></h2>
+      <p class="hint" id="draftEmpty" style="margin:0 0 6px;">Aún no hay propuesta. Describe la sala en el chat o rellena la ficha tú mismo.</p>
+      <label class="fld">Nombre
+        <input id="fName" maxlength="60" placeholder="p. ej. Python: funciones" oninput="onEdit('name', this.value)">
+      </label>
+      <label class="fld">Sección
+        <select id="fSection" onchange="onEdit('section', this.value)">
+          <option value="cg">📚 cgAlpha</option>
+          <option value="py">🐍 Python</option>
+        </select>
+      </label>
+      <label class="fld">Capítulo
+        <select id="fChapter" onchange="onEdit('chapter', this.value)"><option value="">— ninguno —</option></select>
+      </label>
+      <label class="fld">Para qué
+        <input id="fGoal" maxlength="300" placeholder="opcional: qué quieres practicar" oninput="onEdit('goal', this.value)">
+      </label>
       <div class="problem" id="problem"></div>
       <div style="display:flex;gap:8px;margin-top:12px;">
         <button class="btn create" id="create" onclick="crear()" disabled>Crear sala</button>
@@ -78,7 +100,7 @@
 <script src="/static/nav_submenu.js"></script>
 <script src="/static/nav.js"></script>
 <script>
-const D = { draft: {name:'', chapter:'', section:'cg', goal:''}, history: [] };
+const D = { draft: {name:'', chapter:'', section:'cg', goal:''}, history: [], chapters: [], origin: {} };
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -95,15 +117,38 @@ function addMsg(role, text, meta) {
   return d;
 }
 
+function setField(k, v) {
+  D.draft[k] = v;
+  D.origin[k] = 'llm';
+  document.getElementById({name:'fName', section:'fSection', chapter:'fChapter', goal:'fGoal'}[k]).value = v;
+}
+
+function onEdit(k, v) {
+  D.draft[k] = v.trim();
+  D.origin[k] = 'user';
+  renderDraft();
+}
+
 function renderDraft() {
   const d = D.draft;
-  const val = v => v ? esc(v) : '<span class="vacio">sin definir</span>';
-  document.getElementById('draft').innerHTML = `
-    <div class="draft-row"><span class="k">Nombre</span><span class="v">${val(d.name)}</span></div>
-    <div class="draft-row"><span class="k">Sección</span><span class="v">${d.section === 'py' ? '🐍 Python' : '📚 cgAlpha'}</span></div>
-    <div class="draft-row"><span class="k">Capítulo</span><span class="v">${val(d.chapter)}</span></div>
-    <div class="draft-row"><span class="k">Para qué</span><span class="v">${val(d.goal)}</span></div>`;
+  const has = Object.values(d).some(v => v && v !== 'cg') || !!d.name;
+  document.getElementById('draftEmpty').hidden = has;
+  const badge = document.getElementById('draftBadge');
+  const prop = D.origin.name === 'llm' || D.origin.chapter === 'llm' || D.origin.goal === 'llm';
+  const mine = Object.values(D.origin).includes('user');
+  badge.hidden = !has;
+  badge.className = 'badge ' + (mine && !prop ? 'user' : 'llm');
+  badge.textContent = mine ? (prop ? 'propuesta + tus cambios' : 'tú editable') : 'propuesta del asistente';
   document.getElementById('create').disabled = !d.name;
+}
+
+async function cargarCapitulos() {
+  try {
+    const d = await fetch('/api/study/data').then(x => x.json());
+    D.chapters = d.chapters || [];
+    document.getElementById('fChapter').innerHTML = '<option value="">— ninguno —</option>' +
+      D.chapters.map(c => `<option value="${esc(c.id)}">${esc(c.id)} · ${esc(c.title)}</option>`).join('');
+  } catch (e) { /* sin capítulos: el servidor los valida igualmente */ }
 }
 
 async function enviar(ev) {
@@ -133,7 +178,10 @@ async function enviar(ev) {
     pending.appendChild(m);
     D.history.push({role:'assistant', content:j.say || ''});
     if (j.room) {
-      D.draft = {name:j.room.name, chapter:j.room.chapter || '', section:j.room.section || 'cg', goal:j.room.goal || ''};
+      setField('name', j.room.name || '');
+      setField('chapter', j.room.chapter || '');
+      setField('section', j.room.section || 'cg');
+      setField('goal', j.room.goal || '');
       document.getElementById('problem').textContent = '';
     } else if (j.problem) {
       document.getElementById('problem').textContent = 'Falta: ' + j.problem;
@@ -166,6 +214,7 @@ async function crear() {
   }
 }
 
+cargarCapitulos();
 renderDraft();
 </script>
 </body>
