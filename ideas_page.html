@@ -199,10 +199,9 @@
   .panel-row > .card { margin: 0; }
   #ideasPanelRow #newIdeaSection { flex: 3 1 420px; }
   #ideasPanelRow #iexSection { flex: 2 1 300px; }
-  #ideasPanelRow #ideasToolbar { flex: 2 1 320px; }
   #ideasPanelRow .card-title { margin-bottom: 8px; }
   @media (max-width: 1100px) { .panel-row { flex-direction: column; } .panel-row > .card { width: 100%; } }
-  #ideasToolbar { padding: 8px 12px; }
+  #ideasToolbar { padding: 8px 12px; margin-top: 10px; }
   #ideasToolbar .toolbar { background: none; border: none; padding: 0; border-radius: 0; gap: 8px; align-items: center; flex-wrap: nowrap; overflow-x: auto; }
   #ideasToolbar .toolbar input, #ideasToolbar .toolbar select { height: 32px; font-size: .84rem; padding: 4px 8px; line-height: 1.4; }
   #ideasToolbar .toolbar > select { flex: 0 0 auto; min-width: 210px; max-width: 280px; }
@@ -653,6 +652,8 @@
   </details>
 
   <!-- Organize Toolbar: buscar y ordenar ideas -->
+  </div><!-- /panel-row -->
+
   <section class="card" id="ideasToolbar" hidden>
     <div id="ideasFilterBody" class="toolbar">
       <div class="tb-field tb-search">
@@ -666,8 +667,6 @@
       <button type="button" class="panel-close" title="Cerrar" onclick="toggleIdeaPanel('ideasToolbar')">✕</button>
     </div>
   </section>
-
-  </div><!-- /panel-row -->
 
   <!-- Ideas List -->
   <section id="corrNotice" class="corr-notice" hidden></section>
