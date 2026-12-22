@@ -123,6 +123,8 @@
       cursor: pointer; transition: all .15s;
   }
   .pin-btn:hover { background: #5865f2; color: #fff; }
+  .collapsible-head { cursor: pointer; user-select: none; }
+  .fold-caret { margin-left: auto; font-size: .9rem; color: #8b95b5; padding: 0 6px; }
   .pin-list { display: flex; flex-direction: column; gap: 6px; }
   .pin-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #2a2a4a; border-radius: 8px; cursor: pointer; }
   .pin-row:hover, .pin-row:focus { border-color: #5865f2; outline: none; background: rgba(88,101,242,.08); }
@@ -282,10 +284,13 @@
   </header>
 
   <section class="card">
-    <div class="card-title">
+    <div class="card-title collapsible-head" role="button" tabindex="0" aria-expanded="true"
+         onclick="toggleProjectPanel(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleProjectPanel(this);}">
       <span>➕ Nuevo proyecto</span>
       <span class="badge" id="projectsCountBadge">0</span>
+      <span class="fold-caret" aria-hidden="true">⌃</span>
     </div>
+    <div id="newProjectBody">
     <div class="proj-form-grid">
       <input type="text" id="projName" placeholder="Nombre del proyecto">
       <input type="text" id="projBrand" placeholder="Marca / código (ej: krk)">
@@ -294,6 +299,7 @@
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <input type="text" id="projDesc" placeholder="Descripción breve del proyecto" style="flex:1;min-width:220px;">
       <button type="button" class="btn-primary" id="btnAddProject" onclick="submitNewProject()">➕ Crear proyecto</button>
+    </div>
     </div>
   </section>
 
@@ -709,6 +715,22 @@ async function changePriority(pid, delta) {
     project.priority = d.project.priority;
     renderProjects();
   } catch (e) { showToast('❌ ' + e.message, true); }
+}
+
+// Ocultar/mostrar el panel Nuevo proyecto (recuerda el estado).
+function toggleProjectPanel(head) {
+  const body = document.getElementById('newProjectBody');
+  const hide = !body.hasAttribute('hidden');
+  if (hide) body.setAttribute('hidden', ''); else body.removeAttribute('hidden');
+  head.setAttribute('aria-expanded', String(!hide));
+  head.querySelector('.fold-caret').textContent = hide ? '⌄' : '⌃';
+  try { localStorage.setItem('krk9_projects_new_fold', hide ? '1' : '0'); } catch (e) {}
+}
+if (localStorage.getItem('krk9_projects_new_fold') === '1') {
+  document.addEventListener('DOMContentLoaded', () => {
+    const head = document.querySelector('#newProjectBody')?.previousElementSibling;
+    if (head) toggleProjectPanel(head);
+  });
 }
 
 // Paneles de inicio (espacios de la página de entrada) donde se puede adjuntar un proyecto.
