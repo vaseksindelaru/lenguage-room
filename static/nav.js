@@ -87,11 +87,13 @@
             }
             .top-nav .nav-links {
                 display: flex; gap: 4px; align-items: center; flex-wrap: nowrap;
-                flex: 1; justify-content: center;
+                flex: 1; justify-content: flex-start;
                 overflow-x: auto; overflow-y: hidden;
                 scrollbar-width: thin; scrollbar-color: #5865f2 #171b30;
                 padding: 2px 4px 4px;
             }
+            /* en pantallas estrechas el nav se desplaza: pista visible para no creer que faltan salas */
+            .top-nav .nav-links { mask-image: linear-gradient(90deg, #000 92%, transparent); }
             .top-nav .nav-links::-webkit-scrollbar { height: 6px; display: block; }
             .top-nav .nav-links::-webkit-scrollbar-track { background: #171b30; border-radius: 3px; }
             .top-nav .nav-links::-webkit-scrollbar-thumb { background: #5865f2; border-radius: 3px; }
