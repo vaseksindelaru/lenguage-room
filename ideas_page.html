@@ -192,6 +192,11 @@
   .panel-btn { background: rgba(22,33,62,.72); border: 1px solid #2a2a4a; color: #dbe2ff; border-radius: 10px; padding: 7px 14px; cursor: pointer; font-size: .86rem; font-weight: 600; }
   .panel-btn:hover { border-color: #5865f2; }
   .panel-btn.active { background: rgba(88,101,242,.18); border-color: #5865f2; color: #fff; }
+  .krk9-lang-menu { position: fixed; z-index: 1003; background: #161421; border: 1px solid #3c4678; border-radius: 10px; padding: 4px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+  .krk9-lang-menu[hidden] { display: none; }
+  .krk9-lang-menu button { background: none; border: none; color: #d6ddfa; text-align: left; padding: 6px 10px; border-radius: 7px; cursor: pointer; font-size: .84rem; white-space: nowrap; }
+  .krk9-lang-menu button:hover { background: #2a2e54; }
+  .krk9-lang-menu button.active { background: #5865f2; color: #fff; }
   .panel-close { margin-left: auto; background: none; border: none; color: #8b95b5; cursor: pointer; font-size: .9rem; }
   .panel-close:hover { color: #fff; }
   /* los tres paneles en una fila para ahorrar espacio */
@@ -475,6 +480,14 @@
 </head>
 <body>
 <nav class="top-nav" id="top-nav" data-active="ideas"></nav>
+<template id="nav-extra-template">
+  <span class="krk9-has-lang" hidden></span>
+  <div class="krk9-lang-menu" id="krk9-lang-menu" hidden>
+    <button type="button" data-lang="es">🇪🇸 ES</button>
+    <button type="button" data-lang="en">🇬🇧 EN</button>
+    <button type="button" data-lang="de">🇩🇪 DE</button>
+  </div>
+</template>
 <script src="/static/nav_submenu.js"></script>
 <script src="/static/nav.js"></script>
 
@@ -487,11 +500,6 @@
     </div>
     <div class="header-right">
       <button type="button" class="btn-secondary btn-sm" id="btnPinIdeas" onclick="pinIdeasToHome()">📌 Añadir al inicio</button>
-      <div class="lang-switch" role="group" aria-label="Language">
-        <button type="button" class="lang-btn" data-lang="es" onclick="setLang('es')">🇪🇸 ES</button>
-        <button type="button" class="lang-btn" data-lang="en" onclick="setLang('en')">🇬🇧 EN</button>
-        <button type="button" class="lang-btn" data-lang="de" onclick="setLang('de')">🇩🇪 DE</button>
-      </div>
     </div>
   </header>
 
@@ -1405,6 +1413,40 @@ function showToast(msg, isError = false) {
   setTimeout(() => { el.className = 'toast'; }, 2800);
 }
 
+// El botón de idioma vive en el dock del nav (extra template); aquí se conecta con setLang.
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('krk9-lang-btn');
+  const menu = document.getElementById('krk9-lang-menu');
+  if (!btn || !menu) return;
+  const sync = () => {
+    const flag = { es: '🇪🇸', en: '🇬🇧', de: '🇩🇪' }[currentLang] || '🌐';
+    btn.textContent = flag + ' ' + currentLang.toUpperCase();
+    menu.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.lang === currentLang));
+  };
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = menu.hidden;
+    if (open) {
+      const r = btn.getBoundingClientRect();
+      menu.style.right = Math.max(8, innerWidth - r.right) + 'px';
+      menu.style.top = (r.bottom + 4) + 'px';
+      menu.style.left = 'auto';
+    }
+    menu.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+  });
+  menu.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    setLang(b.dataset.lang);
+    menu.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+    sync();
+  }));
+  document.addEventListener('click', (e) => { if (!menu.hidden && !menu.contains(e.target) && e.target !== btn) { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
+  document.addEventListener('krk9:langchange', sync);
+  sync();
+});
+
 function setLang(lang) {
   if (!I18N[lang]) return;
   currentLang = lang;
@@ -1413,6 +1455,7 @@ function setLang(lang) {
   applyTranslations();
   renderAll();
   if (activeModalIdeaId) openIdeaModal(activeModalIdeaId);
+  document.dispatchEvent(new CustomEvent('krk9:langchange', { detail: { lang } }));
 }
 
 function applyTranslations() {
