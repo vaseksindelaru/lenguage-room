@@ -182,10 +182,11 @@
             .krk9-bell-count[hidden] { display: none; }
             .krk9-nav-show {
                 position: fixed; top: 8px; right: 14px; z-index: 1002;
-                display: none; align-items: center; gap: 6px;
+                display: none; align-items: center; justify-content: center;
+                width: 30px; height: 26px; padding: 0;
                 background: rgba(22, 33, 62, 0.94); backdrop-filter: blur(10px);
-                color: #cfd6ff; border: 1px solid #3b4275; border-radius: 999px;
-                padding: 6px 13px; font-size: .8rem; font-weight: 600;
+                color: #cfd6ff; border: 1px solid rgba(88, 101, 242, 0.45); border-radius: 10px;
+                font-size: .8rem; line-height: 1;
                 cursor: pointer; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
                 transition: all .15s;
             }
@@ -307,8 +308,9 @@
             showBtn.type = 'button';
             showBtn.id = 'krk9-nav-show';
             showBtn.className = 'krk9-nav-show';
-            showBtn.title = 'Mostrar menú principal';
-            showBtn.textContent = '☰ Menú';
+            showBtn.title = 'Mostrar barra';
+            showBtn.setAttribute('aria-label', 'Mostrar barra');
+            showBtn.textContent = '🙈';
             document.body.appendChild(showBtn);
         }
 
