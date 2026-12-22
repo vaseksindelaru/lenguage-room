@@ -476,7 +476,7 @@ async def ideas_discussion_handler(request):
     try:
         body = await request.json()
         discussion = ideas_store.create_project_discussion(
-            pid, body.get("question", ""), body.get("invited_agents", []), body.get("initiator", "LLM Idea Editor")
+            pid, body.get("question", ""), body.get("invited_agents", []), body.get("initiator", "LLM Project Editor")
         )
         return web.json_response({"ok": True, "discussion": discussion}, status=201)
     except KeyError as exc:

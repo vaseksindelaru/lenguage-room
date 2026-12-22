@@ -470,7 +470,7 @@ def remove_project_source(project_id: str, source_id: str) -> bool:
 
 
 def create_project_discussion(
-    project_id: str, question: str, invited_agents: List[str], initiator: str = "LLM Idea Editor"
+    project_id: str, question: str, invited_agents: List[str], initiator: str = "LLM Project Editor"
 ) -> Dict[str, Any]:
     """Queue a moderated project discussion for the Discord bot process."""
     clean_question = (question or "Analizad esta idea y proponed los siguientes pasos.").strip()
@@ -842,7 +842,7 @@ async def chat_with_project_llm(project_id: str, user_message: str, lang: str = 
     ideas = [i for i in data.get("ideas", []) if i.get("project_id") == project_id]
     idea_summary = "\n".join(f"- {i['id']}: {i.get('title', '')}" for i in ideas) or "No ideas yet."
     system = (
-        "You are the LLM Idea Editor and project facilitator. "
+        "You are the LLM Project Editor and project facilitator. "
         f"Respond always in {language}.\n"
         f"Project: {project.get('name')} ({project.get('brand', project_id)})\n"
         f"Description: {project.get('description', '')}\n"

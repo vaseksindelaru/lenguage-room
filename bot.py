@@ -1172,11 +1172,11 @@ async def idea_discussion_worker():
                 raise ValueError("Project no longer exists")
             question = discussion["question"]
             opening = (
-                f"🧠 **LLM Idea Editor — discusión de {project.get('name')}**\n"
+                f"🧠 **LLM Project Editor — discusión de {project.get('name')}**\n"
                 f"He invitado a {', '.join(discussion['invited_agents'])}. Pregunta: {question}"
             )
             await channel.send(opening)
-            transcript.append({"author": "LLM Idea Editor", "content": opening})
+            transcript.append({"author": "LLM Project Editor", "content": opening})
             for agent_name in discussion["invited_agents"]:
                 if agent_name not in AGENTS:
                     continue
@@ -1185,16 +1185,16 @@ async def idea_discussion_worker():
                 transcript.append({"author": agent_name, "content": reply})
             conclusion = await call_openrouter(
                 [{"role": "user", "content": (
-                    f"As LLM Idea Editor, summarize this short expert discussion for project {project.get('name')}. "
+                    f"As LLM Project Editor, summarize this short expert discussion for project {project.get('name')}. "
                     "State the decision or next action in 2-4 concise sentences, in the discussion language.\n\n" +
                     "\n".join(f"{m['author']}: {m['content']}" for m in transcript)
                 )}],
                 system="You are a concise project-discussion facilitator.", temperature=0.4,
             )
             conclusion = (conclusion or "Siguiente paso: convertir los riesgos y supuestos en una prueba pequeña y medible.").strip()
-            closing = f"🧭 **LLM Idea Editor — síntesis**\n{conclusion}"
+            closing = f"🧭 **LLM Project Editor — síntesis**\n{conclusion}"
             await channel.send(closing)
-            transcript.append({"author": "LLM Idea Editor", "content": closing})
+            transcript.append({"author": "LLM Project Editor", "content": closing})
             ideas_store.finish_project_discussion(discussion["id"], transcript)
         except Exception as exc:
             logger.exception("Idea discussion %s failed", discussion.get("id"))
