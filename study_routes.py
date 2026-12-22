@@ -291,6 +291,85 @@ async def study_rooms_delete_handler(request):
     return web.json_response({"ok": True})
 
 
+async def study_design_handler(request):
+    """Chat que diseña una sala: el LLM propone la ficha y la valida el servidor."""
+    from llm_client import call_openrouter_meta
+
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    message = (body.get("message") or "").strip()
+    history = body.get("history") or []
+    draft = body.get("draft") or {}
+    if not message:
+        return web.json_response({"ok": False, "error": "message requerido"}, status=400)
+
+    caps = ", ".join(sorted({c["id"] for c in _chapters()})) or "ninguno"
+    system = (
+        "Diseñas salas de estudio de KRK-9 (una app web personal). Una sala es una página "
+        "con dos secciones posibles: 'cg' (estudiar un capítulo del libro cgAlpha) y 'py' "
+        "(estudiar conceptos de Python). Cada sala tiene: name (corto, máx. 60), chapter "
+        f"(un capítulo del libro, o vacío; disponibles: {caps}), section ('cg' o 'py') y "
+        "goal (para qué la quiere el usuario, 1 frase).\n"
+        "Reglas: no inventes capítulos; si el usuario pide uno que no existe, dilo y propón "
+        "uno de los disponibles o déjalo vacío. Si falta un dato clave, pregunta (una sola "
+        "cosa a la vez) en vez de adivinar.\n"
+        "Responde SIEMPRE en este formato exacto:\n"
+        "TEXTO: <tu respuesta breve, en el idioma del usuario>\n"
+        "SALA: <JSON de una línea con las claves name, chapter, section, goal>\n"
+        "Si te falta información, pon SALA: null y pregunta.\n"
+        "Borrador actual (puede venir vacío): " + json.dumps(draft, ensure_ascii=False)
+    )
+    turns = [{"role": "system", "content": system}]
+    for h in history[-8:]:
+        role = "assistant" if h.get("role") == "assistant" else "user"
+        turns.append({"role": role, "content": str(h.get("content") or "")[:3000]})
+    turns.append({"role": "user", "content": message})
+
+    try:
+        res = await call_openrouter_meta(turns, max_tokens=700)
+    except Exception as exc:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": f"LLM: {exc}"}, status=502)
+    if not res.get("ok"):
+        return web.json_response({"ok": False, "error": res.get("error") or "sin respuesta"}, status=502)
+
+    text = res["text"] or ""
+    say_m = re.search(r"TEXTO:\s*(.*?)(?:\n\s*SALA:|$)", text, re.S)
+    room_m = re.search(r"SALA:\s*(.*)", text, re.S)
+    say = (say_m.group(1) if say_m else text).strip()
+    room, problem = None, None
+    if room_m:
+        raw = room_m.group(1).strip().strip("`")
+        if raw.lower().startswith("null") or not raw:
+            problem = "faltan datos"
+        else:
+            try:
+                prop = json.loads(raw)
+            except json.JSONDecodeError:
+                prop, problem = None, "la ficha no era JSON válido"
+            if prop is not None:
+                room, problem = _validate_draft(prop)
+    return web.json_response({"ok": True, "say": say, "room": room, "problem": problem,
+                              "provider": res.get("provider"), "model": res.get("model"),
+                              "latency_ms": res.get("latency_ms")})
+
+
+def _validate_draft(prop: Dict[str, Any]):
+    """Normaliza y valida la ficha propuesta por el LLM. Devuelve (ficha, problema)."""
+    if not isinstance(prop, dict):
+        return None, "la ficha no era un objeto"
+    name = str(prop.get("name") or "").strip()[:60]
+    if not name:
+        return None, "falta el nombre"
+    chapter = str(prop.get("chapter") or "").strip()
+    if chapter and not (_CHAPTER.match(chapter) and chapter in {c["id"] for c in _chapters()}):
+        return None, f"el capítulo {chapter} no existe"
+    section = prop.get("section") if prop.get("section") in ("cg", "py") else "cg"
+    goal = str(prop.get("goal") or "").strip()[:300]
+    return {"name": name, "chapter": chapter, "section": section, "goal": goal}, None
+
+
 async def study_create_page_handler(request):
     return web.FileResponse(str(pathlib.Path(__file__).parent / "study_create_page.html"))
 
@@ -301,6 +380,7 @@ def register_study_routes(app):
     app.router.add_get("/api/study/data", study_data_handler)
     app.router.add_get("/api/study/rooms", study_rooms_get_handler)
     app.router.add_post("/api/study/rooms", study_rooms_create_handler)
+    app.router.add_post("/api/study/design", study_design_handler)
     app.router.add_delete("/api/study/rooms/{room_id}", study_rooms_delete_handler)
     app.router.add_post("/api/study/chat", study_chat_handler)
     app.router.add_post("/api/study/run", study_run_handler)

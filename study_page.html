@@ -16,6 +16,10 @@
   header.top h1 { margin:0 0 4px; font-size:1.35rem; }
   header.top p { margin:0 0 16px; color:var(--dim); }
   .tabs { display:flex; gap:8px; margin-bottom:14px; }
+  .top { position:relative; }
+  .new-room { position:absolute; right:0; top:6px; background:#5865f2; color:#fff; text-decoration:none;
+              border-radius:8px; padding:8px 14px; font-weight:600; font-size:.9rem; }
+  .new-room:hover { background:#4752c4; }
   .tab { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:10px;
          padding:9px 16px; cursor:pointer; font-weight:600; }
   .tab.active { background:var(--blue); border-color:var(--blue); }
@@ -109,6 +113,7 @@
   <header class="top">
     <h1>📖 Sala de estudio</h1>
     <p>Estudiar cgAlpha y Python con el asistente, sin salir de KRK-9.</p>
+    <a class="new-room" href="/studying-room/new">✨ Crear sala</a>
   </header>
 
   <div class="tabs" role="tablist">
