@@ -187,6 +187,7 @@
   .fold-caret { margin-left: auto; font-size: .9rem; color: #8b95b5; padding: 0 6px; }
   .folded .fold-caret { color: #5865f2; }
   .tb-field { display: flex; flex-direction: column; }
+  #ideasToolbar .toolbar { background: none; border: none; padding: 6px 0 0; border-radius: 0; }
   .idea-card {
       background: rgba(22, 33, 62, 0.72); border: 1px solid #2a2a4a; border-radius: 12px;
       padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
@@ -618,17 +619,23 @@
     </div>
   </details>
 
-  <!-- Organize Toolbar -->
-  <section class="toolbar" id="ideasToolbar">
-    <div class="tb-field tb-search">
-      <input type="text" class="search-box" id="searchInput" placeholder="Buscar por ID, nombre o texto..."
-             list="ideaNames" autocomplete="off" oninput="renderIdeas()">
-      <datalist id="ideaNames"></datalist>
+  <!-- Organize Toolbar: buscar y ordenar ideas -->
+  <section class="card" id="ideasToolbar">
+    <div class="card-title collapsible-head" role="button" tabindex="0" aria-expanded="true"
+         onclick="togglePanel('ideasFilterBody', this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();togglePanel('ideasFilterBody', this);}">
+      <span>🔎 Buscar y ordenar ideas</span>
+      <span class="fold-caret" aria-hidden="true">⌃</span>
     </div>
-    <select id="filterProject" onchange="renderIdeas()" title="Por proyecto"></select>
-    <select id="sortMode" onchange="renderIdeas()"></select>
-    <select id="filterRel" onchange="renderIdeas()" title="Por relación"></select>
-    <button type="button" class="btn-secondary btn-sm" onclick="clearIdeaFilters()" title="Quitar filtros">✕</button>
+    <div id="ideasFilterBody" class="toolbar">
+      <div class="tb-field tb-search">
+        <input type="text" class="search-box" id="searchInput" placeholder="Buscar por ID, nombre o texto..."
+               list="ideaNames" autocomplete="off" oninput="renderIdeas()">
+        <datalist id="ideaNames"></datalist>
+      </div>
+      <select id="filterProject" onchange="renderIdeas()" title="Por proyecto"></select>
+      <select id="sortMode" onchange="renderIdeas()"></select>
+      <select id="filterRel" onchange="renderIdeas()" title="Por relación"></select>
+    </div>
   </section>
 
   <!-- Ideas List -->
@@ -1446,7 +1453,7 @@ function togglePanel(bodyId, head) {
   try { localStorage.setItem('krk9_ideas_fold_' + bodyId, open ? '1' : '0'); } catch (e) {}
 }
 function restoreFolds() {
-  ['newIdeaBody'].forEach(id => {
+  ['newIdeaBody', 'ideasFilterBody'].forEach(id => {
     if (localStorage.getItem('krk9_ideas_fold_' + id) === '1') {
       const head = document.getElementById(id)?.previousElementSibling;
       if (head) togglePanel(id, head);
