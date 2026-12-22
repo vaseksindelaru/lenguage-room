@@ -280,14 +280,12 @@ async function loadData() {
     S.data = {chapters:[], concepts:[]};
   }
   const chapters = S.data.chapters || [];
-  document.getElementById('cgEmpty').classList.toggle('hidden', chapters.length > 0);
-  if (!chapters.length) document.getElementById('cgEmpty').textContent = 'No hay capítulos con estudio.html en ~/dossiers.';
-  document.getElementById('chapterList').innerHTML = chapters.map(c => `
+  document.getElementById('chapterList').innerHTML = chapters.length ? chapters.map(c => `
     <div class="chapter-row">
       <div><span class="t"><span class="id">${esc(c.id)}</span>${esc(c.title)}</span>
         ${c.python ? '<span class="muted" style="font-size:.75rem;"> · tiene python.md</span>' : ''}</div>
       <button class="btn ghost" onclick="openChapter('${esc(c.id)}')">Abrir</button>
-    </div>`).join('');
+    </div>`).join('') : '<div class="muted">No hay capítulos con estudio.html en ~/dossiers.</div>';
   renderConcepts();
 }
 
