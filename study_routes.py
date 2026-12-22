@@ -89,7 +89,10 @@ _SYSTEM = (
     "Eres Casete, el asistente de la Sala de estudio de KRK-9. El usuario aprende Python "
     "repasando cgAlpha, un programa escrito por IA. Explica claro y corto, en el idioma "
     "del usuario, con ejemplos mínimos fuera de cgAlpha. No inventes: si el contexto no "
-    "alcanza para responder, dilo y pide el capítulo o concepto que falta."
+    "alcanza para responder, dilo y pide el capítulo o concepto que falta. "
+    "La página tiene un terminal estilo Colab donde el usuario escribe y ejecuta Python: "
+    "cuando pregunte por «esto», «el código» o «el error», se refiere a lo que hay allí, "
+    "que te llega como contexto. Da código ejecutable cuando venga al caso."
 )
 
 
@@ -104,6 +107,8 @@ async def study_chat_handler(request):
     section = body.get("section") or "python"
     chapter = body.get("chapter") or ""
     anchor = body.get("anchor") or ""
+    code = (body.get("code") or "")[:8000]
+    output = (body.get("output") or "")[:4000]
     history = body.get("history") or []
 
     if chapter and not _CHAPTER.match(chapter):
@@ -116,6 +121,13 @@ async def study_chat_handler(request):
         ctx += _python_context(chapter) + "\n\n"
     if len(ctx) > 12000:  # no llenar el prompt con el capítulo entero
         ctx = ctx[:12000] + "\n[…recortado]"
+    if code.strip():
+        ctx += ("Terminal de la página (lo que el usuario tiene escrito ahora):\n```python\n"
+                + code.strip() + "\n```\n")
+        if output.strip():
+            ctx += "Última salida al ejecutarlo:\n```\n" + output.strip() + "\n```\n"
+        else:
+            ctx += "Todavía no lo ha ejecutado (sin salida).\n"
 
     turns = [{"role": "system", "content": _SYSTEM}]
     if ctx.strip():
@@ -135,6 +147,45 @@ async def study_chat_handler(request):
     return web.json_response({"ok": True, "reply": res["text"], "provider": res.get("provider"),
                               "model": res.get("model"), "latency_ms": res.get("latency_ms"),
                               "section": section})
+
+
+async def study_run_handler(request):
+    """Ejecuta el código del terminal (mismo Python que el servidor) y devuelve la salida."""
+    import contextlib
+    import io
+    import traceback
+
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    code = body.get("code") or ""
+    if not code.strip():
+        return web.json_response({"ok": False, "error": "código vacío"}, status=400)
+    if len(code) > 20000:
+        return web.json_response({"ok": False, "error": "código demasiado largo"}, status=400)
+
+    out, err = io.StringIO(), io.StringIO()
+    ok = True
+
+    def _run():
+        ns = {"__name__": "__main__"}
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            exec(compile(code, "<terminal>", "exec"), ns)
+
+    try:
+        await asyncio.wait_for(asyncio.to_thread(_run), timeout=10)
+    except asyncio.TimeoutError:
+        return web.json_response({"ok": False, "output": out.getvalue() + err.getvalue(),
+                                  "error": "timeout: más de 10 s ejecutando"}, status=200)
+    except Exception as exc:  # noqa: BLE001
+        ok = False
+        tb = traceback.format_exc()
+        # quitar las tripas del servidor: dejar solo el marco del código del usuario
+        if 'File "<terminal>"' in tb:
+            tb = 'Traceback (most recent call last):\n' + tb[tb.index('File "<terminal>"'):]
+        err.write(tb if tb.strip().endswith(str(exc)) else f"{type(exc).__name__}: {exc}\n")
+    return web.json_response({"ok": ok, "output": out.getvalue() + err.getvalue()})
 
 
 async def study_page_handler(request):
@@ -169,4 +220,5 @@ def register_study_routes(app):
     app.router.add_get("/studying-room", study_page_handler)
     app.router.add_get("/api/study/data", study_data_handler)
     app.router.add_post("/api/study/chat", study_chat_handler)
+    app.router.add_post("/api/study/run", study_run_handler)
     app.router.add_get("/studying-room/chapter/{chapter}/{file:.*}", chapter_file_handler)
