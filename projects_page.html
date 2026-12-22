@@ -123,6 +123,10 @@
       cursor: pointer; transition: all .15s;
   }
   .pin-btn:hover { background: #5865f2; color: #fff; }
+  .pin-list { display: flex; flex-direction: column; gap: 6px; }
+  .pin-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #2a2a4a; border-radius: 8px; cursor: pointer; }
+  .pin-row:hover, .pin-row:focus { border-color: #5865f2; outline: none; background: rgba(88,101,242,.08); }
+  .pin-row .hint-text { margin-left: auto; }
   .pin-btn.pinned { background: rgba(87,242,135,0.14); border-color: rgba(87,242,135,0.35); color: #9cf5b8; }
 
   /* ─── Workspace modal ──────────────────── */
@@ -537,6 +541,17 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="pinModal">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle" style="max-width:460px;">
+    <div class="modal-header">
+      <div class="brand" id="pinModalTitle">📌 Adjuntar a un panel</div>
+      <button class="modal-close" onclick="document.getElementById('pinModal').classList.remove('open')">&times;</button>
+    </div>
+    <p class="hint-text" style="margin:0 0 8px;">Elige el panel de inicio y pulsa Enter.</p>
+    <div id="pinModalList" class="pin-list"></div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="driveBrowserModal">
   <div class="drive-modal" role="dialog" aria-modal="true" aria-labelledby="driveModalTitle">
     <div class="workspace-head">
@@ -627,11 +642,11 @@ async function renderProjects() {
   const projs = storeData.projects || [];
   document.getElementById('projectsCountBadge').textContent = String(projs.length);
   // saber qué proyectos ya están fijados en el inicio
-  let pinned = new Set();
+  let pinnedProjectRooms = {};  // project_id -> id de su sala
   try {
     const r = await fetch(`/api/rooms?user_id=${USER_ID}`);
     const data = await r.json();
-    (data.rooms || []).forEach(rm => { if (rm.type === 'projects' && rm.config?.project_id) pinned.add(rm.config.project_id); });
+    (data.rooms || []).forEach(rm => { if (rm.type === 'projects' && rm.config?.project_id) pinnedProjectRooms[rm.config.project_id] = rm.id; });
   } catch (e) {}
   const grid = document.getElementById('projectsGrid');
   // buscador + orden
@@ -653,14 +668,17 @@ async function renderProjects() {
   if (q) document.getElementById('projectsCountBadge').textContent = `${shown.length}/${projs.length}`;
   grid.innerHTML = shown.map(p => {
     const count = storeData.ideas.filter(i => i.project_id === p.id).length;
-    const isPinned = pinned.has(p.id);
+    // Adjuntado = su sala existe Y está en algún panel de inicio (o en uno que muestra todas).
+    const isPinned = pinnedProjectRooms[p.id]
+      ? homeWorkspaceList().some(w => w.rooms === null || (Array.isArray(w.rooms) && w.rooms.includes(pinnedProjectRooms[p.id])))
+      : false;
     return `
       <div class="proj-card" role="button" tabindex="0" onclick="openProjectWorkspace('${esc(p.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openProjectWorkspace('${esc(p.id)}')}">
         <div class="proj-card-head">
           <span class="proj-name">${esc(p.name)}</span>
           <span style="display:flex;gap:5px;align-items:center;">
             <span class="prio-chip" title="Prioridad (clic para subir, Alt+clic para bajar)" onclick="event.stopPropagation();changePriority('${esc(p.id)}', event.altKey ? -1 : 1)">★ ${prio(p)}</span>
-            <button type="button" class="pin-btn ${isPinned ? 'pinned' : ''}" title="${isPinned ? 'Ya está en el inicio' : 'Añadir al inicio (rooms)'}" onclick="event.stopPropagation();pinProjectToRooms('${esc(p.id)}')">📌</button>
+            <button type="button" class="pin-btn ${isPinned ? 'pinned' : ''}" title="${isPinned ? 'Ya está en el inicio (clic para elegir el panel)' : 'Adjuntar al inicio: elige el panel'}" onclick="event.stopPropagation();pinProjectToRooms('${esc(p.id)}')">📌</button>
             <span class="badge badge-proj">${esc(p.brand || p.id)}</span>
           </span>
         </div>
@@ -693,24 +711,70 @@ async function changePriority(pid, delta) {
   } catch (e) { showToast('❌ ' + e.message, true); }
 }
 
+// Paneles de inicio (espacios de la página de entrada) donde se puede adjuntar un proyecto.
+function homeWorkspaceList() {
+  try {
+    const d = JSON.parse(localStorage.getItem('krk9_home_workspaces') || 'null');
+    if (d && Array.isArray(d.list) && d.list.length) return d.list;
+  } catch (e) {}
+  return [{ id: 'default', name: 'Inicio principal', rooms: null }];
+}
+
+let pinModalProjectId = null;
 async function pinProjectToRooms(pid) {
   const project = storeData.projects.find(p => p.id === pid);
   if (!project) return;
+  // ¿En qué paneles ya está?
+  let ubicado = [];
   try {
-    const r = await fetch(`/api/rooms?user_id=${USER_ID}`);
-    const data = await r.json();
-    if ((data.rooms || []).some(x => x.type === 'projects' && x.config?.project_id === pid)) {
-      showToast('📌 Este proyecto ya está en el inicio');
-      return;
+    const data = await (await fetch(`/api/rooms?user_id=${USER_ID}`)).json();
+    const roomIds = new Set((data.rooms || []).filter(x => x.type === 'projects' && x.config?.project_id === pid).map(x => x.id));
+    ubicado = homeWorkspaceList().filter(w => w.rooms === null || (Array.isArray(w.rooms) && w.rooms.some(id => roomIds.has(id)))).map(w => w.name);
+  } catch (e) {}
+  pinModalProjectId = pid;
+  const paneles = homeWorkspaceList();
+  document.getElementById('pinModalTitle').textContent = `📌 Adjuntar «${project.name}» a un panel`;
+  document.getElementById('pinModalList').innerHTML = paneles.map((w, idx) => `
+    <label class="pin-row" tabindex="0" data-idx="${idx}"
+           onkeydown="if(event.key==='Enter'){event.preventDefault();this.querySelector('input').click();confirmProjectPin(this.dataset.idx);}">
+      <input type="radio" name="pinPanel" value="${esc(w.id)}" ${idx === 0 ? 'checked' : ''}>
+      <span>${esc(w.name)}</span>
+      <span class="hint-text">${w.rooms === null ? 'todas las salas' : (w.rooms || []).length + ' salas'}</span>
+      ${ubicado.includes(w.name) ? '<span class="badge">ya está</span>' : ''}
+    </label>`).join('');
+  document.getElementById('pinModal').classList.add('open');
+  setTimeout(() => document.querySelector('#pinModalList .pin-row')?.focus(), 50);
+}
+
+async function confirmProjectPin(idx) {
+  const pid = pinModalProjectId;
+  const project = storeData.projects.find(p => p.id === pid);
+  const chosen = document.querySelector(`#pinModalList .pin-row[data-idx="${idx}"] input`)?.value;
+  if (!pid || !project || !chosen) return;
+  try {
+    // 1) la sala del proyecto (si no existe)
+    const data = await (await fetch(`/api/rooms?user_id=${USER_ID}`)).json();
+    let room = (data.rooms || []).find(x => x.type === 'projects' && x.config?.project_id === pid);
+    if (!room) {
+      const resp = await fetch('/api/rooms', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: USER_ID, room_type: 'projects', name: project.name, config: { project_id: pid } }),
+      });
+      const res = await resp.json();
+      if (!res.success) throw new Error(res.error || 'No se pudo crear la sala');
+      room = res.room;
     }
-    const resp = await fetch('/api/rooms', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user_id: USER_ID, room_type: 'projects', name: project.name, config: { project_id: pid } }),
-    });
-    const res = await resp.json();
-    if (res.success) { showToast('📌 Proyecto añadido al inicio'); renderProjects(); }
-    else showToast('❌ ' + (res.error || 'Error'), true);
+    // 2) meterla en el panel elegido
+    const list = homeWorkspaceList();
+    const w = list.find(x => x.id === chosen);
+    if (!w) throw new Error('Panel no encontrado');
+    if (Array.isArray(w.rooms)) {
+      if (!w.rooms.includes(room.id)) w.rooms.push(room.id);
+    } // rooms null = todas las salas: ya aparece
+    localStorage.setItem('krk9_home_workspaces', JSON.stringify({ list }));
+    document.getElementById('pinModal').classList.remove('open');
+    showToast(`📌 «${project.name}» adjuntado al panel «${w.name}»`);
+    renderProjects();
   } catch (e) { showToast('❌ ' + e.message, true); }
 }
 
