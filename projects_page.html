@@ -503,7 +503,7 @@
         <div class="project-ideas" id="projectIdeas"></div>
       </section>
       <section class="project-pane">
-        <div class="card-title"><span>🤖 LLM Idea Editor</span><span class="badge" id="projectChatLang">ES</span></div>
+        <div class="card-title"><span>🤖 LLM Project Editor</span><span class="badge" id="projectChatLang">ES</span></div>
         <p class="hint-text" style="margin-bottom:8px;">Consulta el proyecto con las fuentes adjuntas como contexto.</p>
         <div class="chat-messages project-chat" id="projectChatMessages"></div>
         <div class="chat-input-row" style="margin-top:8px;">
@@ -792,7 +792,7 @@ function renderProjectChat(history) {
   const box = document.getElementById('projectChatMessages');
   box.innerHTML = history.length ? history.map(m => `
     <div class="chat-msg ${m.role === 'user' ? 'user' : 'assistant'}">
-      <div class="role">${m.role === 'user' ? 'Tú' : 'LLM Idea Editor'}</div><div>${esc(m.content)}</div>
+      <div class="role">${m.role === 'user' ? 'Tú' : 'LLM Project Editor'}</div><div>${esc(m.content)}</div>
     </div>`).join('') : '<div class="hint-text">Pregunta al editor sobre el proyecto, sus fuentes o la siguiente decisión.</div>';
   box.scrollTop = box.scrollHeight;
 }
@@ -1429,7 +1429,7 @@ async function startDiscordDiscussion() {
   const question = document.getElementById('discussionQuestion').value.trim();
   if (!selectedDiscussionAgents.size) { showToast('Selecciona al menos un experto', true); return; }
   try {
-    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/discussions`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question, invited_agents:[...selectedDiscussionAgents], initiator:'LLM Idea Editor'})});
+    const r = await fetch(`/api/ideas/projects/${encodeURIComponent(activeProjectId)}/discussions`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question, invited_agents:[...selectedDiscussionAgents], initiator:'LLM Project Editor'})});
     const d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || 'No se pudo iniciar la discusión');
     storeData.discussions.push(d.discussion); renderDiscussionStatus();
     showToast('✅ Discusión enviada al canal de Discord');
