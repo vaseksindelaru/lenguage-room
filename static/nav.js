@@ -157,7 +157,13 @@
             /* los cuatro botones pequeños del dock, del mismo tamaño */
             .krk9-dock > * { box-sizing: border-box; width: 34px; height: 23px; padding: 0;
                 display: flex; align-items: center; justify-content: center;
-                font-size: .8rem; line-height: 1; border-radius: 8px; }
+                font-size: .8rem; line-height: 1; border-radius: 8px;
+                background: rgba(42, 46, 84, 0.85); color: #d6ddfa;
+                border: 1px solid #3c4678;
+                box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 1px 2px rgba(0,0,0,.25);
+                transition: all .15s; }
+            .krk9-dock > *:hover { background: #3f4880; color: #fff; border-color: #5865f2; }
+            .krk9-dock .krk9-bell { text-decoration: none; }
             .krk9-dock .krk9-nav-toggle { padding: 0; font-size: .72rem; }
             .krk9-bell {
                 position: relative; text-align: center; text-decoration: none;
