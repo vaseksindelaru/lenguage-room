@@ -202,10 +202,12 @@
   #ideasPanelRow #ideasToolbar { flex: 2 1 320px; }
   #ideasPanelRow .card-title { margin-bottom: 8px; }
   @media (max-width: 1100px) { .panel-row { flex-direction: column; } .panel-row > .card { width: 100%; } }
-  #ideasToolbar { padding: 10px 14px; }
-  #ideasToolbar .card-title { margin-bottom: 6px; }
-  #ideasToolbar .toolbar { background: none; border: none; padding: 0; border-radius: 0; gap: 8px; }
-  #ideasToolbar .toolbar input, #ideasToolbar .toolbar select { height: 32px; font-size: .84rem; }
+  #ideasToolbar { padding: 8px 12px; }
+  #ideasToolbar .toolbar { background: none; border: none; padding: 0; border-radius: 0; gap: 8px; align-items: center; flex-wrap: nowrap; overflow-x: auto; }
+  #ideasToolbar .toolbar input, #ideasToolbar .toolbar select { height: 32px; font-size: .84rem; padding: 4px 8px; line-height: 1.4; }
+  #ideasToolbar .toolbar > select { flex: 0 0 auto; min-width: 210px; max-width: 280px; }
+  #ideasToolbar .tb-search { flex: 1 1 auto; min-width: 160px; }
+  #ideasToolbar .panel-close { flex: 0 0 auto; }
   #ideasToolbar .toolbar > * { min-width: 0; }
   #ideasToolbar .tb-search { flex: 1 1 260px; }
   #ideasToolbar select { flex: 0 1 auto; }
@@ -652,10 +654,6 @@
 
   <!-- Organize Toolbar: buscar y ordenar ideas -->
   <section class="card" id="ideasToolbar" hidden>
-    <div class="card-title">
-      <span>🔎 Buscar y ordenar ideas</span>
-      <button type="button" class="panel-close" title="Cerrar" onclick="toggleIdeaPanel('ideasToolbar')">✕</button>
-    </div>
     <div id="ideasFilterBody" class="toolbar">
       <div class="tb-field tb-search">
         <input type="text" class="search-box" id="searchInput" placeholder="Buscar por ID, nombre o texto..."
@@ -665,6 +663,7 @@
       <select id="filterProject" onchange="renderIdeas()" title="Por proyecto"></select>
       <select id="sortMode" onchange="renderIdeas()"></select>
       <select id="filterRel" onchange="renderIdeas()" title="Por relación"></select>
+      <button type="button" class="panel-close" title="Cerrar" onclick="toggleIdeaPanel('ideasToolbar')">✕</button>
     </div>
   </section>
 
@@ -1445,9 +1444,9 @@ function applyTranslations() {
     <option value="stars">${t('sortStars')}</option>
     <option value="date_desc">${t('sortDateDesc')}</option>
     <option value="date_asc">${t('sortDateAsc')}</option>
-    <option value="az">Orden: A-Z</option>
-    <option value="rel_proj">Orden: relación con proyectos</option>
-    <option value="rel_idea">Orden: relación con ideas</option>
+    <option value="az">A-Z</option>
+    <option value="rel_proj">Rel. proyectos</option>
+    <option value="rel_idea">Rel. ideas</option>
   `;
   sortMode.value = prevSort;
 
@@ -1465,7 +1464,7 @@ function applyTranslations() {
   // abanico de relación
   const fr = document.getElementById('filterRel');
   const prevFr = fr.value;
-  fr.innerHTML = `<option value="">Relación: todas</option>
+  fr.innerHTML = `<option value="">Todas: relación</option>
     <option value="proj">Con proyectos</option>
     <option value="idea">Con ideas</option>
     <option value="none">Sin relaciones</option>`;
