@@ -15,6 +15,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import uuid
 from typing import Any, Dict, List
@@ -888,6 +889,24 @@ async def study_complete_handler(request):
                 continue
             seen.add(n.name)
             items.append(n.name)
+        if not items:
+            # `json.du` sin haber escrito `import json`: si lo de antes del punto es un
+            # módulo real, se analiza como si ya estuviera importado (una línea más).
+            m = re.search(r"([A-Za-z_]\w*)\.\w*$", lines[line - 1][:column])
+            if m:
+                base = m.group(1)
+                try:
+                    import importlib.util
+                    known = base in sys.modules or importlib.util.find_spec(base) is not None
+                except Exception:
+                    known = False
+                if known:
+                    names = jedi.Script(f"import {base}\n" + code).complete(line + 1, column)
+                    for n in names[:40]:
+                        if n.name in seen or n.name.startswith("__"):
+                            continue
+                        seen.add(n.name)
+                        items.append(n.name)
         return web.json_response({"ok": True, "items": items})
     except Exception as exc:  # jedi nunca debe tumbar el terminal
         return web.json_response({"ok": False, "error": str(exc)[:200], "items": []})
