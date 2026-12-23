@@ -210,11 +210,31 @@ def _find_chat(room: Dict[str, Any], chat_id: str) -> Dict[str, Any]:
 
 
 _SESSION_ROOMS: Dict[str, Dict[str, Any]] = {}
+# Las salas fijas (cgalpha, python) no tienen ficha en study_rooms.json, pero su
+# estado (charlas, prompt, código…) también se guarda en disco: así no se pierde
+# al reiniciar el servidor, no solo el navegador.
+BUILTIN_STORE = pathlib.Path.home() / ".english-bot" / "study_builtin.json"
+
+
+def _load_builtin() -> Dict[str, Any]:
+    try:
+        d = json.loads(BUILTIN_STORE.read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _save_builtin() -> None:
+    BUILTIN_STORE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = BUILTIN_STORE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(_SESSION_ROOMS, ensure_ascii=False, indent=2))
+    tmp.replace(BUILTIN_STORE)
 
 
 def _save_room(room: Dict[str, Any]) -> None:
     if room.get("builtin"):
-        _SESSION_ROOMS[room["id"]] = dict(room)   # las fijas viven en memoria
+        _SESSION_ROOMS[room["id"]] = dict(room)   # las fijas: memoria + disco
+        _save_builtin()
         return
     data = _load_rooms()
     for n, r in enumerate(data["rooms"]):
@@ -227,8 +247,12 @@ def _save_room(room: Dict[str, Any]) -> None:
 
 
 def _session_room(room: Dict[str, Any]) -> Dict[str, Any]:
-    """Las salas fijas no están en disco: su estado de chat vive en memoria."""
+    """Las salas fijas tienen su estado aparte: se cargan de disco la primera vez."""
     if room.get("builtin"):
+        if room["id"] not in _SESSION_ROOMS:
+            saved = _load_builtin().get(room["id"])
+            if saved:
+                _SESSION_ROOMS[room["id"]] = saved
         return dict(_SESSION_ROOMS.get(room["id"]) or room)
     return dict(room)
 
@@ -493,6 +517,7 @@ async def study_room_handler(request):
     room = next((r for r in _all_rooms() if r["id"] == request.match_info["room_id"]), None)
     if room is None:
         return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+    room = _session_room(room)   # las fijas, con lo guardado (charlas, prompt…)
     return web.json_response({"ok": True, "room": room})
 
 

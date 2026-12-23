@@ -581,6 +581,55 @@ function moveLine(cm, dir) {
 // --- programas guardados: el terminal es también un editor de archivos ---
 const FILES = { list: [], dirty: {} };
 
+// --- autoguardado: el terminal escribe en localStorage mientras escribes ---
+// Lo escrito en el terminal de cada rama se conserva aunque se abandone o se
+// reinicie la página: al volver, todo está como se dejó (no hay que recargarlo).
+const AUTOSAVE_MS = 400;
+const _autoTimers = {};
+
+function autoKey(i) { return 'krk9_study_code_' + ((S.room && S.room.id) || '') + '_' + i; }
+
+function autosaveCode(i) {
+  clearTimeout(_autoTimers[i]);
+  _autoTimers[i] = setTimeout(() => flushCode(i), AUTOSAVE_MS);
+}
+
+function flushCode(i) {
+  clearTimeout(_autoTimers[i]);
+  const ed = S.editors['t' + i + 'Code'];
+  if (!ed) return;
+  const v = ed.getValue();
+  try { localStorage.setItem(autoKey(i), v); } catch (e) {
+    // sin espacio: se guarda solo la primera mitad para no perderlo todo
+    try { localStorage.setItem(autoKey(i), v.slice(0, Math.floor(v.length / 2))); } catch (err) {}
+  }
+}
+
+// Al salir de la página se escribe lo que quedara pendiente del antirrebote.
+window.addEventListener('pagehide', () => Object.keys(_autoTimers).forEach(flushCode));
+window.addEventListener('beforeunload', () => Object.keys(_autoTimers).forEach(flushCode));
+
+function restoreTerminal(i) {
+  const saved = localStorage.getItem(autoKey(i));
+  if (saved == null) return;
+  const ed = S.editors['t' + i + 'Code'];
+  const pos = localStorage.getItem(autoKey(i) + '_pos');   // leer ANTES: setValue dispara change
+  if (ed && !ed.getValue()) { ed.setValue(saved); ed.clearHistory(); }
+  if (ed && pos) {
+    try { const c = JSON.parse(pos); ed.setCursor({line: Math.min(c.line, ed.lineCount() - 1), ch: c.ch}); } catch (e) {}
+  }
+  const name = localStorage.getItem(autoKey(i) + '_name');
+  const nameEl = document.getElementById('fileName' + i);
+  if (name && nameEl) nameEl.value = name;
+}
+
+function saveCursor(i) {
+  const ed = S.editors['t' + i + 'Code'];
+  if (!ed) return;
+  const c = ed.getCursor();
+  try { localStorage.setItem(autoKey(i) + '_pos', JSON.stringify(c)); } catch (e) {}
+}
+
 function markDirty(i) {
   const name = document.getElementById('fileName' + i);
   if (!name) return;
@@ -589,6 +638,8 @@ function markDirty(i) {
   if (b) b.classList.add('dirty');
   const st = document.getElementById('fileStatus' + i);
   if (st) st.textContent = 'sin guardar';
+  autosaveCode(i);
+  saveCursor(i);
 }
 
 function clearDirty(i, msg) {
@@ -673,7 +724,23 @@ function codeValue(i) {
 function setCode(i, v) {
   const ed = S.editors['t' + i + 'Code'];
   if (ed) ed.setValue(v); else document.getElementById('t' + i + 'Code').value = v;
+  try { localStorage.setItem(autoKey(i), v); } catch (e) {}
 }
+
+// El borrador del chat también sobrevive: escribe un mensaje largo, cierra y vuelve.
+(function autosaveChatInput() {
+  const ta = document.getElementById('chatInput');
+  const key = () => 'krk9_study_chatdraft_' + ((S.room && S.room.id) || '');
+  ta.addEventListener('input', () => {
+    try { localStorage.setItem(key(), ta.value); } catch (e) {}
+  });
+  const restore = () => {
+    if (!S.room) return;
+    try { ta.value = localStorage.getItem(key()) || ''; } catch (e) {}
+    ta.dispatchEvent(new Event('input'));
+  };
+  S.restoreChatDraft = restore;
+})();
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -699,8 +766,28 @@ async function loadData() {
     catch (e) { PROMPT_DEFAULT = ''; }
   }
   renderHome();
-  const id = new URLSearchParams(location.search).get('room');
-  if (id) openRoom(id);
+  const params = new URLSearchParams(location.search);
+  const id = params.get('room');
+  if (id) { openRoom(id); return; }
+  // Vuelve donde lo dejaste: la última sala abierta (salvo si se pidió el inicio con ?home=1).
+  if (!params.get('home')) {
+    const last = lastSession();
+    if (last && last.room) {
+      location.replace('/studying-room?room=' + encodeURIComponent(last.room) + '&b=' + (last.branch || 0));
+    }
+  }
+}
+
+// Lo último que se tenía abierto, para devolver al usuario exactamente ahí.
+function lastSession() {
+  try { return JSON.parse(localStorage.getItem('krk9_study_session') || 'null'); } catch (e) { return null; }
+}
+
+function saveSession(branch) {
+  if (!S.room) return;
+  const b = branch == null ? S.branch : branch;
+  try { localStorage.setItem('krk9_study_session', JSON.stringify({room: S.room.id, branch: b, at: Date.now()})); } catch (e) {}
+  try { history.replaceState(null, '', '/studying-room?room=' + encodeURIComponent(S.room.id) + '&b=' + b); } catch (e) {}
 }
 
 function renderHome() {
@@ -842,6 +929,8 @@ async function openRoom(id) {
   renderChat(room);
   const b = parseInt(new URLSearchParams(location.search).get('b') || '0', 10);
   selectBranch(Number.isFinite(b) && b < room.branches.length ? b : 0);
+  if (S.restoreChatDraft) S.restoreChatDraft();
+  saveSession();
 }
 
 function renderCrumb(room) {
@@ -1163,6 +1252,7 @@ function renderCourse(room) {
       <label for="st-${i}">${esc(s)}<span class="saved" id="st-saved-${i}">${done.includes(s) ? ' · guardado' : ''}</span></label>
     </li>`).join('');
   restoreFolds();
+  restoreCourseState();
 }
 
 function toggleCourse() {
@@ -1170,18 +1260,37 @@ function toggleCourse() {
   body.classList.toggle('hidden');
   // Abierto: la flecha apunta arriba (al pulsar se oculta). Cerrado: abajo.
   document.getElementById('courseCaret').textContent = body.classList.contains('hidden') ? '⌄' : '⌃';
+  try { localStorage.setItem('krk9_study_course', body.classList.contains('hidden') ? '0' : '1'); } catch (e) {}
+}
+
+// Al abrir la sala, el curso queda como se dejó (abierto o cerrado).
+function restoreCourseState() {
+  const want = localStorage.getItem('krk9_study_course');
+  if (want === null) return;
+  const body = document.getElementById('courseBody');
+  const open = want === '1';
+  body.classList.toggle('hidden', !open);
+  document.getElementById('courseCaret').textContent = open ? '⌃' : '⌄';
+  document.getElementById('courseText').hidden = localStorage.getItem('krk9_study_course_text') !== '1';
+  document.getElementById('materialToggle').textContent =
+    document.getElementById('courseText').hidden ? '📖 Texto original' : '📖 Ocultar texto';
+  document.getElementById('courseTasks').hidden = localStorage.getItem('krk9_study_course_tasks') !== '1';
+  document.getElementById('tasksToggle').textContent =
+    document.getElementById('courseTasks').hidden ? '📝 Tareas' : '📝 Ocultar tareas';
 }
 
 function toggleCourseText(btn) {
   const el = document.getElementById('courseText');
   el.hidden = !el.hidden;
   btn.textContent = el.hidden ? '📖 Texto original' : '📖 Ocultar texto';
+  try { localStorage.setItem('krk9_study_course_text', el.hidden ? '0' : '1'); } catch (e) {}
 }
 
 function toggleCourseTasks(btn) {
   const el = document.getElementById('courseTasks');
   el.hidden = !el.hidden;
   btn.textContent = el.hidden ? '📝 Tareas' : '📝 Ocultar tareas';
+  try { localStorage.setItem('krk9_study_course_tasks', el.hidden ? '0' : '1'); } catch (e) {}
 }
 
 async function markStep(i, done) {
@@ -1333,6 +1442,7 @@ function renderBranches(room) {
 function selectBranch(i) {
   const room = S.room;
   S.branch = i;
+  saveSession(i);
   room.branches.forEach((b, j) => {
     document.getElementById('br-' + j).classList.toggle('hidden', j !== i);
     const tab = document.getElementById('tab-' + j);
@@ -1343,6 +1453,7 @@ function selectBranch(i) {
     S.inited[i] = true;
     makeEditor(i);
     applyFileBar(i);
+    restoreTerminal(i);
     if (b.kind === 'cg') renderChapters(i);
     if (b.kind === 'py') renderConcepts(i);
   }
@@ -1590,6 +1701,7 @@ async function sendChat(ev) {
   if (!text) return;
   input.value = '';
   input.dispatchEvent(new Event('input'));   // el campo vuelve a su altura mínima
+  try { localStorage.setItem('krk9_study_chatdraft_' + ((S.room && S.room.id) || ''), ''); } catch (e) {}
   addMsg('user', text);
   const chat = activeChat();
   if (chat) chat.messages.push({role:'user', content:text});
