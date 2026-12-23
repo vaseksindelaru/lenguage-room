@@ -61,6 +61,7 @@
   .progress-row .bar { flex:1; height:7px; border-radius:99px; background:var(--panel2); overflow:hidden; }
   .progress-row .bar i { display:block; height:100%; background:var(--green); width:0; }
   .content-tools { display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
+  .card-head .speak { margin-left:auto; }
   .course-head .bar { flex:1; min-width:120px; height:7px; border-radius:99px; background:var(--panel2); overflow:hidden; }
   .course-head .bar i { display:block; height:100%; background:var(--green); width:0; }
   .course-body { margin-top:10px; }
@@ -220,9 +221,6 @@
 
     <div class="grid">
       <div id="contentCol">
-        <div class="content-tools" id="contentTools">
-          <button class="speak" id="listenLesson" onclick="listenLesson(this)">🔊 Listen to the lesson</button>
-        </div>
         <div id="branchPanels"></div>
       </div>
       <div class="chat-box" id="chatBox">
@@ -588,10 +586,12 @@ function terminalHtml(i, placeholder) {
 
 function branchHtml(b, i) {
   const fold = (id) => `<button class="fold" data-fold="${id}" onclick="foldBox('${id}', this)" aria-expanded="true" title="Ocultar este panel">⌃</button>`;
+  // escuchar el curso vive dentro del panel de contenido, junto a su cabecera
+  const listen = `<button class="speak" id="listenLesson" onclick="listenLesson(this)">🔊 Listen to the lesson</button>`;
   if (b.kind === 'cg') {
     return `<div class="card" id="card${i}">
       <div class="card-head"><h2>Capítulo del libro</h2>
-        <span style="display:flex;gap:6px;">${fold('card' + i)}</span></div>
+        <span style="display:flex;gap:6px;align-items:center;">${listen}${fold('card' + i)}</span></div>
       <div id="chList${i}"></div>
       <div class="frame-box hidden" id="frameBox${i}"><iframe id="frame${i}" title="estudio del capítulo"></iframe></div>
       ${terminalHtml(i, "# prueba el código del capítulo aquí\\nprint('hola')")}
@@ -600,7 +600,7 @@ function branchHtml(b, i) {
   if (b.kind === 'py') {
     return `<div class="card" id="card${i}">
       <div class="card-head"><h2>Conceptos de Python <span class="muted" style="font-weight:400;font-size:.8rem;">· registro acumulado</span></h2>
-        <span style="display:flex;gap:6px;">${fold('card' + i)}</span></div>
+        <span style="display:flex;gap:6px;align-items:center;">${listen}${fold('card' + i)}</span></div>
       <div id="csBox${i}">
         <input class="py-search" id="pySearch${i}" placeholder="Buscar concepto…" oninput="renderConcepts(${i})">
         <div class="concept-list" id="conceptList${i}"></div>
@@ -618,7 +618,7 @@ function branchHtml(b, i) {
   if (b.kind === 'sandbox') {
     return `<div class="card" id="card${i}">
       <div class="card-head"><h2>🧪 Sandbox</h2><span style="display:flex;gap:6px;align-items:center;">
-        <span class="muted" style="font-size:.78rem;">terminal libre</span>${fold('card' + i)}</span></div>
+        <span class="muted" style="font-size:.78rem;">terminal libre</span>${listen}${fold('card' + i)}</span></div>
       <p class="muted" style="margin:0;">Prueba aquí lo que quieras: no hay material asociado.</p>
       ${terminalHtml(i, "# código libre\\n")}
     </div>`;
@@ -626,7 +626,7 @@ function branchHtml(b, i) {
   return `<div class="card" id="card${i}">
     <div class="card-head"><h2 id="cuTitle${i}">${esc(b.name || 'Material propio')}</h2>
       <span style="display:flex;gap:6px;align-items:center;">
-        <span class="muted" style="font-size:.78rem;">tu material · el asistente lo lee</span>${fold('card' + i)}</span></div>
+        <span class="muted" style="font-size:.78rem;">tu material · el asistente lo lee</span>${listen}${fold('card' + i)}</span></div>
     <textarea id="cuMaterial${i}" class="material" spellcheck="false"
               placeholder="Pega aquí tu material: vocabulario, apuntes, frases…"></textarea>
     <div class="material-actions">
