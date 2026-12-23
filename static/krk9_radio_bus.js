@@ -42,30 +42,8 @@
         if (!bc) return null;
         if (isOpen()) return win;
         // Ventana pequeña y fija; debe abrirse dentro de un clic del usuario.
-        win = window.open('/radio-bg', WIN_NAME, 'width=340,height=110,menubar=no,toolbar=no,location=no,status=no');
+        win = window.open('/radio-bg', WIN_NAME, 'width=400,height=150,menubar=no,toolbar=no,location=no,status=no');
         return win;
-    }
-    function closeWindow() {
-        try {
-            // Si esta página no abrió la ventana (p. ej. tras recargar /radio),
-            // no hay referencia: se recupera por su nombre sin abrir una nueva.
-            if (!win || win.closed) win = window.open('', WIN_NAME);
-            if (win && !win.closed && win.location && String(win.location.href).includes('/radio-bg')) win.close();
-        } catch (e) {}
-        win = null; available = false; last = null;
-    }
-    /** Recarga la ventana de fondo abierta con la versión actual del servidor.
-     *  No se puede cerrar (el navegador solo deja cerrar ventanas que abrió
-     *  este mismo documento), pero sí navegarla: es la misma ventana, con el
-     *  HTML nuevo. Devuelve true si se encontró. */
-    function refreshWindow() {
-        try {
-            if (!win || win.closed) win = window.open('', WIN_NAME);
-            if (!win || win.closed) return false;
-            win.location.href = '/radio-bg?refresh=' + Date.now();
-            available = false; last = null;
-            return true;
-        } catch (e) { return false; }
     }
     function send(cmd) {
         if (!bc) return false;
@@ -82,7 +60,7 @@
     }
 
     window.KRK9RadioBus = {
-        ensure, send, onState, closeWindow, refreshWindow,
+        ensure, send, onState,
         get available() { return available; },
         get last() { return last; },
     };

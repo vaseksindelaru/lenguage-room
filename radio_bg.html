@@ -88,7 +88,7 @@ function paint() {
 }
 function publish() {
   const msg = { type: 'state', track: current, playing, muted, index,
-                uiVersion: UI_VERSION, at: Date.now() };
+                at: Date.now() };
   if (bc) bc.postMessage(msg);
 }
 async function report(body) {
