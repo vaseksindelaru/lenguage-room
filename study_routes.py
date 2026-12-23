@@ -10,8 +10,13 @@
 import asyncio
 import html as html_lib
 import json
+import os
 import pathlib
 import re
+import shutil
+import subprocess
+import tempfile
+import uuid
 from typing import Any, Dict, List
 
 from aiohttp import web
@@ -456,6 +461,65 @@ async def study_room_progress_handler(request):
     return web.json_response({"ok": True, "room": room, "library_item": item_id})
 
 
+async def study_tts_handler(request):
+    """POST {text} → audio (mp3) que LEE SOLO la prosa.
+
+    Quita bloques e inline code, ids, rutas y hashes antes de hablar, para
+    aprender inglés escuchando sin que se lea el código.
+    """
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    text = (body.get("text") or "")[:8000]
+    prose = _prose_only(text)
+    if not prose.strip():
+        return web.json_response({"ok": False, "error": "No hay prosa que leer"}, status=400)
+    rate = str(body.get("rate") or "+0%")
+    if not re.match(r"^[+-]\d{1,3}%$", rate):
+        rate = "+0%"
+    voice = os.environ.get("KRK9_TTS_VOICE", "en-US-AriaNeural")
+    # el edge-tts del venv de voz es el actualizado; el wrapper viejo de ~/.local/bin da 403
+    edge = os.environ.get("KRK9_EDGE_TTS") or str(
+        pathlib.Path.home() / ".local" / "voice-venv" / "bin" / "edge-tts")
+    if not pathlib.Path(edge).exists():
+        return web.json_response({"ok": False, "error": "edge-tts no está instalado"}, status=503)
+    data, err = b"", ""
+    for attempt in range(3):
+        with tempfile.TemporaryDirectory() as td:
+            out = pathlib.Path(td) / "voz.mp3"
+            try:
+                proc = subprocess.run([edge, "--voice", voice, "--rate", rate, "--text", prose[:1500],
+                                       "--write-media", str(out)], capture_output=True, timeout=90)
+            except (subprocess.SubprocessError, OSError) as exc:
+                err = str(exc)
+                continue
+            if proc.returncode == 0 and out.exists() and out.stat().st_size > 0:
+                data = out.read_bytes()
+                break
+            err = (proc.stderr or b"").decode("utf-8", "replace")[-200:] or f"exit {proc.returncode}"
+        await asyncio.sleep(1 + attempt)
+    if not data:
+        return web.json_response({"ok": False, "error": f"TTS no disponible ahora ({err.strip()})"},
+                                 status=502)
+    return web.Response(body=data, content_type="audio/mpeg",
+                        headers={"Cache-Control": "no-store"})
+
+
+def _prose_only(text: str) -> str:
+    """Deja solo la prosa: sin bloques de código, inline code, ids ni rutas."""
+    t = re.sub(r"```.*?```", " ", text, flags=re.S)          # bloques de código
+    t = re.sub(r"`[^`]*`", " ", t)                            # inline code
+    t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", t)            # enlaces markdown → su texto
+    t = re.sub(r"https?://\S+", " ", t)                       # URLs
+    t = re.sub(r"\b[A-Z]{2,}-\d{3,}\b", " ", t)               # IDs tipo ID-005, lib-0016
+    t = re.sub(r"\b(?:sr|b|lib)-[0-9a-f]{6,}\b", " ", t)
+    t = re.sub(r"\b[0-9a-f]{12,}\b", " ", t)                  # hashes
+    t = re.sub(r"(?<![\w/])(?:~|/)[\w./-]{2,}", " ", t)       # rutas
+    t = re.sub(r"[#*_>|]{1,}", " ", t)                        # marcas markdown
+    return re.sub(r"[ \t]{2,}", " ", t).strip()
+
+
 async def study_create_page_handler(request):
     return web.FileResponse(str(pathlib.Path(__file__).parent / "study_create_page.html"))
 
@@ -467,6 +531,7 @@ def register_study_routes(app):
     app.router.add_get("/api/study/rooms", study_rooms_get_handler)
     app.router.add_post("/api/study/rooms", study_rooms_create_handler)
     app.router.add_post("/api/study/design", study_design_handler)
+    app.router.add_post("/api/study/tts", study_tts_handler)
     app.router.add_delete("/api/study/rooms/{room_id}", study_rooms_delete_handler)
     app.router.add_post("/api/study/rooms/{room_id}/progress", study_room_progress_handler)
     app.router.add_post("/api/study/chat", study_chat_handler)

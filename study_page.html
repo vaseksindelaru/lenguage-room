@@ -40,6 +40,10 @@
   .yt { display:inline-flex; align-items:center; gap:7px; margin-top:6px; padding:6px 11px;
         border:1px solid var(--line); border-radius:999px; color:var(--txt); text-decoration:none; font-size:.85rem; }
   .yt:hover { border-color:var(--red); }
+  .speak { display:block; margin-top:7px; background:transparent; border:1px solid var(--line); color:var(--dim);
+           border-radius:999px; padding:3px 10px; font-size:.75rem; cursor:pointer; }
+  .speak:hover { border-color:var(--blue); color:var(--txt); }
+  .speak:disabled { opacity:.6; cursor:default; }
   .grid { display:grid; grid-template-columns: 1fr 380px; gap:14px; align-items:start; }
   @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; }
@@ -210,12 +214,13 @@
       <!-- curso propio de la sala: pasos con avance guardado -->
       <div class="card hidden" id="sec-steps">
         <div class="card-head">
-          <h2>🗺 Curso</h2>
+          <h2>🗺 Course</h2>
           <span class="muted steps-head-progress" id="stepsProgress"></span>
         </div>
-        <a class="yt hidden" id="ytLink" target="_blank" rel="noopener">▶ fuente del curso</a>
+        <a class="yt hidden" id="ytLink" target="_blank" rel="noopener">▶ course source</a>
+        <button class="speak" id="listenLesson" onclick="listenLesson(this)">🔊 Listen to the lesson</button>
         <ul class="steps" id="stepsList"></ul>
-        <p class="muted" style="font-size:.78rem;margin:10px 0 0;">Cada paso marcado se guarda en la sala y se escribe en wiki-llm (Library).</p>
+        <p class="muted" style="font-size:.78rem;margin:10px 0 0;">Every checked step is saved in the room and written to wiki-llm (Library).</p>
       </div>
     </div>
 
@@ -327,15 +332,15 @@ function loadSteps(room) {
   const steps = room.steps || [];
   box.classList.toggle('hidden', !steps.length);
   const done = steps.filter(s => (room.done || []).includes(s));
-  document.getElementById('stepsProgress').textContent = steps.length ? `${done.length} de ${steps.length} pasos` : '';
+  document.getElementById('stepsProgress').textContent = steps.length ? `${done.length} of ${steps.length} steps` : '';
   const yt = document.getElementById('ytLink');
   const ytUrl = (room.material || '').match(/https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/){1}([A-Za-z0-9_-]{6,})/);
   yt.hidden = !ytUrl;
-  if (ytUrl) { yt.href = ytUrl[0]; yt.textContent = '▶ fuente del curso (YouTube)'; }
+  if (ytUrl) { yt.href = ytUrl[0]; yt.textContent = '▶ course source (YouTube)'; }
   list.innerHTML = steps.map((s, i) => `
     <li class="${done.includes(s) ? 'done' : ''}">
       <input type="checkbox" id="st-${i}" ${done.includes(s) ? 'checked' : ''} onchange="markStep(${i}, this.checked)">
-      <label for="st-${i}">${esc(s)}<span class="saved" id="st-saved-${i}">${done.includes(s) ? ' · guardado' : ''}</span></label>
+      <label for="st-${i}">${esc(s)}<span class="saved" id="st-saved-${i}">${done.includes(s) ? ' · saved' : ''}</span></label>
     </li>`).join('');
 }
 
@@ -349,17 +354,25 @@ async function markStep(i, done) {
   const li = document.getElementById('st-' + i);
   if (li) li.parentElement.classList.toggle('done', done);
   const tag = document.getElementById('st-saved-' + i);
-  if (tag) tag.textContent = ' · guardando…';
+  if (tag) tag.textContent = ' · saving…';
   try {
     const r = await fetch('/api/study/rooms/' + encodeURIComponent(room.id) + '/progress',
       {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({step, done})});
     const j = await r.json();
-    if (tag) tag.textContent = j.ok ? (j.library_item ? ` · guardado en Library (${j.library_item})` : ' · guardado') : ' · error al guardar';
+    if (tag) tag.textContent = j.ok ? (j.library_item ? ` · saved to Library (${j.library_item})` : ' · saved') : ' · save error';
     if (j.ok) { room.steps = j.room.steps || room.steps; if (j.room.done) room.done = j.room.done; }
     loadSteps(S.room);
   } catch (e) {
-    if (tag) tag.textContent = ' · sin conexión';
+    if (tag) tag.textContent = ' · offline';
   }
+}
+
+function listenLesson(btn) {
+  const room = S.room;
+  if (!room) return;
+  const steps = (room.steps || []).map((s, i) => `${i + 1}. ${s}`).join('\n');
+  const text = `${room.name}\n\n` + (room.material || '') + `\n\nSteps of the course:\n${steps}`;
+  speak(text, btn);
 }
 
 function materialValue() {
@@ -504,9 +517,50 @@ function addMsg(role, text, meta) {
     m.textContent = meta;
     d.appendChild(m);
   }
+  if (role === 'assistant' && !text.startsWith('⏳')) d.appendChild(speakBtn(text));
   log.appendChild(d);
   log.scrollTop = log.scrollHeight;
   return d;
+}
+
+// 🔊 solo prosa: el servidor quita el código antes de leer
+function speakBtn(text, label) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'speak';
+  b.textContent = label || '🔊 Listen';
+  b.onclick = () => speak(text, b);
+  return b;
+}
+
+let SPEAK_AUDIO = null;
+
+async function speak(text, btn) {
+  if (SPEAK_AUDIO) { SPEAK_AUDIO.pause(); SPEAK_AUDIO = null; }
+  const old = btn.textContent;
+  btn.textContent = '⏳…';
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/study/tts', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({text, rate: localStorage.getItem('krk9_tts_rate') || '+0%'})});
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      btn.textContent = '🔇 ' + (j.error || 'no audio');
+      setTimeout(() => { btn.textContent = old; }, 2500);
+      return;
+    }
+    const blob = await r.blob();
+    SPEAK_AUDIO = new Audio(URL.createObjectURL(blob));
+    SPEAK_AUDIO.onended = () => { btn.textContent = old; btn.disabled = false; };
+    SPEAK_AUDIO.onerror = () => { btn.textContent = old; btn.disabled = false; };
+    await SPEAK_AUDIO.play();
+    btn.textContent = '⏹ Stop';
+    btn.disabled = false;
+    btn.onclick = () => { SPEAK_AUDIO && SPEAK_AUDIO.pause(); SPEAK_AUDIO = null; btn.textContent = old; btn.onclick = () => speak(text, btn); };
+  } catch (e) {
+    btn.textContent = old;
+    btn.disabled = false;
+  }
 }
 
 async function runCode(which) {
@@ -581,6 +635,7 @@ async function sendChat(ev) {
       const m = document.createElement('span'); m.className='meta';
       m.textContent = [j.provider, j.model, j.latency_ms ? j.latency_ms + ' ms' : ''].filter(Boolean).join(' · ');
       pending.appendChild(m);
+      pending.appendChild(speakBtn(j.reply));
       S.history.push({role:'assistant', content:j.reply});
     } else {
       pending.className = 'msg err';
