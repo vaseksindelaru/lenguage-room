@@ -192,10 +192,19 @@
   .msg.assistant { align-self:flex-start; background:var(--panel2); border:1px solid var(--line); }
   .msg.err { align-self:flex-start; background:#3a1d1d; border:1px solid var(--red); color:#ffd9d5; }
   .msg .meta { display:block; margin-top:6px; font-size:.7rem; color:var(--dim); }
-  .chat-form { display:flex; gap:8px; padding:10px; border-top:1px solid var(--line); }
-  .chat-form textarea { flex:1; resize:vertical; min-height:44px; max-height:60vh; overflow-y:auto;
-                        box-sizing:border-box; line-height:1.45; background:var(--panel2); color:var(--txt);
-                        border:1px solid var(--line); border-radius:8px; padding:9px; font:inherit; }
+  .chat-form { display:flex; gap:8px; padding:12px; border-top:1px solid var(--line);
+                background:linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(0,0,0,.12) 100%); }
+  /* Caja de escritura: panel hundido con foco azul; el campo crece con el texto */
+  .chat-form .composer { flex:1; display:flex; align-items:flex-end; gap:6px; min-width:0;
+                         background:var(--panel2); border:1px solid var(--line); border-radius:14px;
+                         padding:4px 4px 4px 12px; transition:border-color .18s, box-shadow .18s; }
+  .chat-form .composer:focus-within { border-color:var(--blue);
+                                      box-shadow:0 0 0 3px rgba(88,101,242,.18); }
+  .chat-form textarea { flex:1; resize:vertical; min-height:40px; max-height:60vh; overflow-y:auto;
+                        box-sizing:border-box; line-height:1.45; background:none; color:var(--txt);
+                        border:none; outline:none; border-radius:0; padding:8px 0; font:inherit; }
+  .chat-form .composer .hint-key { align-self:center; color:var(--dim); font-size:.68rem;
+                                  white-space:nowrap; padding-right:6px; pointer-events:none; }
   /* Enviar: círculo azul con flecha, sin texto */
   .chat-form #chatSend {
       align-self:stretch; aspect-ratio:1; width:44px; min-width:44px;
@@ -343,10 +352,13 @@
         </div>
         <div class="chat-log" id="chatLog"></div>
         <form class="chat-form" onsubmit="sendChat(event)">
-          <textarea id="chatInput" rows="1" placeholder="Pregunta… (Enter envía, Shift+Enter salto)"></textarea>
-          <button id="chatSend" type="submit" title="Enviar (Enter)" aria-label="Enviar">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14"/><path d="M12 5l7 7-7 7"/></svg>
-          </button>
+          <div class="composer">
+            <textarea id="chatInput" rows="1" placeholder="Pregunta… (Enter envía, Shift+Enter salto)"></textarea>
+            <span class="hint-key">⏎</span>
+            <button id="chatSend" type="submit" title="Enviar (Enter)" aria-label="Enviar">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </div>
         </form>
       </div>
     </div>
