@@ -430,36 +430,99 @@ function pyHints(cm) {
 
 // Autocompletado inteligente (jedi en el servidor) con el de palabras como respaldo.
 // jedi entiende el código: métodos de un objeto, campos de un módulo, firmas…
-// Dos capas para que la lista salga SIEMPRE:
-//  1) al instante, el filtro de palabras del propio texto (pyHints);
-//  2) ~220 ms después, la respuesta de jedi sustituye la lista… solo si sigo en
-//     el mismo sitio: al escribir rápido llegan respuestas viejas y no deben
-//     cerrar ni pisar la lista nueva.
-let _hintSeq = 0, _hintTimer = 0;
+// La clave: el servidor puede tardar (~1 s), así que el popup NUNCA espera.
+//  1) se piden las sugerencias en segundo plano (antirrebote) y se guardan en caché;
+//  2) el popup se pinta al instante con lo que ya hay, filtrando por lo escrito;
+//  3) si no hay nada en caché, sale el filtro de palabras del texto (pyHints).
+const _hintCache = new Map();   // "línea:colInicio|prefijo" → lista de jedi
+const _hintPending = new Map(); // peticiones en vuelo, por clave
 
-function smartHints(cm, cb) {
-  const my = ++_hintSeq;
+function _hintAnchor(cm) {
   const cur = cm.getCursor();
-  const code = cm.getValue();
-  const basic = pyHints(cm);
-  clearTimeout(_hintTimer);
-  _hintTimer = setTimeout(() => {
-    fetch('/api/study/complete', {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({code, line: cur.line + 1, column: cur.ch})})
-      .then(r => r.json())
-      .then(j => {
-        if (my !== _hintSeq) return;            // respuesta vieja: se descarta
-        if (!j.ok || !(j.items || []).length) return;  // ya está la lista básica
-        const tok = cm.getTokenAt(cur);
-        const word = (tok.string.match(/[\w.]*$/) || [''])[0];
-        cb({list: j.items, from: CodeMirror.Pos(cur.line, cur.ch - word.length), to: cur});
-      })
-      .catch(() => {});
-  }, 220);
-  // La primera respuesta (la de palabras) llega ya: el popup no espera a jedi.
-  cb(basic);
+  const line = cm.getLine(cur.line).slice(0, cur.ch);
+  const word = (line.match(/[\w.]*$/) || [''])[0];
+  return {line: cur.line, ch: cur.ch, word, code: cm.getValue()};
 }
-smartHints.async = true;
+
+function _fetchHints(a) {
+  const key = a.line + ':' + (a.ch - a.word.length) + '|' + a.word;
+  if (_hintCache.has(key)) return Promise.resolve(_hintCache.get(key));
+  if (_hintPending.has(key)) return _hintPending.get(key);
+  if (!a.word) return Promise.resolve(null);
+  const p = fetch('/api/study/complete', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({code: a.code, line: a.line + 1, column: a.ch})})
+    .then(r => r.json())
+    .then(j => {
+      if (!j.ok || !(j.items || []).length) return null;
+      _hintCache.set(key, j.items);
+      if (_hintCache.size > 120) _hintCache.delete(_hintCache.keys().next().value);
+      return j.items;
+    })
+    .catch(() => null)
+    .finally(() => _hintPending.delete(key));
+  _hintPending.set(key, p);
+  return p;
+}
+
+// Una sola petición a la vez, la de lo último escrito: analizar cada letra encola
+// análisis caros (en este portátil, 3-5 s cada uno) y el del punto llegaría tarde.
+let _hintWait = null, _hintTimer = 0;
+
+function _scheduleHints(a) {
+  return new Promise(resolve => {
+    if (_hintWait) _hintWait.resolve(null);   // el popup viejo ya no importa
+    _hintWait = {a, resolve};
+    clearTimeout(_hintTimer);
+    _hintTimer = setTimeout(() => {
+      const w = _hintWait;
+      _hintWait = null;
+      if (!w) return;
+      const cached = _hintCache.get(w.a.line + ':' + (w.a.ch - w.a.word.length) + '|' + w.a.word);
+      if (cached) return w.resolve(cached);
+      _fetchHints(w.a).then(items => w.resolve(items));
+    }, 200);
+  });
+}
+
+function _cachedFor(a) {
+  // la entrada más específica para lo escrito: el prefijo más largo guardado
+  const pos = a.line + ':' + (a.ch - a.word.length);
+  let best = null, bestLen = -1;
+  for (const [k, v] of _hintCache) {
+    const [kp, prefix] = k.split('|');
+    if (kp !== pos || !prefix || !a.word.startsWith(prefix)) continue;
+    // con un punto en lo escrito, la lista del prefijo sin punto no sirve (es de la variable, no de sus métodos)
+    if (a.word.includes('.') && !prefix.includes('.')) continue;
+    if (prefix.length > bestLen) { best = v; bestLen = prefix.length; }
+  }
+  return best;
+}
+
+function smartHints(cm) {
+  const a = _hintAnchor(cm);
+  const basic = pyHints(cm);
+  const pool = _cachedFor(a);
+  const tail = a.word.includes('.') ? a.word.slice(a.word.lastIndexOf('.') + 1) : a.word;
+  const low = tail.toLowerCase();
+  const merge = (extra) => {
+    const list = [...new Set([...(extra || []), ...((basic && basic.list) || [])])]
+      .filter(w => w.toLowerCase().startsWith(low) && w !== tail);
+    return list.length ? {list: list.sort(), from: CodeMirror.Pos(a.line, a.ch - tail.length), to: cm.getCursor()} : null;
+  };
+  if (pool) return merge(pool);
+  const p = _scheduleHints(a);
+  if (basic) {
+    // popup al instante con las palabras; cuando llega jedi se mejora la misma lista
+    p.then(items => {
+      if (!items) return;
+      const ca = cm.state && cm.state.completionActive;
+      if (ca && ca.update) ca.update(true);
+    });
+    return basic;
+  }
+  // nada aún: se espera a jedi (el popup sale cuando llega) en vez de cerrarse
+  return p.then(items => items ? merge(items) : null);
+}
 
 function makeEditor(i) {
   const id = 't' + i + 'Code';

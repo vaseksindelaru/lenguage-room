@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import uuid
 from typing import Any, Dict, List
 
@@ -27,6 +28,9 @@ CONCEPTOS = DOSSIERS / "PYTHON-CONCEPTOS.md"
 STUDY_HTML = pathlib.Path(__file__).parent / "study_page.html"
 STUDY_STORE = pathlib.Path.home() / ".english-bot" / "study_rooms.json"
 FILES_DIR = pathlib.Path.home() / ".english-bot" / "study_files"
+# Autocompletado: jedi no es seguro entre hilos, así que va de uno en uno y se cachea.
+_JEDI_LOCK = threading.Lock()
+_COMPLETE_CACHE: Dict[Any, List[str]] = {}
 
 _CHAPTER = re.compile(r"^\d{2}\.\d$")
 
@@ -880,33 +884,48 @@ async def study_complete_handler(request):
     if not (1 <= line <= len(lines)):
         return web.json_response({"ok": True, "items": []})
     column = max(0, min(column, len(lines[line - 1])))
+    cache_key = (code, line, column)
+    cached = _COMPLETE_CACHE.get(cache_key)
+    if cached is not None:
+        return web.json_response({"ok": True, "items": cached})
     try:
         import jedi
-        names = jedi.Script(code).complete(line, column)
-        items, seen = [], set()
-        for n in names[:40]:
-            if n.name in seen or n.name.startswith("__"):
-                continue
-            seen.add(n.name)
-            items.append(n.name)
-        if not items:
-            # `json.du` sin haber escrito `import json`: si lo de antes del punto es un
-            # módulo real, se analiza como si ya estuviera importado (una línea más).
-            m = re.search(r"([A-Za-z_]\w*)\.\w*$", lines[line - 1][:column])
-            if m:
-                base = m.group(1)
-                try:
-                    import importlib.util
-                    known = base in sys.modules or importlib.util.find_spec(base) is not None
-                except Exception:
-                    known = False
-                if known:
-                    names = jedi.Script(f"import {base}\n" + code).complete(line + 1, column)
-                    for n in names[:40]:
-                        if n.name in seen or n.name.startswith("__"):
-                            continue
-                        seen.add(n.name)
-                        items.append(n.name)
+        def _complete():
+            names = jedi.Script(code).complete(line, column)
+            items, seen = [], set()
+            for n in names[:40]:
+                if n.name in seen or n.name.startswith("__"):
+                    continue
+                seen.add(n.name)
+                items.append(n.name)
+            if not items:
+                # `json.du` sin haber escrito `import json`: si lo de antes del punto es un
+                # módulo real, se analiza como si ya estuviera importado (una línea más).
+                m = re.search(r"([A-Za-z_]\w*)\.\w*$", lines[line - 1][:column])
+                if m:
+                    base = m.group(1)
+                    try:
+                        import importlib.util
+                        known = base in sys.modules or importlib.util.find_spec(base) is not None
+                    except Exception:
+                        known = False
+                    if known:
+                        names = jedi.Script(f"import {base}\n" + code).complete(line + 1, column)
+                        for n in names[:40]:
+                            if n.name in seen or n.name.startswith("__"):
+                                continue
+                            seen.add(n.name)
+                            items.append(n.name)
+            return items
+        # jedi es análisis puro de CPU y NO es seguro entre hilos (da errores raros y
+        # esperas largas): se ejecuta de uno en uno, con candado, fuera del bucle.
+        def _locked():
+            with _JEDI_LOCK:
+                return _complete()
+        items = await asyncio.get_running_loop().run_in_executor(None, _locked)
+        _COMPLETE_CACHE[cache_key] = items
+        if len(_COMPLETE_CACHE) > 500:
+            _COMPLETE_CACHE.clear()
         return web.json_response({"ok": True, "items": items})
     except Exception as exc:  # jedi nunca debe tumbar el terminal
         return web.json_response({"ok": False, "error": str(exc)[:200], "items": []})
