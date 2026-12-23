@@ -51,6 +51,11 @@
   .view-tools button:hover { border-color:var(--blue); }
   .view-tools button[aria-expanded="false"] { color:var(--dim); }
   .view-tools .caret { font-size:.75rem; margin-left:4px; }
+  /* separador y acciones (arquitecto, prompt): son paneles, no vistas que se pliegan */
+  .view-tools .vt-sep { width:1px; align-self:stretch; background:var(--line); margin:2px 4px; }
+  .view-tools .vt-action { border-style:dashed; }
+  .view-tools .vt-action.on { border-style:solid; border-color:var(--blue); color:var(--txt);
+                              background:rgba(88,101,242,.12); }
   .hide-term .term-block { display:none !important; }
   .hide-box { display:none !important; }
   .no-branches #branchPanels .card { display:none !important; }
@@ -321,10 +326,7 @@
       </div>
     </div>
 
-      <div class="room-actions">
-      <button type="button" class="mini-btn" onclick="toggleArchitect()">🏛 Mejorar esta sala con el arquitecto</button>
-      <button type="button" class="mini-btn" onclick="showRoomPrompt()">⚙ Prompt de esta sala</button>
-    </div>
+      <div class="room-actions" hidden></div>
     <div class="arch-box" id="archBox" hidden>
       <div class="quick">
         <button type="button" onclick="archQuick('Combina estudio-cgalpha cap.03.2 con estudio de python en esta sala.')">Mezclar cgAlpha 03.2 + Python</button>
@@ -629,7 +631,14 @@ function toggleArchitect() {
       (S.room.branches || []).map(b => (KIND[b.kind] || {}).label || b.kind).join(', ') +
       `. Dime qué mejorar: combinar ramas, cambiar el diseño, el prompt del asistente, los pasos del curso…`);
   }
-  if (!box.hidden) document.getElementById('archInput').focus();
+  if (!box.hidden) {
+    // arquitecto y prompt comparten el mismo espacio: se abre uno a la vez
+    const p = document.getElementById('promptBox');
+    if (p && !p.hidden) togglePromptBox();
+    box.scrollIntoView({behavior:'smooth', block:'center'});
+    document.getElementById('archInput').focus();
+  }
+  syncRoomActions();
 }
 
 function archMsg(role, text) {
@@ -707,6 +716,7 @@ function showRoomPrompt() {
   if (box.hidden) togglePromptBox();
   document.getElementById('promptText').scrollIntoView({behavior:'smooth', block:'center'});
   document.getElementById('promptText').focus();
+  syncRoomActions();
 }
 
 // ---------------------------------------------------------------- SALA
@@ -770,8 +780,26 @@ function renderViewTools(room) {
     const on = viewState(p.key);
     return `<button id="vt-${p.key}" onclick="toggleView('${p.key}')" aria-expanded="${on}">
       ${p.icon} ${p.label}<span class="caret">${on ? '⌃' : '⌄'}</span></button>`;
-  }).join('');
+  }).join('') +
+  `<span class="vt-sep" aria-hidden="true"></span>
+   <button id="vt-arch" class="vt-action" onclick="toggleArchitect()"
+     title="Room's architect · Mejorar esta sala con el arquitecto: combinar ramas, diseño, prompt, pasos"
+     aria-expanded="false">🏛 Arquitecto</button>
+   <button id="vt-prompt" class="vt-action" onclick="showRoomPrompt()"
+     title="Room's prompt · Ver y corregir el prompt inicial del asistente en esta sala"
+     aria-expanded="false">⚙ Prompt</button>`;
   applyView();
+  syncRoomActions();
+}
+
+// Los dos botones de acción de la fila se marcan activos mientras su panel está abierto.
+function syncRoomActions() {
+  const arch = document.getElementById('archBox');
+  const prompt = document.getElementById('promptBox');
+  const a = document.getElementById('vt-arch');
+  const p = document.getElementById('vt-prompt');
+  if (a && arch) { a.classList.toggle('on', !arch.hidden); a.setAttribute('aria-expanded', String(!arch.hidden)); }
+  if (p && prompt) { p.classList.toggle('on', !prompt.hidden); p.setAttribute('aria-expanded', String(!prompt.hidden)); }
 }
 
 function toggleView(key) {
@@ -934,7 +962,12 @@ function togglePromptBox() {
   const box = document.getElementById('promptBox');
   box.hidden = !box.hidden;
   document.getElementById('chatPromptBtn').classList.toggle('on', !box.hidden);
-  if (!box.hidden) renderPromptBox(true);
+  if (!box.hidden) {
+    const arch = document.getElementById('archBox');
+    if (arch && !arch.hidden) toggleArchitect();
+    renderPromptBox(true);
+  }
+  syncRoomActions();
 }
 
 let PROMPT_DEFAULT = '';
