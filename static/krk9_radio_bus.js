@@ -45,6 +45,10 @@
         win = window.open('/radio-bg', WIN_NAME, 'width=400,height=150,menubar=no,toolbar=no,location=no,status=no');
         return win;
     }
+    function closeWindow() {
+        try { if (win && !win.closed) win.close(); } catch (e) {}
+        win = null; available = false; last = null;
+    }
     function send(cmd) {
         if (!bc) return false;
         bc.postMessage(cmd);
@@ -60,7 +64,7 @@
     }
 
     window.KRK9RadioBus = {
-        ensure, send, onState,
+        ensure, send, onState, closeWindow,
         get available() { return available; },
         get last() { return last; },
     };

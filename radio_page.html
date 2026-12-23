@@ -43,6 +43,8 @@
   .bg-btn .eq { display:inline-flex; align-items:flex-end; gap:2px; height:13px; }
   .bg-btn .eq i { width:2.5px; height:4px; border-radius:1px; background:#8fa0ff; }
   .bg-btn.on-bg { border-color:#2f8a4d; color:#d6f5df; }
+  .bg-btn.outdated { border-color:#b7791f; color:#ffe9c2; }
+  .bg-btn.outdated .eq i { background:#f0b429; animation:none; height:5px; }
   .bg-btn.on-bg .eq i { background:#3ba55d; animation: eq .9s ease-in-out infinite; }
   .bg-btn.on-bg .eq i:nth-child(2) { animation-delay:.15s; }
   .bg-btn.on-bg .eq i:nth-child(3) { animation-delay:.3s; }
@@ -437,6 +439,16 @@ document.addEventListener('krk9:radiomute', (e) => {
 $('btnBg').addEventListener('click', () => {
   const bus = window.KRK9RadioBus;
   if (!bus) { toast('El navegador no soporta la radio de fondo', true); return; }
+  // Ventana vieja: cerrarla y abrir una nueva que retoma la canción actual.
+  if (bus.available && bus.last && bus.last.uiVersion !== 'kp-2026-12-23') {
+    const resume = bus.last.track || CURRENT;
+    try { bus.closeWindow && bus.closeWindow(); } catch (e) {}
+    const w = bus.ensure();
+    if (!w || w.closed) { toast('Cierra la ventana antigua de fondo y pulsa otra vez', true); return; }
+    toast('Ventana de fondo actualizada');
+    setTimeout(() => { if (resume) bus.send({ type: 'load', trackId: resume.id, autoplay: true }); }, 600);
+    return;
+  }
   const w = bus.ensure();
   if (!w || w.closed) { toast('Permite ventanas emergentes para KRK-9', true); return; }
   toast('Fondo musical abierto: sigue sonando al cambiar de página');
@@ -450,17 +462,26 @@ function whenRadioBus(fn, tries = 40) {
 }
 whenRadioBus((bus) => {
   const bgBtn = $('btnBg'), bgLabel = $('bgLabel');
+  // Versión del replayer que espera esta página: si la ventana abierta es más
+  // vieja (no trae uiVersion o trae otra), se ofrece reemplazarla.
+  const UI_VERSION = 'kp-2026-12-23';
+  let bgOutdated = false;
   const paintBg = (playing) => {
     bgBtn.classList.toggle('on-bg', window.KRK9RadioBus.available);
     bgBtn.classList.toggle('paused', !playing);
-    bgBtn.title = window.KRK9RadioBus.available
-      ? (playing ? 'El fondo musical está sonando: sigue al cambiar de página'
-                 : 'Fondo musical en pausa (la ventana sigue abierta)')
-      : 'Reproduce la radio en una ventana aparte que no se corta al cambiar de página';
-    bgLabel.textContent = window.KRK9RadioBus.available ? (playing ? 'Fondo musical · sonando' : 'Fondo musical · pausa') : 'Fondo musical';
+    bgBtn.classList.toggle('outdated', bgOutdated);
+    bgBtn.title = bgOutdated
+      ? 'La ventana de fondo abierta usa un diseño antiguo: pulsa para reemplazarla (la música se retoma en la canción actual)'
+      : window.KRK9RadioBus.available
+        ? (playing ? 'El fondo musical está sonando: sigue al cambiar de página'
+                   : 'Fondo musical en pausa (la ventana sigue abierta)')
+        : 'Reproduce la radio en una ventana aparte que no se corta al cambiar de página';
+    bgLabel.textContent = bgOutdated ? 'Fondo musical · versión antigua'
+      : window.KRK9RadioBus.available ? (playing ? 'Fondo musical · sonando' : 'Fondo musical · pausa') : 'Fondo musical';
   };
   window.KRK9RadioBus.onState((s) => {
     if (!s || !s.track) return;
+    bgOutdated = s.uiVersion !== UI_VERSION;
     CURRENT = s.track;
     showNow(s.track);
     setPlayIcon(!!s.playing);
