@@ -32,8 +32,9 @@
   .btn:hover { background:var(--blue2); }
   .btn:disabled { opacity:.5; cursor:default; }
   .btn.ghost { background:transparent; border:1px solid var(--line); color:var(--txt); }
-  .btn.create { background:var(--green); }
-  .btn.create:hover { background:#2f8a4d; }
+  .btn.create { background:transparent; border:1px solid var(--blue); color:var(--txt); border-radius:999px; }
+  .btn.create:hover:not(:disabled) { background:rgba(88,101,242,.15); }
+  .btn.create:disabled { border-color:var(--line); }
   .draft-row { display:flex; justify-content:space-between; gap:10px; padding:7px 0;
                border-bottom:1px solid var(--line); }
   .draft-row:last-child { border-bottom:0; }
