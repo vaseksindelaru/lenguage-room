@@ -425,6 +425,7 @@ function toggleView(key) {
   }
   if (on) unfold(key);   // al abrir el grupo, también sus paneles plegados
   applyView();
+  if (on) refreshEditors();
 }
 
 function applyView() {
@@ -446,12 +447,20 @@ function applyView() {
 
 // --- plegar cada panel desde su cabecera: se oculta entero, cabecera incluida ---
 // Para volver a abrirlo están los botones de la fila (Curso / Contenido / Terminal / Asistente).
+function refreshEditors() {
+  // CodeMirror mide mal si se crea o se muestra estando oculto: recalcular su tamaño
+  Object.values(S.editors).forEach(ed => {
+    if (ed.getWrapperElement().offsetParent) ed.refresh();
+  });
+}
+
 function foldBox(id, btn) {
   const el = document.getElementById(id);
   if (!el) return;
   const hidden = el.classList.toggle('gone');
   if (btn) { btn.textContent = hidden ? '⌄' : '⌃'; btn.setAttribute('aria-expanded', String(!hidden)); }
   localStorage.setItem('krk9_study_fold_' + id, hidden ? '1' : '0');
+  if (!hidden) refreshEditors();
 }
 
 function unfold(group) {
@@ -688,6 +697,7 @@ function selectBranch(i) {
     if (b.kind === 'cg') renderChapters(i);
     if (b.kind === 'py') renderConcepts(i);
   }
+  refreshEditors();
   if (b.kind === 'cg' && b.chapter && !S.chapter) openChapter(i, b.chapter);
   updateCtx();
 }
