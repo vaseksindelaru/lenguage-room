@@ -37,6 +37,15 @@
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), 0 0 16px rgba(250, 204, 21, 0.45);
 }
 
+/* Mientras se arrastra: sin hover ni transición, para que siga al puntero. */
+#krk9-fab.dragging-fab {
+  transition: none;
+  cursor: grabbing;
+  transform: none !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65), 0 0 0 2px rgba(87, 242, 135, 0.35);
+  touch-action: none;
+}
+
 #krk9-fab:focus-visible {
   outline: 2px solid var(--krk9-amber);
   outline-offset: 3px;

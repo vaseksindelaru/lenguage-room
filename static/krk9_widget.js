@@ -135,6 +135,7 @@
     const readPos = () => { try { return JSON.parse(localStorage.getItem(POS_KEY) || '{}') || {}; } catch (e) { return {}; } };
     const savePos = (p) => { try { localStorage.setItem(POS_KEY, JSON.stringify(p)); } catch (e) {} };
     const saved = readPos().assistant;
+    let suppressClick = false;
     if (saved && typeof saved.left === 'number' && typeof saved.top === 'number') {
       fab.style.left = Math.min(Math.max(saved.left, 0), window.innerWidth - 60) + 'px';
       fab.style.top = Math.min(Math.max(saved.top, 0), window.innerHeight - 40) + 'px';
@@ -145,15 +146,17 @@
       const r = fab.getBoundingClientRect();
       const dx = e.clientX - r.left, dy = e.clientY - r.top;
       moved = false;
+      fab.classList.add('dragging-fab');
       try { fab.setPointerCapture(e.pointerId); } catch (err) {}
       const move = (ev) => {
-        if (Math.abs(ev.clientX - e.clientX) + Math.abs(ev.clientY - e.clientY) > 3) moved = true;
-        if (!moved) return;
+        if (!moved && Math.abs(ev.clientX - e.clientX) + Math.abs(ev.clientY - e.clientY) <= 3) return;
+        moved = true;
         fab.style.left = Math.min(Math.max(ev.clientX - dx, 0), window.innerWidth - 60) + 'px';
         fab.style.top = Math.min(Math.max(ev.clientY - dy, 0), window.innerHeight - 40) + 'px';
         fab.style.right = 'auto'; fab.style.bottom = 'auto';
       };
       const up = () => {
+        fab.classList.remove('dragging-fab');
         fab.removeEventListener('pointermove', move);
         fab.removeEventListener('pointerup', up);
         fab.removeEventListener('pointercancel', up);
@@ -161,8 +164,7 @@
           const p = readPos();
           p.assistant = { left: parseInt(fab.style.left, 10), top: parseInt(fab.style.top, 10) };
           savePos(p);
-          fab.dataset.dragged = '1';
-          setTimeout(() => { delete fab.dataset.dragged; }, 0);
+          suppressClick = true;   // el clic que sigue al arrastre no abre
         }
       };
       fab.addEventListener('pointermove', move);
@@ -171,8 +173,7 @@
     });
 
     fab.addEventListener('click', () => {
-      // Tras arrastrar no se abre el asistente: el gesto fue mover.
-      if (moved || fab.dataset.dragged) { moved = false; return; }
+      if (suppressClick) { suppressClick = false; return; }
       toggleDrawer();
     });
     drawer.querySelector('#krk9-close').addEventListener('click', closeDrawer);
