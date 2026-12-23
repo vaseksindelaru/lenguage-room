@@ -193,7 +193,7 @@
     <div class="course hidden" id="courseBox">
       <div class="course-head">
         <button class="bar-btn" onclick="toggleCourse()"><span id="courseCaret">▸</span> 🗺 Curso · <b id="courseProg">0/0</b></button>
-        <div class="bar"><i id="courseBar"></i></div>
+        <div class="bar" id="courseBarWrap"><i id="courseBar"></i></div>
         <button class="speak" id="listenLesson" onclick="listenLesson(this)">🔊 Listen to the lesson</button>
         <button class="fold" data-fold="courseBox" onclick="foldBox('courseBox', this)" aria-expanded="true" title="Ocultar el curso">⌃</button>
       </div>
@@ -385,6 +385,7 @@ function renderCrumb(room) {
 // --- ocultar/abrir cada bloque grande con botones en fila (se recuerda por navegador) ---
 const VIEW_PARTS = [
   {key: 'course', icon: '🗺', label: 'Curso'},
+  {key: 'progress', icon: '📈', label: 'Progreso'},
   {key: 'branches', icon: '📚', label: 'Contenido'},
   {key: 'terminal', icon: '🐍', label: 'Terminal'},
   {key: 'chat', icon: '💬', label: 'Asistente'},
@@ -414,6 +415,7 @@ function toggleView(key) {
 function applyView() {
   const course = viewState('course');
   document.getElementById('courseBox').classList.toggle('hide-box', !course);
+  document.getElementById('courseBarWrap').classList.toggle('hide-box', !viewState('progress'));
   document.getElementById('roomView').classList.toggle('no-branches', !viewState('branches'));
   document.getElementById('roomView').classList.toggle('hide-term', !viewState('terminal'));
   document.getElementById('chatBox').classList.toggle('hidden', !viewState('chat'));
@@ -439,6 +441,7 @@ function foldBox(id, btn) {
 
 function unfold(group) {
   const ids = group === 'course' ? ['courseBox']
+    : group === 'progress' ? ['courseBarWrap']
     : group === 'chat' ? ['chatBox']
     : group === 'terminal' ? [...document.querySelectorAll('.term-block')].map(e => e.id)
     : [...document.querySelectorAll('#branchPanels .card')].map(e => e.id);
