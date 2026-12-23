@@ -41,6 +41,16 @@
   .room-tools { margin-left:auto; display:flex; gap:8px; align-items:center; }
   .room-tools select { background:var(--panel); color:var(--txt); border:1px solid var(--line);
                        border-radius:8px; padding:7px 9px; font:inherit; font-size:.85rem; }
+  /* fila de botones para ocultar/abrir cada bloque grande de la sala */
+  .view-tools { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 14px; }
+  .view-tools button { background:var(--panel); border:1px solid var(--line); color:var(--txt);
+                       border-radius:999px; padding:6px 13px; cursor:pointer; font:inherit; font-size:.85rem; }
+  .view-tools button:hover { border-color:var(--blue); }
+  .view-tools button[aria-expanded="false"] { color:var(--dim); }
+  .view-tools .caret { font-size:.75rem; margin-left:4px; }
+  .hide-term .term { display:none !important; }
+  .hide-box { display:none !important; }
+  .no-branches #branchPanels { display:none !important; }
   /* curso */
   .course { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:14px; }
   .course-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
@@ -176,6 +186,7 @@
   <!-- SALA: una especialidad con sus ramas -->
   <div id="roomView" class="hidden">
     <div class="crumb" id="crumb"></div>
+    <div class="view-tools" id="viewTools"></div>
     <div class="course hidden" id="courseBox">
       <div class="course-head">
         <button class="bar-btn" onclick="toggleCourse()"><span id="courseCaret">▸</span> 🗺 Curso · <b id="courseProg">0/0</b></button>
@@ -198,7 +209,7 @@
 
     <div class="grid">
       <div id="branchPanels"></div>
-      <div class="chat-box">
+      <div class="chat-box" id="chatBox">
         <div class="chat-head">
           <span>💬 Asistente de estudio</span>
           <span class="ctx" id="chatCtx">Python</span>
@@ -344,6 +355,7 @@ async function openRoom(id) {
   document.title = room.name + ' · Sala de estudio · KRK-9';
   renderCrumb(room);
   renderCourse(room);
+  renderViewTools(room);
   renderBranchTabs(room);
   renderBranches(room);
   renderChat(room);
@@ -363,6 +375,49 @@ function renderCrumb(room) {
          <option value="">Cambiar de sala…</option>${opts}
        </select>
      </span>`;
+}
+
+// --- ocultar/abrir cada bloque grande con botones en fila (se recuerda por navegador) ---
+const VIEW_PARTS = [
+  {key: 'course', icon: '🗺', label: 'Curso'},
+  {key: 'branches', icon: '📚', label: 'Contenido'},
+  {key: 'terminal', icon: '🐍', label: 'Terminal'},
+  {key: 'chat', icon: '💬', label: 'Asistente'},
+];
+
+function viewState(key) {
+  const v = localStorage.getItem('krk9_study_view_' + key);
+  return v === null ? true : v === '1';
+}
+
+function renderViewTools(room) {
+  document.getElementById('viewTools').innerHTML = VIEW_PARTS.map(p => {
+    const on = viewState(p.key);
+    return `<button id="vt-${p.key}" onclick="toggleView('${p.key}')" aria-expanded="${on}">
+      ${p.icon} ${p.label}<span class="caret">${on ? '⌃' : '⌄'}</span></button>`;
+  }).join('');
+  applyView();
+}
+
+function toggleView(key) {
+  localStorage.setItem('krk9_study_view_' + key, viewState(key) ? '0' : '1');
+  applyView();
+}
+
+function applyView() {
+  const course = viewState('course');
+  document.getElementById('courseBox').classList.toggle('hide-box', !course);
+  document.getElementById('roomView').classList.toggle('no-branches', !viewState('branches'));
+  document.getElementById('roomView').classList.toggle('hide-term', !viewState('terminal'));
+  document.getElementById('chatBox').classList.toggle('hidden', !viewState('chat'));
+  document.querySelector('.grid').style.gridTemplateColumns = viewState('chat') ? '' : '1fr';
+  VIEW_PARTS.forEach(p => {
+    const b = document.getElementById('vt-' + p.key);
+    if (!b) return;
+    const on = viewState(p.key);
+    b.setAttribute('aria-expanded', String(on));
+    b.querySelector('.caret').textContent = on ? '⌃' : '⌄';
+  });
 }
 
 function renderChat(room) {
