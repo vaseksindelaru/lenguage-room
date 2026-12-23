@@ -223,7 +223,7 @@
     </div>
     <div class="course hidden" id="courseBox">
       <div class="course-head">
-        <button class="bar-btn" onclick="toggleCourse()"><span id="courseCaret">▸</span> 🗺 Curso · <b id="courseProg">0/0</b></button>
+        <button class="bar-btn" onclick="toggleCourse()"><span id="courseCaret">⌄</span> 🗺 Curso · <b id="courseProg">0/0</b></button>
         <button class="fold" data-fold="courseBox" onclick="foldBox('courseBox', this)" aria-expanded="true" title="Ocultar el curso">⌃</button>
       </div>
       <div class="course-body hidden" id="courseBody">
@@ -599,7 +599,8 @@ function renderCourse(room) {
 function toggleCourse() {
   const body = document.getElementById('courseBody');
   body.classList.toggle('hidden');
-  document.getElementById('courseCaret').textContent = body.classList.contains('hidden') ? '▸' : '▾';
+  // Abierto: la flecha apunta arriba (al pulsar se oculta). Cerrado: abajo.
+  document.getElementById('courseCaret').textContent = body.classList.contains('hidden') ? '⌄' : '⌃';
 }
 
 function toggleCourseText(btn) {
