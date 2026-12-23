@@ -889,10 +889,16 @@ async def _game_proxy(request, tail):
 # ─── Server Setup ──────────────────────────────────────────────────────────
 @web.middleware
 async def no_cache_static_middleware(request, handler):
-    """Los .js/.css se revalidan: aiohttp sirve siempre 304 con ETag y el
-    navegador se queda con la versión vieja tras editar la app."""
+    """Los .js/.css y las páginas HTML se revalidan siempre: aiohttp sirve 304
+    con ETag y el navegador se queda con la versión vieja tras editar la app.
+    Se decide por la ruta: al pasar por aquí la respuesta aún no tiene
+    Content-Type (FileResponse lo pone al prepararse)."""
     response = await handler(request)
-    if request.path.startswith('/static/') and request.path.rsplit('.', 1)[-1] in ('js', 'css'):
+    name = request.path.rsplit('/', 1)[-1]
+    ext = name.rsplit('.', 1)[-1].lower() if '.' in name else ''
+    is_asset = request.path.startswith('/static/') and ext in ('js', 'css')
+    is_page = not request.path.startswith('/static/') and ext in ('', 'html')
+    if is_asset or is_page:
         response.headers.pop('Etag', None)
         response.headers.pop('Last-Modified', None)
         response.headers['Cache-Control'] = 'no-cache, must-revalidate'
