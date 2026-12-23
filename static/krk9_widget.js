@@ -129,7 +129,52 @@
     document.body.appendChild(fab);
     document.body.appendChild(drawer);
 
-    fab.addEventListener('click', toggleDrawer);
+    // El loro es un widget más: se arrastra y recuerda su sitio (comparte la
+    // clave de posiciones con los paneles del escritorio).
+    const POS_KEY = 'krk9_desktop_widget_pos';
+    const readPos = () => { try { return JSON.parse(localStorage.getItem(POS_KEY) || '{}') || {}; } catch (e) { return {}; } };
+    const savePos = (p) => { try { localStorage.setItem(POS_KEY, JSON.stringify(p)); } catch (e) {} };
+    const saved = readPos().assistant;
+    if (saved && typeof saved.left === 'number' && typeof saved.top === 'number') {
+      fab.style.left = Math.min(Math.max(saved.left, 0), window.innerWidth - 60) + 'px';
+      fab.style.top = Math.min(Math.max(saved.top, 0), window.innerHeight - 40) + 'px';
+      fab.style.right = 'auto'; fab.style.bottom = 'auto';
+    }
+    let moved = false;
+    fab.addEventListener('pointerdown', (e) => {
+      const r = fab.getBoundingClientRect();
+      const dx = e.clientX - r.left, dy = e.clientY - r.top;
+      moved = false;
+      try { fab.setPointerCapture(e.pointerId); } catch (err) {}
+      const move = (ev) => {
+        if (Math.abs(ev.clientX - e.clientX) + Math.abs(ev.clientY - e.clientY) > 3) moved = true;
+        if (!moved) return;
+        fab.style.left = Math.min(Math.max(ev.clientX - dx, 0), window.innerWidth - 60) + 'px';
+        fab.style.top = Math.min(Math.max(ev.clientY - dy, 0), window.innerHeight - 40) + 'px';
+        fab.style.right = 'auto'; fab.style.bottom = 'auto';
+      };
+      const up = () => {
+        fab.removeEventListener('pointermove', move);
+        fab.removeEventListener('pointerup', up);
+        fab.removeEventListener('pointercancel', up);
+        if (moved) {
+          const p = readPos();
+          p.assistant = { left: parseInt(fab.style.left, 10), top: parseInt(fab.style.top, 10) };
+          savePos(p);
+          fab.dataset.dragged = '1';
+          setTimeout(() => { delete fab.dataset.dragged; }, 0);
+        }
+      };
+      fab.addEventListener('pointermove', move);
+      fab.addEventListener('pointerup', up);
+      fab.addEventListener('pointercancel', up);
+    });
+
+    fab.addEventListener('click', () => {
+      // Tras arrastrar no se abre el asistente: el gesto fue mover.
+      if (moved || fab.dataset.dragged) { moved = false; return; }
+      toggleDrawer();
+    });
     drawer.querySelector('#krk9-close').addEventListener('click', closeDrawer);
     drawer.querySelector('#krk9-send').addEventListener('click', () => sendMessage());
     drawer.querySelector('#krk9-mic').addEventListener('click', toggleVoice);
