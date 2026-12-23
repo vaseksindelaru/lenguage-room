@@ -24,7 +24,7 @@
     function styles() {
         if (!document.getElementById('kp-styles')) {
             const k = document.createElement('link');
-            k.id = 'kp-styles'; k.rel = 'stylesheet'; k.href = '/static/krk9_player.css';
+            k.id = 'kp-styles'; k.rel = 'stylesheet'; k.href = '/static/css/krk9_player.css';
             document.head.appendChild(k);
         }
         if (document.getElementById('kdw-styles')) return;

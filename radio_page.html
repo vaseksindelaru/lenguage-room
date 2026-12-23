@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>📻 KRK-9 — Radio</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link href="/static/krk9_player.css" rel="stylesheet">
+<link href="/static/css/krk9_player.css" rel="stylesheet">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: 'Inter', sans-serif; background: #12121f; color: #eee; min-height: 100vh; }
@@ -57,9 +57,11 @@
   /* Reproductor */
   .player { display: flex; flex-direction: column; gap: 12px; }
   /* El reproductor comparte diseño con el widget: krk9_player.css (kp-*). */
-  .player { --kp-thumb: 36px; --kp-title: .84rem; --kp-h: 30px; --kp-main: 58px; }
-  .kp-ctl button svg { width: 13px; height: 13px; }
-  .kp-ctl button.kp-main svg { width: 15px; height: 15px; }
+  .player { --kp-thumb: 30px; --kp-title: .78rem; --kp-h: 26px; --kp-main: 48px; }
+  .kp-now { gap: 8px; }
+  .kp-artist { font-size: .72rem; margin-top: 2px; }
+  .kp-ctl button svg { width: 12px; height: 12px; }
+  .kp-ctl button.kp-main svg { width: 13px; height: 13px; }
   /* Controles alargados (píldora): vienen de krk9_player.css (.kp-ctl); aquí
      solo lo que es propio de la página. */
   .controls { width: fit-content; }
