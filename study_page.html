@@ -428,6 +428,26 @@ function pyHints(cm) {
   return {list, from: CodeMirror.Pos(cur.line, tok.start + (tok.string.length - word.length)), to: cur};
 }
 
+// Autocompletado inteligente (jedi en el servidor) con el de palabras como respaldo.
+// jedi entiende el código: métodos de un objeto, campos de un módulo, firmas…
+// El de palabras (pyHints) sigue sirviendo si jedi no responde.
+function smartHints(cm, cb) {
+  const cur = cm.getCursor();
+  const code = cm.getValue();
+  const basic = pyHints(cm);
+  fetch('/api/study/complete', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({code, line: cur.line + 1, column: cur.ch})})
+    .then(r => r.json())
+    .then(j => {
+      if (!j.ok || !(j.items || []).length) return cb(basic);
+      const tok = cm.getTokenAt(cur);
+      const word = (tok.string.match(/[\w.]*$/) || [''])[0];
+      cb({list: j.items, from: CodeMirror.Pos(cur.line, cur.ch - word.length), to: cur});
+    })
+    .catch(() => cb(basic));
+}
+smartHints.async = true;
+
 function makeEditor(i) {
   const id = 't' + i + 'Code';
   if (S.editors[id]) return S.editors[id];
@@ -437,7 +457,7 @@ function makeEditor(i) {
     matchBrackets: true, autoCloseBrackets: true, lineWrapping: true,
     styleActiveLine: true,
     extraKeys: {
-      'Ctrl-Space': cm => cm.showHint({hint: pyHints, completeSingle: false}),
+      'Ctrl-Space': cm => cm.showHint({hint: smartHints, completeSingle: false}),
       'Tab': cm => cm.somethingSelected() ? cm.indentSelection('add') : cm.replaceSelection('    ', 'end'),
       'Shift-Tab': cm => cm.indentSelection('subtract'),
       'Ctrl-Enter': () => runCode(i),
@@ -458,7 +478,7 @@ function makeEditor(i) {
   ed.on('inputRead', (cm, change) => {
     if (change.origin !== '+input') return;
     const c = change.text[0].slice(-1);
-    if (/[A-Za-z_.]/.test(c)) cm.showHint({hint: pyHints, completeSingle: false});
+    if (/[A-Za-z_.]/.test(c)) cm.showHint({hint: smartHints, completeSingle: false});
     markDirty(i);
   });
   ed.on('change', () => markDirty(i));

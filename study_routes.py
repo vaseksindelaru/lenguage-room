@@ -859,6 +859,40 @@ async def study_file_delete_handler(request):
     return web.json_response({"ok": True})
 
 
+async def study_complete_handler(request):
+    """POST {code, line, column} → sugerencias inteligentes del código (jedi).
+
+    Entiende el programa real: métodos de un objeto, campos de un módulo,
+    argumentos de una función… No ejecuta el código.
+    """
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    code = str(body.get("code") or "")[:20_000]
+    try:
+        line = int(body.get("line") or 1)
+        column = int(body.get("column") or 0)
+    except (TypeError, ValueError):
+        return web.json_response({"ok": False, "error": "Posición no válida"}, status=400)
+    lines = code.split("\n")
+    if not (1 <= line <= len(lines)):
+        return web.json_response({"ok": True, "items": []})
+    column = max(0, min(column, len(lines[line - 1])))
+    try:
+        import jedi
+        names = jedi.Script(code).complete(line, column)
+        items, seen = [], set()
+        for n in names[:40]:
+            if n.name in seen or n.name.startswith("__"):
+                continue
+            seen.add(n.name)
+            items.append(n.name)
+        return web.json_response({"ok": True, "items": items})
+    except Exception as exc:  # jedi nunca debe tumbar el terminal
+        return web.json_response({"ok": False, "error": str(exc)[:200], "items": []})
+
+
 def register_study_routes(app):
     app.router.add_get("/studying-room", study_page_handler)
     app.router.add_get("/studying-room/new", study_create_page_handler)
@@ -877,6 +911,7 @@ def register_study_routes(app):
     app.router.add_post("/api/study/rooms/{room_id}/branches", study_room_branch_handler)
     app.router.add_post("/api/study/chat", study_chat_handler)
     app.router.add_post("/api/study/run", study_run_handler)
+    app.router.add_post("/api/study/complete", study_complete_handler)
     app.router.add_get("/api/study/files", study_files_handler)
     app.router.add_get("/api/study/files/{name}", study_file_get_handler)
     app.router.add_post("/api/study/files", study_file_save_handler)
