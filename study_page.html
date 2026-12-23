@@ -26,6 +26,20 @@
   .material { width:100%; min-height: 46vh; resize:vertical; background:var(--panel2); color:var(--txt);
               border:1px solid var(--line); border-radius:10px; padding:12px; font:inherit; line-height:1.5; }
   .material-actions { display:flex; gap:8px; margin-top:10px; }
+  .steps { list-style:none; margin:0; padding:0; }
+  .steps li { display:flex; gap:9px; align-items:flex-start; padding:8px 0; border-bottom:1px solid var(--line); }
+  .steps li:last-child { border-bottom:0; }
+  .steps input[type=checkbox] { margin-top:3px; width:16px; height:16px; accent-color:#3ba55d; cursor:pointer; }
+  .steps label { cursor:pointer; flex:1; }
+  .steps li.done label { color:var(--dim); text-decoration:line-through; }
+  .steps .saved { font-size:.72rem; color:#a9e3b2; }
+  .steps-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .steps-head .muted { font-size:.78rem; }
+  .checklist { display:flex; flex-direction:column; gap:4px; margin-top:8px; }
+  .checklist label { color:var(--dim); font-size:.85rem; }
+  .yt { display:inline-flex; align-items:center; gap:7px; margin-top:6px; padding:6px 11px;
+        border:1px solid var(--line); border-radius:999px; color:var(--txt); text-decoration:none; font-size:.85rem; }
+  .yt:hover { border-color:var(--red); }
   .grid { display:grid; grid-template-columns: 1fr 380px; gap:14px; align-items:start; }
   @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; }
@@ -193,6 +207,16 @@
           <span class="muted" id="cuSent" style="align-self:center;font-size:.8rem;"></span>
         </div>
       </div>
+      <!-- curso propio de la sala: pasos con avance guardado -->
+      <div class="card hidden" id="sec-steps">
+        <div class="card-head">
+          <h2>🗺 Curso</h2>
+          <span class="muted steps-head-progress" id="stepsProgress"></span>
+        </div>
+        <a class="yt hidden" id="ytLink" target="_blank" rel="noopener">▶ fuente del curso</a>
+        <ul class="steps" id="stepsList"></ul>
+        <p class="muted" style="font-size:.78rem;margin:10px 0 0;">Cada paso marcado se guarda en la sala y se escribe en wiki-llm (Library).</p>
+      </div>
     </div>
 
     <!-- chat -->
@@ -287,6 +311,7 @@ function applyRoomFromUrl() {
     document.getElementById('cuTitle').textContent = room.name;
     const saved = localStorage.getItem('krk9_study_material_' + room.id);
     document.getElementById('cuMaterial').value = saved ?? room.material ?? '';
+    loadSteps(room);
     setTab('cu');
   } else {
     setTab(room.section === 'py' ? 'py' : 'cg');
@@ -294,6 +319,47 @@ function applyRoomFromUrl() {
   }
   document.querySelector('.wrap header h1').textContent = '📖 ' + room.name;
   document.title = room.name + ' · Sala de estudio · KRK-9';
+}
+
+function loadSteps(room) {
+  const box = document.getElementById('sec-steps');
+  const list = document.getElementById('stepsList');
+  const steps = room.steps || [];
+  box.classList.toggle('hidden', !steps.length);
+  const done = steps.filter(s => (room.done || []).includes(s));
+  document.getElementById('stepsProgress').textContent = steps.length ? `${done.length} de ${steps.length} pasos` : '';
+  const yt = document.getElementById('ytLink');
+  const ytUrl = (room.material || '').match(/https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/){1}([A-Za-z0-9_-]{6,})/);
+  yt.hidden = !ytUrl;
+  if (ytUrl) { yt.href = ytUrl[0]; yt.textContent = '▶ fuente del curso (YouTube)'; }
+  list.innerHTML = steps.map((s, i) => `
+    <li class="${done.includes(s) ? 'done' : ''}">
+      <input type="checkbox" id="st-${i}" ${done.includes(s) ? 'checked' : ''} onchange="markStep(${i}, this.checked)">
+      <label for="st-${i}">${esc(s)}<span class="saved" id="st-saved-${i}">${done.includes(s) ? ' · guardado' : ''}</span></label>
+    </li>`).join('');
+}
+
+async function markStep(i, done) {
+  const room = S.room;
+  const step = (room.steps || [])[i];
+  if (!step) return;
+  room.done = room.done || [];
+  if (done && !room.done.includes(step)) room.done.push(step);
+  if (!done) room.done = room.done.filter(s => s !== step);
+  const li = document.getElementById('st-' + i);
+  if (li) li.parentElement.classList.toggle('done', done);
+  const tag = document.getElementById('st-saved-' + i);
+  if (tag) tag.textContent = ' · guardando…';
+  try {
+    const r = await fetch('/api/study/rooms/' + encodeURIComponent(room.id) + '/progress',
+      {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({step, done})});
+    const j = await r.json();
+    if (tag) tag.textContent = j.ok ? (j.library_item ? ` · guardado en Library (${j.library_item})` : ' · guardado') : ' · error al guardar';
+    if (j.ok) { room.steps = j.room.steps || room.steps; if (j.room.done) room.done = j.room.done; }
+    loadSteps(S.room);
+  } catch (e) {
+    if (tag) tag.textContent = ' · sin conexión';
+  }
 }
 
 function materialValue() {

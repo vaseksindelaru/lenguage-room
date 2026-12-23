@@ -248,6 +248,8 @@ async def study_data_handler(request):
         "rooms": [{"id": r["id"], "name": r["name"], "chapter": r.get("chapter", ""),
                    "section": r.get("section", "cg"), "builtin": bool(r.get("builtin")),
                    "custom": r.get("section") == "custom", "material": r.get("material", ""),
+                   "steps": r.get("steps", []), "done": r.get("done", []),
+                   "library_items": r.get("library_items", []),
                    "href": f"/studying-room?room={r['id']}"} for r in _all_rooms()],
         "chapters": _chapters(),
         "concepts": [{"title": c["title"], "anchor": c["anchor"], "section": c["section"]}
@@ -402,6 +404,58 @@ def _validate_draft(prop: Dict[str, Any]):
             "material": material if section == "custom" else ""}, None
 
 
+async def study_room_progress_handler(request):
+    """POST /api/study/rooms/{room_id}/progress {step, done} → guarda el avance de la sala.
+
+    Cada paso completado se escribe también en wiki-llm (Library) como un documento
+    del curso, para que nada se pierda.
+    """
+    from library_store import create_item
+
+    room_id = request.match_info["room_id"]
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    step = (body.get("step") or "").strip()
+    done = bool(body.get("done"))
+    if not step:
+        return web.json_response({"ok": False, "error": "step requerido"}, status=400)
+    data = _load_rooms()
+    room = next((r for r in data["rooms"] if r["id"] == room_id), None)
+    if room is None:
+        return web.json_response({"ok": False, "error": "Sala no encontrada (las fijas no guardan avance)"}, status=404)
+    steps = room.setdefault("steps", [])
+    if step not in steps:
+        steps.append(step)
+    done_steps = room.setdefault("done", [])
+    if done and step not in done_steps:
+        done_steps.append(step)
+    if not done and step in done_steps:
+        done_steps.remove(step)
+    room["updated"] = __import__("datetime").datetime.now().isoformat(timespec="seconds")
+    _save_rooms(data)
+
+    item_id = ""
+    if done:
+        text = (f"# Avance: {room['name']}\n\n"
+                f"- Paso completado: **{step}**\n"
+                f"- Fecha: {room['updated']}\n"
+                f"- Sala: {room['name']} ({room_id})\n\n"
+                f"## Pasos completados\n" + "\n".join(f"- [x] {s}" for s in steps) + "\n")
+        item = create_item(
+            title=f"Curso: {room['name']} · {step}"[:120], field="documentos", kind="nota",
+            description=f"Avance del curso personal «{room['name']}» (sala {room_id})",
+            tags=["curso", "estudio", "avance"], origin="krk9-study",
+            files=[{"name": "avance.md", "data": text.encode("utf-8"), "mime": "text/markdown"}],
+            links=[{"kind": "room", "id": room_id, "name": room["name"]}],
+        )
+        item_id = item.get("id", "")
+        room.setdefault("library_items", []).append(item_id)
+        _save_rooms(data)
+    return web.json_response({"ok": True, "room": room, "library_item": item_id})
+
+
 async def study_create_page_handler(request):
     return web.FileResponse(str(pathlib.Path(__file__).parent / "study_create_page.html"))
 
@@ -414,6 +468,7 @@ def register_study_routes(app):
     app.router.add_post("/api/study/rooms", study_rooms_create_handler)
     app.router.add_post("/api/study/design", study_design_handler)
     app.router.add_delete("/api/study/rooms/{room_id}", study_rooms_delete_handler)
+    app.router.add_post("/api/study/rooms/{room_id}/progress", study_room_progress_handler)
     app.router.add_post("/api/study/chat", study_chat_handler)
     app.router.add_post("/api/study/run", study_run_handler)
     app.router.add_get("/studying-room/chapter/{chapter}/{file:.*}", chapter_file_handler)
