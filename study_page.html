@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/static/codemirror/codemirror.min.css">
 <link rel="stylesheet" href="/static/codemirror/addon/hint/show-hint.min.css">
+<link rel="stylesheet" href="/static/codemirror/addon/dialog/dialog.min.css">
 <title>📖 Sala de estudio · KRK-9</title>
 <style>
   :root { --bg:#10131a; --panel:#171b25; --panel2:#1d2230; --line:#2a3142; --txt:#e8ecf4; --dim:#94a0b8;
@@ -255,6 +256,21 @@
   .term-out:empty { display:none; }
   .term-actions { display:flex; gap:8px; padding:8px 10px; border-top:1px solid var(--line); background:#141926; flex-wrap:wrap; }
   .term-actions .btn { padding:6px 12px; font-size:.82rem; }
+  /* barra de archivo del terminal: nombre del programa, guardar, abrir, nuevo */
+  .file-bar { display:flex; align-items:center; gap:6px; padding:6px 10px; border-bottom:1px solid var(--line);
+              background:#141926; flex-wrap:wrap; }
+  .file-bar .file-name { background:#0e1220; color:var(--txt); border:1px solid var(--line); border-radius:8px;
+                         padding:4px 8px; font:12px/1.4 ui-monospace, monospace; width:180px; }
+  .file-bar .file-name:focus { outline:none; border-color:var(--blue); }
+  .file-bar .fb { background:none; color:var(--dim); border:1px solid var(--line); border-radius:8px;
+                  padding:4px 9px; font-size:.76rem; cursor:pointer; }
+  .file-bar .fb:hover { color:var(--txt); border-color:var(--blue); }
+  .file-bar .fb.primary { color:var(--txt); }
+  .file-bar .fb.dirty { color:var(--yellow); border-color:var(--yellow); }
+  .file-bar .fb-status { color:var(--dim); font-size:.72rem; margin-left:auto; }
+  .file-bar select { background:#0e1220; color:var(--txt); border:1px solid var(--line); border-radius:8px;
+                     padding:4px 6px; font-size:.76rem; max-width:190px; }
+  .cm-s-default .CodeMirror-activeline-background { background:rgba(88,101,242,.08); }
 </style>
 </head>
 <body>
@@ -372,6 +388,12 @@
 <script src="/static/codemirror/addon/edit/closebrackets.min.js"></script>
 <script src="/static/codemirror/addon/edit/matchbrackets.min.js"></script>
 <script src="/static/codemirror/addon/hint/show-hint.min.js"></script>
+<script src="/static/codemirror/addon/search/searchcursor.min.js"></script>
+<script src="/static/codemirror/addon/search/search.min.js"></script>
+<script src="/static/codemirror/addon/search/jump-to-line.min.js"></script>
+<script src="/static/codemirror/addon/dialog/dialog.min.js"></script>
+<script src="/static/codemirror/addon/comment/comment.min.js"></script>
+<script src="/static/codemirror/addon/selection/active-line.min.js"></script>
 <script>
 const KIND = {
   cg:     {icon: '📚', label: 'cgAlpha'},
@@ -411,20 +433,138 @@ function makeEditor(i) {
     mode: {name: 'python', singleLineStringErrors: false},
     lineNumbers: true, indentUnit: 4, tabSize: 4, indentWithTabs: false,
     matchBrackets: true, autoCloseBrackets: true, lineWrapping: true,
+    styleActiveLine: true,
     extraKeys: {
       'Ctrl-Space': cm => cm.showHint({hint: pyHints, completeSingle: false}),
       'Tab': cm => cm.somethingSelected() ? cm.indentSelection('add') : cm.replaceSelection('    ', 'end'),
       'Shift-Tab': cm => cm.indentSelection('subtract'),
       'Ctrl-Enter': () => runCode(i),
+      // atajos de un editor clásico
+      'Ctrl-S': () => saveCode(i),
+      'Cmd-S': () => saveCode(i),
+      'Ctrl-O': () => document.getElementById('fileSel' + i).focus(),
+      'Ctrl-/': cm => cm.toggleComment(),
+      'Cmd-/': cm => cm.toggleComment(),
+      'Ctrl-F': 'findPersistent',
+      'Cmd-F': 'findPersistent',
+      'Ctrl-G': 'jumpToLine',
+      'Ctrl-D': cm => duplicateLine(cm),
+      'Alt-Up': cm => moveLine(cm, -1),
+      'Alt-Down': cm => moveLine(cm, 1),
     },
   });
   ed.on('inputRead', (cm, change) => {
     if (change.origin !== '+input') return;
     const c = change.text[0].slice(-1);
     if (/[A-Za-z_.]/.test(c)) cm.showHint({hint: pyHints, completeSingle: false});
+    markDirty(i);
   });
+  ed.on('change', () => markDirty(i));
   S.editors[id] = ed;
   return ed;
+}
+
+// --- atajos del editor ---
+function duplicateLine(cm) {
+  const cur = cm.getCursor();
+  const line = cm.getLine(cur.line);
+  cm.replaceRange('\n' + line, {line: cur.line, ch: line.length});
+}
+function moveLine(cm, dir) {
+  const cur = cm.getCursor();
+  const target = cur.line + dir;
+  if (target < 0 || target >= cm.lineCount()) return;
+  const line = cm.getLine(cur.line), other = cm.getLine(target);
+  cm.replaceRange(other, {line: cur.line, ch: 0}, {line: cur.line, ch: line.length});
+  cm.replaceRange(line, {line: target, ch: 0}, {line: target, ch: other.length});
+  cm.setCursor({line: target, ch: cur.ch});
+}
+
+// --- programas guardados: el terminal es también un editor de archivos ---
+const FILES = { list: [], dirty: {} };
+
+function markDirty(i) {
+  const name = document.getElementById('fileName' + i);
+  if (!name) return;
+  FILES.dirty[i] = true;
+  const b = document.getElementById('fileSave' + i);
+  if (b) b.classList.add('dirty');
+  const st = document.getElementById('fileStatus' + i);
+  if (st) st.textContent = 'sin guardar';
+}
+
+function clearDirty(i, msg) {
+  FILES.dirty[i] = false;
+  const b = document.getElementById('fileSave' + i);
+  if (b) b.classList.remove('dirty');
+  const st = document.getElementById('fileStatus' + i);
+  if (st && msg) st.textContent = msg;
+}
+
+function currentFile(i) {
+  const el = document.getElementById('fileName' + i);
+  let name = (el ? el.value : '').trim() || 'programa.py';
+  if (!name.endsWith('.py')) name += '.py';
+  return name;
+}
+
+async function refreshFiles() {
+  try {
+    const j = await (await fetch('/api/study/files')).json();
+    if (j.ok) FILES.list = j.files || [];
+  } catch (e) { FILES.list = []; }
+  document.querySelectorAll('.file-bar select').forEach(sel => {
+    const keep = sel.value;
+    sel.innerHTML = '<option value="">— abrir programa —</option>' + FILES.list.map(f =>
+      `<option value="${esc(f.name)}">${esc(f.name)} · ${f.size} B</option>`).join('');
+    if (keep) sel.value = keep;
+  });
+}
+
+async function saveCode(i, asNew) {
+  const name = currentFile(i);
+  document.getElementById('fileName' + i).value = name;
+  try {
+    const r = await fetch('/api/study/files', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({name, code: codeValue(i)})});
+    const j = await r.json();
+    if (!j.ok) { document.getElementById('fileStatus' + i).textContent = j.error || 'error'; return; }
+    clearDirty(i, 'guardado ' + new Date().toLocaleTimeString());
+    await refreshFiles();
+  } catch (e) { document.getElementById('fileStatus' + i).textContent = 'sin conexión'; }
+}
+
+async function openCode(i, name) {
+  if (!name) return;
+  if (FILES.dirty[i] && !confirm('Tienes cambios sin guardar. ¿Abrir de todas formas?')) return;
+  try {
+    const j = await (await fetch('/api/study/files/' + encodeURIComponent(name))).json();
+    if (!j.ok) { document.getElementById('fileStatus' + i).textContent = j.error || 'error'; return; }
+    setCode(i, j.code);
+    document.getElementById('fileName' + i).value = j.name;
+    clearDirty(i, 'abierto');
+    document.getElementById('fileSel' + i).value = j.name;
+  } catch (e) { document.getElementById('fileStatus' + i).textContent = 'sin conexión'; }
+}
+
+async function deleteCode(i) {
+  const name = currentFile(i);
+  if (!confirm(`¿Borrar el programa «${name}» del disco? No se puede deshacer.`)) return;
+  try {
+    const r = await fetch('/api/study/files/' + encodeURIComponent(name), {method:'DELETE'});
+    const j = await r.json();
+    document.getElementById('fileStatus' + i).textContent = j.ok ? 'borrado' : (j.error || 'error');
+    await refreshFiles();
+  } catch (e) { document.getElementById('fileStatus' + i).textContent = 'sin conexión'; }
+}
+
+function newCode(i) {
+  if (FILES.dirty[i] && !confirm('Tienes cambios sin guardar. ¿Empezar de cero?')) return;
+  setCode(i, '');
+  document.getElementById('fileName' + i).value = 'programa.py';
+  document.getElementById('fileSel' + i).value = '';
+  clearDirty(i, 'nuevo');
+  document.getElementById('t' + i + 'Out').textContent = '';
 }
 
 function codeValue(i) {
@@ -963,6 +1103,15 @@ function terminalHtml(i, placeholder) {
     <div class="term-head"><span><span class="dot" id="t${i}Dot"></span>🐍 Python · terminal (el asistente ve lo que escribes)</span>
       <span style="display:flex;gap:8px;align-items:center;"><span id="t${i}State">listo</span>
       <button class="fold" data-fold="term${i}" onclick="foldBox('term${i}', this)" aria-expanded="true" title="Ocultar este terminal">⌃</button></span></div>
+    <div class="file-bar">
+      <input class="file-name" id="fileName${i}" value="programa.py" spellcheck="false" title="Nombre del programa">
+      <button class="fb primary" id="fileSave${i}" onclick="saveCode(${i})" title="Guardar (Ctrl+S)">💾 Guardar</button>
+      <button class="fb" onclick="saveCode(${i}, true)" title="Guardar con el nombre escrito (cambia el nombre antes)">Guardar como…</button>
+      <select id="fileSel${i}" onchange="openCode(${i}, this.value)" title="Abrir un programa guardado (Ctrl+O)"></select>
+      <button class="fb" onclick="newCode(${i})" title="Empezar un programa nuevo">＋ Nuevo</button>
+      <button class="fb" onclick="deleteCode(${i})" title="Borrar el programa del disco">🗑</button>
+      <span class="fb-status" id="fileStatus${i}"></span>
+    </div>
     <textarea id="t${i}Code" spellcheck="false" placeholder="${placeholder}"></textarea>
     <div class="term-out" id="t${i}Out"></div>
     <div class="term-actions">
@@ -1047,6 +1196,7 @@ function renderBranches(room) {
   });
   // ahora que existen los paneles de las ramas, restaurar cuáles estaban plegados
   restoreFolds();
+  refreshFiles();
 }
 
 function selectBranch(i) {

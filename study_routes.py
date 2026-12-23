@@ -25,6 +25,7 @@ DOSSIERS = pathlib.Path.home() / "dossiers"
 CONCEPTOS = DOSSIERS / "PYTHON-CONCEPTOS.md"
 STUDY_HTML = pathlib.Path(__file__).parent / "study_page.html"
 STUDY_STORE = pathlib.Path.home() / ".english-bot" / "study_rooms.json"
+FILES_DIR = pathlib.Path.home() / ".english-bot" / "study_files"
 
 _CHAPTER = re.compile(r"^\d{2}\.\d$")
 
@@ -791,6 +792,73 @@ async def study_create_page_handler(request):
     return web.FileResponse(str(pathlib.Path(__file__).parent / "study_create_page.html"))
 
 
+async def study_files_handler(request):
+    """GET → los programas guardados en el terminal (nombre, tamaño, cuándo).
+
+    Los programas viven en ~/.english-bot/study_files para retomarlos otro día.
+    """
+    FILES_DIR.mkdir(parents=True, exist_ok=True)
+    files = []
+    for p in sorted(FILES_DIR.glob("*.py")):
+        st = p.stat()
+        files.append({"name": p.name, "size": st.st_size, "modified": int(st.st_mtime)})
+    files.sort(key=lambda f: -f["modified"])
+    return web.json_response({"ok": True, "files": files})
+
+
+def _safe_file(name: str):
+    """Solo nombres simples dentro de FILES_DIR: sin rutas ni ../."""
+    name = (name or "").strip()
+    if not name:
+        return None
+    if not name.endswith(".py"):
+        name += ".py"
+    if "/" in name or "\\" in name or name.startswith(".") or len(name) > 80:
+        return None
+    return FILES_DIR / name
+
+
+async def study_file_get_handler(request):
+    """GET {name} → el contenido del programa guardado."""
+    p = _safe_file(request.match_info["name"])
+    if p is None:
+        return web.json_response({"ok": False, "error": "Nombre de archivo no válido"}, status=400)
+    try:
+        return web.json_response({"ok": True, "name": p.name, "code": p.read_text(errors="replace")})
+    except OSError:
+        return web.json_response({"ok": False, "error": "No existe ese programa"}, status=404)
+
+
+async def study_file_save_handler(request):
+    """POST {name, code} → guarda (o sobrescribe) el programa del terminal."""
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    p = _safe_file(body.get("name") or "")
+    if p is None:
+        return web.json_response({"ok": False, "error": "Nombre de archivo no válido"}, status=400)
+    code = str(body.get("code") or "")
+    if len(code) > 200_000:
+        return web.json_response({"ok": False, "error": "Programa demasiado largo"}, status=400)
+    FILES_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(code)
+    tmp.replace(p)
+    return web.json_response({"ok": True, "name": p.name, "size": len(code.encode())})
+
+
+async def study_file_delete_handler(request):
+    p = _safe_file(request.match_info["name"])
+    if p is None:
+        return web.json_response({"ok": False, "error": "Nombre de archivo no válido"}, status=400)
+    try:
+        p.unlink()
+    except OSError:
+        return web.json_response({"ok": False, "error": "No existe ese programa"}, status=404)
+    return web.json_response({"ok": True})
+
+
 def register_study_routes(app):
     app.router.add_get("/studying-room", study_page_handler)
     app.router.add_get("/studying-room/new", study_create_page_handler)
@@ -809,4 +877,8 @@ def register_study_routes(app):
     app.router.add_post("/api/study/rooms/{room_id}/branches", study_room_branch_handler)
     app.router.add_post("/api/study/chat", study_chat_handler)
     app.router.add_post("/api/study/run", study_run_handler)
+    app.router.add_get("/api/study/files", study_files_handler)
+    app.router.add_get("/api/study/files/{name}", study_file_get_handler)
+    app.router.add_post("/api/study/files", study_file_save_handler)
+    app.router.add_delete("/api/study/files/{name}", study_file_delete_handler)
     app.router.add_get("/studying-room/chapter/{chapter}/{file:.*}", chapter_file_handler)
