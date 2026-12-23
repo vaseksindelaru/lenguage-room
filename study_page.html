@@ -193,7 +193,8 @@
   .msg.err { align-self:flex-start; background:#3a1d1d; border:1px solid var(--red); color:#ffd9d5; }
   .msg .meta { display:block; margin-top:6px; font-size:.7rem; color:var(--dim); }
   .chat-form { display:flex; gap:8px; padding:10px; border-top:1px solid var(--line); }
-  .chat-form textarea { flex:1; resize:none; height:44px; background:var(--panel2); color:var(--txt);
+  .chat-form textarea { flex:1; resize:vertical; min-height:44px; max-height:60vh; overflow-y:auto;
+                        box-sizing:border-box; line-height:1.45; background:var(--panel2); color:var(--txt);
                         border:1px solid var(--line); border-radius:8px; padding:9px; font:inherit; }
   /* Enviar: círculo azul con flecha, sin texto */
   .chat-form #chatSend {
@@ -342,7 +343,7 @@
         </div>
         <div class="chat-log" id="chatLog"></div>
         <form class="chat-form" onsubmit="sendChat(event)">
-          <textarea id="chatInput" placeholder="Pregunta… (Enter envía, Shift+Enter salto)"></textarea>
+          <textarea id="chatInput" rows="1" placeholder="Pregunta… (Enter envía, Shift+Enter salto)"></textarea>
           <button id="chatSend" type="submit" title="Enviar (Enter)" aria-label="Enviar">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14"/><path d="M12 5l7 7-7 7"/></svg>
           </button>
@@ -1277,6 +1278,7 @@ async function sendChat(ev) {
   const text = input.value.trim();
   if (!text) return;
   input.value = '';
+  input.dispatchEvent(new Event('input'));   // el campo vuelve a su altura mínima
   addMsg('user', text);
   const chat = activeChat();
   if (chat) chat.messages.push({role:'user', content:text});
@@ -1328,6 +1330,17 @@ async function sendChat(ev) {
 document.getElementById('chatInput').addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); sendChat(ev); }
 });
+// El campo crece con el texto: así se revisa el mensaje entero antes de enviarlo.
+(function autoGrowChatInput() {
+  const ta = document.getElementById('chatInput');
+  const fit = () => {
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight + 2, Math.round(window.innerHeight * 0.6)) + 'px';
+  };
+  ta.addEventListener('input', fit);
+  window.addEventListener('resize', fit);
+  fit();
+})();
 loadData();
 </script>
 </body>
