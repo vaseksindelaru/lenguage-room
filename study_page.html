@@ -57,6 +57,10 @@
   /* curso */
   .course { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:14px; }
   .course-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .progress-row { display:flex; align-items:center; gap:10px; margin:0 0 14px; }
+  .progress-row .bar { flex:1; height:7px; border-radius:99px; background:var(--panel2); overflow:hidden; }
+  .progress-row .bar i { display:block; height:100%; background:var(--green); width:0; }
+  .content-tools { display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
   .course-head .bar { flex:1; min-width:120px; height:7px; border-radius:99px; background:var(--panel2); overflow:hidden; }
   .course-head .bar i { display:block; height:100%; background:var(--green); width:0; }
   .course-body { margin-top:10px; }
@@ -190,11 +194,14 @@
   <div id="roomView" class="hidden">
     <div class="crumb" id="crumb"></div>
     <div class="view-tools" id="viewTools"></div>
+    <!-- barra de avance: independiente del curso, se oculta con «Progreso» -->
+    <div class="progress-row" id="courseBarWrap">
+      <div class="bar"><i id="courseBar"></i></div>
+      <span class="muted" id="courseProgInline">0/0</span>
+    </div>
     <div class="course hidden" id="courseBox">
       <div class="course-head">
         <button class="bar-btn" onclick="toggleCourse()"><span id="courseCaret">▸</span> 🗺 Curso · <b id="courseProg">0/0</b></button>
-        <div class="bar" id="courseBarWrap"><i id="courseBar"></i></div>
-        <button class="speak" id="listenLesson" onclick="listenLesson(this)">🔊 Listen to the lesson</button>
         <button class="fold" data-fold="courseBox" onclick="foldBox('courseBox', this)" aria-expanded="true" title="Ocultar el curso">⌃</button>
       </div>
       <div class="course-body hidden" id="courseBody">
@@ -212,7 +219,12 @@
     <div class="tabs" role="tablist" id="tabsRow"></div>
 
     <div class="grid">
-      <div id="branchPanels"></div>
+      <div id="contentCol">
+        <div class="content-tools" id="contentTools">
+          <button class="speak" id="listenLesson" onclick="listenLesson(this)">🔊 Listen to the lesson</button>
+        </div>
+        <div id="branchPanels"></div>
+      </div>
       <div class="chat-box" id="chatBox">
         <div class="chat-head">
           <span>💬 Asistente de estudio</span>
@@ -483,6 +495,7 @@ function renderCourse(room) {
   if (!steps.length) return;
   const done = steps.filter(s => (room.done || []).includes(s));
   document.getElementById('courseProg').textContent = `${done.length}/${steps.length}`;
+  document.getElementById('courseProgInline').textContent = `${done.length}/${steps.length} pasos`;
   document.getElementById('courseBar').style.width = Math.round(100 * done.length / steps.length) + '%';
   document.getElementById('courseText').textContent = roomMaterial(room);
   const yt = document.getElementById('ytLink');
