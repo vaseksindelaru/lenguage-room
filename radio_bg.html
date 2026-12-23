@@ -42,26 +42,6 @@
   <div id="ytHolder"><div id="ytPlayer"></div></div>
 
 <script>
-// Versión del diseño: si la ventana quedó abierta con una versión vieja,
-// avisa al usuario en vez de seguir con el aspecto antiguo para siempre.
-const UI_VERSION = 'kp-2026-12-23';
-(async () => {
-  try {
-    const html = await (await fetch('/radio-bg', { cache: 'no-store' })).text();
-    const m = html.match(/UI_VERSION = '([^']+)'/);
-    if (m && m[1] !== UI_VERSION) {
-      const b = document.createElement('button');
-      b.textContent = '↻ Actualizar aspecto';
-      b.title = 'Esta ventana tiene una versión antigua del replayer; recargar no corta la música (el audio se retoma en la canción actual)';
-      b.style.cssText = 'position:fixed;right:8px;top:8px;z-index:9;font:600 .66rem Inter,sans-serif;'
-        + 'padding:5px 10px;border-radius:999px;cursor:pointer;color:#fff;border:none;'
-        + 'background:linear-gradient(180deg,#7a85fa,#5865f2 60%,#4a56d6);'
-        + 'box-shadow:0 3px 10px rgba(88,101,242,.45)';
-      b.onclick = () => location.reload();
-      document.body.appendChild(b);
-    }
-  } catch (e) {}
-})();
 // Ventana de radio permanente: sobrevive a la navegación de KRK-9.
 // Recibe órdenes por BroadcastChannel y publica su estado a todas las vistas.
 const CHANNEL = 'krk9-radio-bg';
