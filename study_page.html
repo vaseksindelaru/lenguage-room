@@ -51,6 +51,12 @@
   .hide-term .term { display:none !important; }
   .hide-box { display:none !important; }
   .no-branches #branchPanels { display:none !important; }
+  /* plegar cada panel desde su propia cabecera */
+  .card.closed > *:not(.card-head) { display:none !important; }
+  .course.closed .course-body { display:none !important; }
+  .chat-box.closed .chat-log, .chat-box.closed .chat-form { display:none !important; }
+  .chat-box.closed { height:auto; min-height:0; }
+  .card.closed, .course.closed { padding-bottom:12px; }
   /* curso */
   .course { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:14px; }
   .course-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
@@ -192,6 +198,7 @@
         <button class="bar-btn" onclick="toggleCourse()"><span id="courseCaret">▸</span> 🗺 Curso · <b id="courseProg">0/0</b></button>
         <div class="bar"><i id="courseBar"></i></div>
         <button class="speak" id="listenLesson" onclick="listenLesson(this)">🔊 Listen to the lesson</button>
+        <button class="fold" data-fold="courseBox" onclick="foldBox('courseBox', this)" aria-expanded="true" title="Ocultar el curso">⌃</button>
       </div>
       <div class="course-body hidden" id="courseBody">
         <div class="course-actions">
@@ -213,6 +220,7 @@
         <div class="chat-head">
           <span>💬 Asistente de estudio</span>
           <span class="ctx" id="chatCtx">Python</span>
+          <button class="fold" data-fold="chatBox" onclick="foldBox('chatBox', this)" aria-expanded="true" title="Ocultar el asistente">⌃</button>
         </div>
         <div class="chat-log" id="chatLog"></div>
         <form class="chat-form" onsubmit="sendChat(event)">
@@ -420,6 +428,29 @@ function applyView() {
   });
 }
 
+// --- plegar cada panel desde su cabecera (se recuerda el estado) ---
+function foldBox(id, btn) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const closed = el.classList.toggle('closed');
+  btn.textContent = closed ? '⌄' : '⌃';
+  btn.setAttribute('aria-expanded', String(!closed));
+  btn.title = (closed ? 'Abrir' : 'Ocultar') + ' este panel';
+  localStorage.setItem('krk9_study_fold_' + id, closed ? '1' : '0');
+}
+
+function restoreFolds() {
+  document.querySelectorAll('[data-fold]').forEach(btn => {
+    const id = btn.dataset.fold;
+    if (localStorage.getItem('krk9_study_fold_' + id) !== '1') return;
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.add('closed');
+    btn.textContent = '⌄';
+    btn.setAttribute('aria-expanded', 'false');
+  });
+}
+
 function renderChat(room) {
   const log = document.getElementById('chatLog');
   log.innerHTML = '';
@@ -450,6 +481,7 @@ function renderCourse(room) {
       <input type="checkbox" id="st-${i}" ${done.includes(s) ? 'checked' : ''} onchange="markStep(${i}, this.checked)">
       <label for="st-${i}">${esc(s)}<span class="saved" id="st-saved-${i}">${done.includes(s) ? ' · guardado' : ''}</span></label>
     </li>`).join('');
+  restoreFolds();
 }
 
 function toggleCourse() {
@@ -529,19 +561,20 @@ function terminalHtml(i, placeholder) {
 }
 
 function branchHtml(b, i) {
+  const fold = (id) => `<button class="fold" data-fold="${id}" onclick="foldBox('${id}', this)" aria-expanded="true" title="Ocultar este panel">⌃</button>`;
   if (b.kind === 'cg') {
-    return `<div class="card">
+    return `<div class="card" id="card${i}">
       <div class="card-head"><h2>Capítulo del libro</h2>
-        <button class="fold" onclick="toggleFold('ch${i}', this)" aria-expanded="true">⌃</button></div>
+        <span style="display:flex;gap:6px;">${fold('card' + i)}</span></div>
       <div id="chList${i}"></div>
       <div class="frame-box hidden" id="frameBox${i}"><iframe id="frame${i}" title="estudio del capítulo"></iframe></div>
       ${terminalHtml(i, "# prueba el código del capítulo aquí\\nprint('hola')")}
     </div>`;
   }
   if (b.kind === 'py') {
-    return `<div class="card">
+    return `<div class="card" id="card${i}">
       <div class="card-head"><h2>Conceptos de Python <span class="muted" style="font-weight:400;font-size:.8rem;">· registro acumulado</span></h2>
-        <button class="fold" onclick="toggleFold('cs${i}', this)" aria-expanded="true">⌃</button></div>
+        <span style="display:flex;gap:6px;">${fold('card' + i)}</span></div>
       <div id="csBox${i}">
         <input class="py-search" id="pySearch${i}" placeholder="Buscar concepto…" oninput="renderConcepts(${i})">
         <div class="concept-list" id="conceptList${i}"></div>
@@ -557,15 +590,17 @@ function branchHtml(b, i) {
     </div>`;
   }
   if (b.kind === 'sandbox') {
-    return `<div class="card">
-      <div class="card-head"><h2>🧪 Sandbox</h2><span class="muted" style="font-size:.78rem;">terminal libre</span></div>
+    return `<div class="card" id="card${i}">
+      <div class="card-head"><h2>🧪 Sandbox</h2><span style="display:flex;gap:6px;align-items:center;">
+        <span class="muted" style="font-size:.78rem;">terminal libre</span>${fold('card' + i)}</span></div>
       <p class="muted" style="margin:0;">Prueba aquí lo que quieras: no hay material asociado.</p>
       ${terminalHtml(i, "# código libre\\n")}
     </div>`;
   }
-  return `<div class="card">
+  return `<div class="card" id="card${i}">
     <div class="card-head"><h2 id="cuTitle${i}">${esc(b.name || 'Material propio')}</h2>
-      <span class="muted" style="font-size:.78rem;">tu material · el asistente lo lee</span></div>
+      <span style="display:flex;gap:6px;align-items:center;">
+        <span class="muted" style="font-size:.78rem;">tu material · el asistente lo lee</span>${fold('card' + i)}</span></div>
     <textarea id="cuMaterial${i}" class="material" spellcheck="false"
               placeholder="Pega aquí tu material: vocabulario, apuntes, frases…"></textarea>
     <div class="material-actions">
@@ -587,6 +622,8 @@ function renderBranches(room) {
       el.value = localStorage.getItem('krk9_study_material_' + room.id + '_' + i) ?? b.material ?? '';
     }
   });
+  // ahora que existen los paneles de las ramas, restaurar cuáles estaban plegados
+  restoreFolds();
 }
 
 function selectBranch(i) {
@@ -686,16 +723,6 @@ async function copiarMaterial(i) {
   } catch (e) {
     document.getElementById('cuSent' + i).textContent = 'no se pudo copiar';
   }
-}
-
-// --- plegado
-function toggleFold(key, btn) {
-  const el = document.getElementById(key === 'concepts' ? 'conceptsBox' : key.startsWith('ch') ? 'chList' + key.slice(2) : 'csBox' + key.slice(2));
-  if (!el) return;
-  const hidden = el.classList.toggle('hidden');
-  btn.textContent = hidden ? '⌄' : '⌃';
-  btn.setAttribute('aria-expanded', String(!hidden));
-  localStorage.setItem('krk9_study_fold_' + key, hidden ? '1' : '0');
 }
 
 // --- contexto del chat
