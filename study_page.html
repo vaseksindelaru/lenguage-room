@@ -20,6 +20,13 @@
   .new-room { position:absolute; right:0; top:6px; background:#5865f2; color:#fff; text-decoration:none;
               border-radius:8px; padding:8px 14px; font-weight:600; font-size:.9rem; }
   .new-room:hover { background:#4752c4; }
+  .rooms-bar { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 14px; }
+  .room-chip { display:inline-flex; align-items:center; gap:6px; text-decoration:none; color:var(--txt);
+               background:var(--panel); border:1px solid var(--line); border-radius:999px;
+               padding:6px 13px; font-size:.85rem; }
+  .room-chip:hover { border-color:var(--blue); }
+  .room-chip.active { border-color:var(--blue); background:#232a4a; }
+  .room-chip .prog { color:var(--dim); font-size:.75rem; }
   .tab { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:10px;
          padding:9px 16px; cursor:pointer; font-weight:600; }
   .tab.active { background:var(--blue); border-color:var(--blue); }
@@ -136,6 +143,9 @@
     <p>Estudiar cgAlpha y Python con el asistente, sin salir de KRK-9.</p>
     <a class="new-room" href="/studying-room/new">✨ Crear sala</a>
   </header>
+
+  <!-- salas existentes: siempre visibles, para entrar al curso sin pasar por el dashboard -->
+  <div class="rooms-bar" id="roomsBar"></div>
 
   <div class="tabs" role="tablist">
     <button class="tab active" id="tab-cg" onclick="setTab('cg')">📚 Estudiar cgAlpha</button>
@@ -326,6 +336,19 @@ function applyRoomFromUrl() {
   document.title = room.name + ' · Sala de estudio · KRK-9';
 }
 
+function renderRoomsBar() {
+  const bar = document.getElementById('roomsBar');
+  if (!bar) return;
+  const current = S.room ? S.room.id : '';
+  bar.innerHTML = (S.rooms || []).map(r => {
+    const n = (r.steps || []).length;
+    const d = (r.done || []).length;
+    const prog = n ? `<span class="prog">${d}/${n}</span>` : '';
+    const icon = r.section === 'py' ? '🐍' : (r.section === 'custom' ? '📝' : '📚');
+    return `<a class="room-chip ${r.id === current ? 'active' : ''}" href="/studying-room?room=${encodeURIComponent(r.id)}">${icon} ${esc(r.name)} ${prog}</a>`;
+  }).join('');
+}
+
 function loadSteps(room) {
   const box = document.getElementById('sec-steps');
   const list = document.getElementById('stepsList');
@@ -429,6 +452,7 @@ async function loadData() {
   }
   const chapters = S.data.chapters || [];
   S.rooms = S.data.rooms || [];
+  renderRoomsBar();
   document.getElementById('chapterList').innerHTML = chapters.length ? chapters.map(c => `
     <div class="chapter-row">
       <div><span class="t"><span class="id">${esc(c.id)}</span>${esc(c.title)}</span>
