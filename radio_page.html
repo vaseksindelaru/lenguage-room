@@ -467,6 +467,7 @@ whenRadioBus((bus) => {
   // vieja (no trae uiVersion o trae otra), se ofrece reemplazarla.
   const UI_VERSION = 'kp-2026-12-23';
   let bgOutdated = false;
+  let bgLastGood = 0;   // cuándo habló por última vez una ventana al día
   const paintBg = (playing) => {
     bgBtn.classList.toggle('on-bg', window.KRK9RadioBus.available);
     bgBtn.classList.toggle('paused', !playing);
@@ -482,7 +483,17 @@ whenRadioBus((bus) => {
   };
   window.KRK9RadioBus.onState((s) => {
     if (!s || !s.track) return;
-    bgOutdated = s.uiVersion !== UI_VERSION;
+    // Pueden coexistir dos ventanas (una vieja y una nueva): la vieja no trae
+    // uiVersion y publica en último lugar, así que una ventana al día reciente
+    // gana frente a una respuesta vieja.
+    const ver = s.uiVersion || null;
+    const ahora = Date.now();
+    if (ver === UI_VERSION) {
+      bgLastGood = ahora;
+    } else if (bgLastGood && ahora - bgLastGood < 4000) {
+      return; // la ventana al día habló hace nada: se ignora la vieja
+    }
+    bgOutdated = ver !== UI_VERSION;
     CURRENT = s.track;
     showNow(s.track);
     setPlayIcon(!!s.playing);
