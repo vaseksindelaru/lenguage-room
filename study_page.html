@@ -455,7 +455,15 @@ function unfold(group) {
     : group === 'chat' ? ['chatBox']
     : group === 'terminal' ? [...document.querySelectorAll('.term-block')].map(e => e.id)
     : [...document.querySelectorAll('#branchPanels .card')].map(e => e.id);
-  ids.forEach(id => {
+  // abrir un grupo también despliega lo que esté oculto dentro (tarjeta, terminal…)
+  const inside = {
+    course: ['courseBox'],
+    progress: [],
+    chat: ['chatBox'],
+    terminal: [...document.querySelectorAll('#branchPanels .card, .term-block')].map(e => e.id),
+    branches: [...document.querySelectorAll('#branchPanels .card, .term-block')].map(e => e.id),
+  }[group] || [];
+  [...new Set([...ids, ...inside])].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.classList.remove('gone');
     localStorage.setItem('krk9_study_fold_' + id, '0');
