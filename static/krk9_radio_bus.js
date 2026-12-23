@@ -46,7 +46,12 @@
         return win;
     }
     function closeWindow() {
-        try { if (win && !win.closed) win.close(); } catch (e) {}
+        try {
+            // Si esta página no abrió la ventana (p. ej. tras recargar /radio),
+            // no hay referencia: se recupera por su nombre sin abrir una nueva.
+            if (!win || win.closed) win = window.open('', WIN_NAME);
+            if (win && !win.closed && win.location && String(win.location.href).includes('/radio-bg')) win.close();
+        } catch (e) {}
         win = null; available = false; last = null;
     }
     function send(cmd) {
