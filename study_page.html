@@ -1134,15 +1134,17 @@ function terminalHtml(i, placeholder) {
   const hasCourse = (S.room.steps || []).length;
   return `<div class="term-block" id="term${i}"><div class="term">
     <div class="term-head"><span><span class="dot" id="t${i}Dot"></span>🐍 Python · terminal (el asistente ve lo que escribes)</span>
-      <span style="display:flex;gap:8px;align-items:center;"><span id="t${i}State">listo</span>
+      <span style="display:flex;gap:8px;align-items:center;"><span class="term-state" id="t${i}State"></span>
+      <button class="fold" id="fbToggle${i}" onclick="toggleFileBar(${i})" aria-expanded="true" title="Mostrar u ocultar la barra de archivos (más espacio para el código)">⌃</button>
       <button class="fold" data-fold="term${i}" onclick="foldBox('term${i}', this)" aria-expanded="true" title="Ocultar este terminal">⌃</button></span></div>
-    <div class="file-bar">
+    <div class="file-bar" id="fileBar${i}">
       <input class="file-name" id="fileName${i}" value="programa.py" spellcheck="false" title="Nombre del programa">
       <button class="fb primary" id="fileSave${i}" onclick="saveCode(${i})" title="Guardar (Ctrl+S)">💾 Guardar</button>
       <button class="fb" onclick="saveCode(${i}, true)" title="Guardar con el nombre escrito (cambia el nombre antes)">Guardar como…</button>
       <select id="fileSel${i}" onchange="openCode(${i}, this.value)" title="Abrir un programa guardado (Ctrl+O)"></select>
       <button class="fb" onclick="newCode(${i})" title="Empezar un programa nuevo">＋ Nuevo</button>
       <button class="fb" onclick="deleteCode(${i})" title="Borrar el programa del disco">🗑</button>
+      <button class="fb" onclick="toggleFileBar(${i})" title="Ocultar la barra de archivos">⌃</button>
       <span class="fb-status" id="fileStatus${i}"></span>
     </div>
     <textarea id="t${i}Code" spellcheck="false" placeholder="${placeholder}"></textarea>
@@ -1244,6 +1246,7 @@ function selectBranch(i) {
   if (!S.inited[i]) {
     S.inited[i] = true;
     makeEditor(i);
+    applyFileBar(i);
     if (b.kind === 'cg') renderChapters(i);
     if (b.kind === 'py') renderConcepts(i);
   }
@@ -1426,7 +1429,7 @@ async function runCode(i) {
     outEl.textContent = txt.trim() || '(sin salida)';
     outEl.className = 'term-out' + (j.ok ? '' : ' err');
     dot.className = 'dot' + (j.ok ? '' : ' err');
-    state.textContent = j.ok ? 'listo' : 'error';
+    state.textContent = j.ok ? '' : 'error';
     S.lastRun[i] = {code, output: txt};
   } catch (e) {
     outEl.textContent = 'Error de red al ejecutar.';
@@ -1440,7 +1443,24 @@ function clearCode(i) {
   document.getElementById('t' + i + 'Out').textContent = '';
   S.lastRun[i] = null;
   document.getElementById('t' + i + 'Dot').className = 'dot';
-  document.getElementById('t' + i + 'State').textContent = 'listo';
+  document.getElementById('t' + i + 'State').textContent = '';
+}
+
+// La barra de archivos se oculta para ganar espacio: el caret del encabezado la devuelve.
+function fileBarHidden() { return localStorage.getItem('krk9_study_filebar') === '1'; }
+
+function applyFileBar(i) {
+  const bar = document.getElementById('fileBar' + i);
+  const tog = document.getElementById('fbToggle' + i);
+  if (!bar) return;
+  const hidden = fileBarHidden();
+  bar.classList.toggle('gone', hidden);
+  if (tog) { tog.textContent = hidden ? '⌄' : '⌃'; tog.setAttribute('aria-expanded', String(!hidden)); }
+}
+
+function toggleFileBar(i) {
+  localStorage.setItem('krk9_study_filebar', fileBarHidden() ? '0' : '1');
+  document.querySelectorAll('.file-bar').forEach(bar => applyFileBar(bar.id.replace('fileBar', '')));
 }
 
 function askProfessor(i) {
