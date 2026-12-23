@@ -85,6 +85,8 @@
   .course-text pre code { background:none; border:0; padding:0; color:inherit; font:inherit; }
   .course-text blockquote { margin:0 0 11px; padding:2px 12px; border-left:3px solid var(--blue); color:var(--dim); }
   .course-text strong { color:#fff; }
+  .course-text-tools { display:flex; justify-content:flex-end; margin:-2px 0 8px;
+                       padding-bottom:8px; border-bottom:1px solid var(--line); }
   .bar-btn { background:transparent; border:1px solid var(--line); color:var(--txt); border-radius:8px;
              padding:6px 11px; cursor:pointer; font:inherit; font-size:.85rem; }
   .bar-btn:hover { border-color:var(--blue); }
@@ -227,11 +229,15 @@
       <div class="course-body hidden" id="courseBody">
         <div class="course-actions">
           <button class="bar-btn" onclick="toggleCourseText(this)" id="materialToggle">📖 Texto original</button>
-          <button class="speak" id="listenLesson" onclick="listenLesson(this)">🔊 Listen</button>
           <button class="bar-btn" onclick="toggleCourseTasks(this)" id="tasksToggle">📝 Tareas</button>
           <a class="yt hidden" id="ytLink" target="_blank" rel="noopener">▶ fuente del curso</a>
         </div>
-        <div id="courseText" class="course-text" hidden></div>
+        <div id="courseText" class="course-text" hidden>
+          <div class="course-text-tools">
+            <button class="speak" id="listenLesson" onclick="listenLesson(this)">🔊 Listen to the text</button>
+          </div>
+          <div id="courseTextBody"></div>
+        </div>
         <ul class="steps" id="courseTasks" hidden></ul>
       </div>
     </div>
@@ -414,7 +420,6 @@ function renderCrumb(room) {
 // --- ocultar/abrir cada bloque grande con botones en fila (se recuerda por navegador) ---
 const VIEW_PARTS = [
   {key: 'course', icon: '🗺', label: 'Curso'},
-  {key: 'branches', icon: '📚', label: 'Contenido'},
   {key: 'terminal', icon: '🐍', label: 'Terminal'},
   {key: 'chat', icon: '💬', label: 'Asistente'},
   {key: 'progress', icon: '📈', label: 'Progreso'},
@@ -450,6 +455,12 @@ function toggleView(key) {
     unfold('terminal');
   } else if (on) {
     unfold(key);   // al abrir el grupo, también sus paneles plegados
+  } else if (key === 'terminal') {
+    // al cerrar el terminal, la tarjeta de contenido vuelve a su sitio
+    unfold('branches');
+    document.querySelectorAll('[data-fold^="card"]').forEach(b => {
+      b.textContent = '⌃'; b.setAttribute('aria-expanded', 'true');
+    });
   }
   applyView();
   if (on) refreshEditors();
@@ -572,7 +583,7 @@ function renderCourse(room) {
   document.getElementById('courseProg').textContent = `${done.length}/${steps.length}`;
   document.getElementById('courseProgInline').textContent = `${done.length}/${steps.length} pasos`;
   document.getElementById('courseBar').style.width = Math.round(100 * done.length / steps.length) + '%';
-  document.getElementById('courseText').innerHTML = mdToHtml(roomMaterial(room));
+  document.getElementById('courseTextBody').innerHTML = mdToHtml(roomMaterial(room));
   const yt = document.getElementById('ytLink');
   const ytUrl = roomMaterial(room).match(/https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)[A-Za-z0-9_-]{6,}/);
   yt.hidden = !ytUrl;
