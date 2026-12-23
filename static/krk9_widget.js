@@ -129,6 +129,30 @@
     document.body.appendChild(fab);
     document.body.appendChild(drawer);
 
+    // El loro y su panel se insertan ya con su hoja de estilos aplicada: si no, se
+    // pintan un instante con el estilo por defecto (visible, sin posición fija) y
+    // luego se recolocan/esconden. Es el parpadeo que se ve al cambiar de página.
+    fab.style.visibility = 'hidden';
+    drawer.style.visibility = 'hidden';
+    const showWhenStyled = () => {
+      fab.style.visibility = '';
+      drawer.style.visibility = '';
+    };
+    const cssLink = document.getElementById('krk9-widget-css');
+    if (!cssLink) {
+      showWhenStyled();
+    } else {
+      let done = false;
+      const once = () => { if (!done) { done = true; showWhenStyled(); } };
+      try { if (cssLink.sheet) once(); } catch (e) { once(); }
+      if (!done) {
+        cssLink.addEventListener('load', once, {once: true});
+        cssLink.addEventListener('error', once, {once: true});
+        // por si la hoja ya estaba cargada sin disparar el evento otra vez
+        setTimeout(once, 400);
+      }
+    }
+
     // El loro es un widget más: se arrastra y recuerda su sitio (comparte la
     // clave de posiciones con los paneles del escritorio).
     const POS_KEY = 'krk9_desktop_widget_pos';
