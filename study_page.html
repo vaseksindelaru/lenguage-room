@@ -146,8 +146,46 @@
   .chat-box { display:flex; flex-direction:column; height: 72vh; min-height: 420px;
               background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
   .chat-head { padding:10px 12px; border-bottom:1px solid var(--line); font-weight:600; display:flex;
-               justify-content:space-between; align-items:center; gap:8px; }
+               justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
   .chat-head .ctx { color:var(--dim); font-size:.78rem; font-weight:400; }
+  .chat-head .ch-title { flex:1 1 160px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .chat-tools { display:flex; align-items:center; gap:4px; }
+  .chat-tools button { background:none; border:1px solid transparent; color:var(--dim); border-radius:8px;
+                       padding:4px 7px; font-size:.8rem; cursor:pointer; line-height:1; }
+  .chat-tools button:hover { color:var(--txt); border-color:var(--line); background:var(--panel2); }
+  .chat-tools button.on { color:var(--txt); border-color:var(--line); background:var(--panel2); }
+  .chat-list { border-bottom:1px solid var(--line); max-height:200px; overflow:auto; padding:6px; }
+  .chat-list[hidden] { display:none; }
+  .chat-item { display:flex; align-items:center; gap:6px; padding:6px 8px; border-radius:8px; cursor:pointer; font-size:.8rem; }
+  .chat-item:hover { background:var(--panel2); }
+  .chat-item.active { background:var(--panel2); box-shadow:inset 2px 0 0 var(--blue); }
+  .chat-item .t { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .chat-item .n { color:var(--dim); font-size:.72rem; }
+  .chat-item .del { background:none; border:none; color:var(--dim); cursor:pointer; font-size:.85rem; }
+  .chat-item .del:hover { color:var(--red); }
+  .prompt-box { border-bottom:1px solid var(--line); padding:8px; display:flex; flex-direction:column; gap:6px; }
+  .prompt-box[hidden] { display:none; }
+  .prompt-box textarea { min-height:120px; resize:vertical; background:var(--panel2); color:var(--txt);
+                         border:1px solid var(--line); border-radius:8px; padding:8px; font:12px/1.4 ui-monospace, monospace; }
+  .prompt-box .row { display:flex; gap:6px; justify-content:flex-end; align-items:center; }
+  .prompt-box .hint { flex:1; color:var(--dim); font-size:.72rem; }
+  .mini-btn { background:var(--panel2); color:var(--txt); border:1px solid var(--line); border-radius:8px;
+              padding:5px 10px; font-size:.78rem; cursor:pointer; }
+  .mini-btn:hover { border-color:var(--blue); }
+  .room-actions { display:flex; gap:6px; margin-top:10px; flex-wrap:wrap; }
+  .room-actions .mini-btn { display:inline-flex; align-items:center; gap:5px; }
+  .arch-box { margin-top:12px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px;
+              display:flex; flex-direction:column; gap:8px; }
+  .arch-box[hidden] { display:none; }
+  .arch-box .arch-log { max-height:260px; overflow:auto; display:flex; flex-direction:column; gap:8px; }
+  .arch-box .arch-form { display:flex; gap:6px; }
+  .arch-box .arch-form textarea { flex:1; height:38px; resize:none; background:var(--panel2); color:var(--txt);
+                                 border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; }
+  .arch-box .arch-form button { background:var(--blue); color:#fff; border:none; border-radius:8px; padding:0 12px; cursor:pointer; }
+  .arch-box .quick { display:flex; gap:6px; flex-wrap:wrap; }
+  .arch-box .quick button { background:none; border:1px dashed var(--line); color:var(--dim); border-radius:20px;
+                            padding:4px 10px; font-size:.74rem; cursor:pointer; }
+  .arch-box .quick button:hover { color:var(--txt); border-color:var(--blue); }
   .chat-log { flex:1; overflow:auto; padding:12px; display:flex; flex-direction:column; gap:10px; }
   .msg { max-width:92%; padding:9px 12px; border-radius:12px; white-space:pre-wrap; word-wrap:break-word; }
   .msg.user { align-self:flex-end; background:var(--blue); }
@@ -257,7 +295,26 @@
       </div>
     </div>
 
-    <div class="tabs" role="tablist" id="tabsRow"></div>
+      <div class="room-actions">
+      <button type="button" class="mini-btn" onclick="toggleArchitect()">🏛 Mejorar esta sala con el arquitecto</button>
+      <button type="button" class="mini-btn" onclick="showRoomPrompt()">⚙ Prompt de esta sala</button>
+      <button type="button" class="mini-btn" onclick="location.href='/studying-room/new'">✨ Crear otra sala</button>
+    </div>
+    <div class="arch-box" id="archBox" hidden>
+      <div class="quick">
+        <button type="button" onclick="archQuick('Combina estudio-cgalpha cap.03.2 con estudio de python en esta sala.')">Mezclar cgAlpha 03.2 + Python</button>
+        <button type="button" onclick="archQuick('Rediseña la sala para que quede más clara: qué veo arriba, qué es plegable y dónde encuentro el progreso.')">Mejorar el diseño</button>
+        <button type="button" onclick="archQuick('El asistente debe darme ayuda cuando estoy atascado: una pista primero y la tarea resuelta solo si me rindo.')">Ayuda cuando estoy atascado</button>
+        <button type="button" onclick="archQuick('Lee en voz alta cada respuesta además del texto, sin leer el código.')">Leer respuestas en voz alta</button>
+      </div>
+      <div class="arch-log" id="archLog"></div>
+      <div class="arch-form">
+        <textarea id="archInput" placeholder="Pídele un cambio a la sala: qué mejorar, qué combinar, qué botón añadir…"></textarea>
+        <button type="button" onclick="archSend()">➤</button>
+      </div>
+    </div>
+
+  <div class="tabs" role="tablist" id="tabsRow"></div>
 
     <div class="grid">
       <div id="contentCol">
@@ -265,9 +322,24 @@
       </div>
       <div class="chat-box" id="chatBox">
         <div class="chat-head">
-          <span>💬 Asistente de estudio</span>
+          <span class="ch-title" id="chatTitle">💬 Asistente de estudio</span>
           <span class="ctx" id="chatCtx">Python</span>
-          <button class="fold" data-fold="chatBox" onclick="foldBox('chatBox', this)" aria-expanded="true" title="Ocultar el asistente">⌃</button>
+          <span class="chat-tools">
+            <button type="button" id="chatNewBtn" title="Nueva conversación" onclick="newChat()">＋</button>
+            <button type="button" id="chatListBtn" title="Conversaciones guardadas" onclick="toggleChatList()">☰</button>
+            <button type="button" id="chatPromptBtn" title="Prompt inicial del asistente (corregible)" onclick="togglePromptBox()">⚙</button>
+            <button type="button" id="chatVoiceBtn" title="Leer también en voz alta cada respuesta" onclick="toggleVoice()">🔊</button>
+            <button class="fold" data-fold="chatBox" onclick="foldBox('chatBox', this)" aria-expanded="true" title="Ocultar el asistente">⌃</button>
+          </span>
+        </div>
+        <div class="chat-list" id="chatList" hidden></div>
+        <div class="prompt-box" id="promptBox" hidden>
+          <textarea id="promptText" spellcheck="false"></textarea>
+          <div class="row">
+            <span class="hint" id="promptHint">Lo que digas aquí gobierna este asistente en esta sala.</span>
+            <button type="button" class="mini-btn" onclick="resetPrompt()">Restaurar</button>
+            <button type="button" class="mini-btn" onclick="savePrompt()">Guardar</button>
+          </div>
         </div>
         <div class="chat-log" id="chatLog"></div>
         <form class="chat-form" onsubmit="sendChat(event)">
@@ -372,6 +444,10 @@ async function loadData() {
     S.data = {chapters: [], concepts: [], rooms: []};
   }
   S.rooms = S.data.rooms || [];
+  if (!PROMPT_DEFAULT) {
+    try { PROMPT_DEFAULT = (await (await fetch('/api/study/prompt')).json()).prompt || ''; }
+    catch (e) { PROMPT_DEFAULT = ''; }
+  }
   renderHome();
   const id = new URLSearchParams(location.search).get('room');
   if (id) openRoom(id);
@@ -382,13 +458,103 @@ function renderHome() {
   grid.innerHTML = S.rooms.map(r => {
     const icons = (r.kinds || []).map(k => (KIND[k] || {}).icon || '📚').join(' ');
     const prog = r.steps ? `<span class="prog">${r.done}/${r.steps}</span>` : '';
+    const chats = r.chats ? `<span class="room-tag">💬 ${r.chats}</span>` : '';
     return `<a class="room-card" href="/studying-room?room=${encodeURIComponent(r.id)}">
-      <div class="room-card-top"><span>${icons}</span>${prog}</div>
+      <div class="room-card-top"><span>${icons}</span>${prog}${chats}</div>
       <div class="room-name">${esc(r.name)}</div>
       <div class="room-spec">${esc(r.specialty || '')}</div>
       ${r.builtin ? '<span class="room-tag">básica</span>' : ''}
     </a>`;
   }).join('') || '<p class="muted">Aún no hay salas. Crea la primera con «✨ Crear sala».</p>';
+}
+
+// --- arquitecto de salas: el LLM propone, el servidor aplica ---
+function toggleArchitect() {
+  const box = document.getElementById('archBox');
+  box.hidden = !box.hidden;
+  if (!box.hidden && !document.getElementById('archLog').children.length) {
+    archMsg('assistant', `Soy el arquitecto de salas. Esta sala combina: ` +
+      (S.room.branches || []).map(b => (KIND[b.kind] || {}).label || b.kind).join(', ') +
+      `. Dime qué mejorar: combinar ramas, cambiar el diseño, el prompt del asistente, los pasos del curso…`);
+  }
+  if (!box.hidden) document.getElementById('archInput').focus();
+}
+
+function archMsg(role, text) {
+  const log = document.getElementById('archLog');
+  const d = document.createElement('div');
+  d.className = 'msg ' + role;
+  d.textContent = text;
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+}
+
+function archQuick(text) {
+  document.getElementById('archInput').value = text;
+  document.getElementById('archInput').focus();
+}
+
+const ARCH_HISTORY = [];
+
+async function archSend() {
+  const input = document.getElementById('archInput');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  archMsg('user', text);
+  const pending = document.createElement('div');
+  pending.className = 'msg assistant';
+  pending.textContent = '⏳ diseñando…';
+  document.getElementById('archLog').appendChild(pending);
+  try {
+    const r = await fetch('/api/study/design', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({message:text, history:ARCH_HISTORY.slice(-6),
+        draft:{name:S.room.name, branches:(S.room.branches || []).map(b => b.kind)}})});
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || 'sin respuesta');
+    pending.textContent = (j.say || 'Propuesta lista.') + (j.room ? '\n\nPropuesta: ' + j.room.name + ' · ' + (j.room.section || '') + (j.room.chapter ? ' ' + j.room.chapter : '') : '') + (j.problem ? '\nFalta: ' + j.problem : '');
+    ARCH_HISTORY.push({role:'user', content:text}, {role:'assistant', content:pending.textContent});
+    if (j.room) archApply(j.room);
+  } catch (e) {
+    pending.className = 'msg err';
+    pending.textContent = 'Error: ' + e.message;
+  }
+}
+
+// Aplica a la sala lo que el arquitecto propone: ramas nuevas, nombre y prompt.
+async function archApply(sala) {
+  const kinds = ['cg', 'py', 'custom', 'sandbox'];
+  const want = sala.section && kinds.includes(sala.section) ? sala.section : '';
+  const have = (S.room.branches || []).map(b => b.kind);
+  let applied = [];
+  if (want && (!have.includes(want) || sala.chapter)) {
+    const r = await fetch(`/api/study/rooms/${encodeURIComponent(S.room.id)}/branches`, {method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({kind: want || (sala.section || 'cg'), chapter: sala.chapter || '', material: sala.material || ''})});
+    const j = await r.json();
+    if (j.ok) { S.room = j.room; applied.push('rama ' + want + (sala.chapter ? ' (' + sala.chapter + ')' : '')); }
+  }
+  if (sala.goal) {
+    await fetch(`/api/study/rooms/${encodeURIComponent(S.room.id)}/prompt`, {method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({prompt: (S.room.prompt || PROMPT_DEFAULT) + `\n\nPropósito de esta sala: ${sala.goal}`})});
+    applied.push('propósito en el prompt');
+  }
+  if (applied.length) {
+    const j = await (await fetch('/api/study/rooms/' + encodeURIComponent(S.room.id))).json();
+    if (j.ok) S.room = j.room;
+    renderCrumb(S.room); renderBranchTabs(S.room); renderBranches(S.room); renderChat(S.room);
+    archMsg('assistant', '✔ Aplicado: ' + applied.join(' · '));
+  } else {
+    archMsg('assistant', 'No hay cambios que aplicar todavía: dime qué rama combinar o qué mejorar.');
+  }
+}
+
+function showRoomPrompt() {
+  const box = document.getElementById('promptBox');
+  if (box.hidden) togglePromptBox();
+  document.getElementById('promptText').scrollIntoView({behavior:'smooth', block:'center'});
+  document.getElementById('promptText').focus();
 }
 
 // ---------------------------------------------------------------- SALA
@@ -547,12 +713,117 @@ function restoreFolds() {
 function renderChat(room) {
   const log = document.getElementById('chatLog');
   log.innerHTML = '';
-  const saved = S.chats[room.id] || [];
-  if (!saved.length) {
+  const chats = room.chats || [];
+  if (!chats.length) {
     addMsg('assistant', `Hola. Estás en «${room.name}». Elige una rama arriba y pregúntame lo que quieras sobre ella.`);
   } else {
-    saved.forEach(h => { if (h.role === 'assistant') addMsg('assistant', h.content); });
+    const chat = activeChat();
+    (chat.messages || []).forEach(h => {
+      if (h.role === 'assistant') addMsg('assistant', h.content);
+      else addMsg('user', h.content);
+    });
   }
+  renderChatList();
+  renderPromptBox();
+  document.getElementById('chatVoiceBtn').classList.toggle('on', !!room.voice);
+  document.getElementById('chatTitle').textContent =
+    '💬 ' + ((activeChat() || {}).title && activeChat().messages.length ? activeChat().title : 'Asistente de estudio');
+  S.history = (activeChat() || { messages: [] }).messages || [];
+}
+
+function activeChat() {
+  const chats = (S.room && S.room.chats) || [];
+  return chats.find(c => c.id === (S.room || {}).chat_active) || chats[chats.length - 1] || null;
+}
+
+function renderChatList() {
+  const box = document.getElementById('chatList');
+  const chats = ((S.room || {}).chats || []).slice().sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  box.innerHTML = chats.map(c => `
+    <div class="chat-item ${c.id === (S.room || {}).chat_active ? 'active' : ''}" onclick="selectChat('${c.id}')">
+      <span class="t">${esc(c.title || 'Nueva conversación')}</span>
+      <span class="n">${(c.messages || []).length}</span>
+      <button class="del" type="button" title="Borrar esta conversación" onclick="event.stopPropagation(); deleteChat('${c.id}')">✕</button>
+    </div>`).join('');
+}
+
+function toggleChatList() {
+  const box = document.getElementById('chatList');
+  box.hidden = !box.hidden;
+  document.getElementById('chatListBtn').classList.toggle('on', !box.hidden);
+  if (!box.hidden) renderChatList();
+}
+
+async function newChat() {
+  try {
+    const r = await fetch(`/api/study/rooms/${encodeURIComponent(S.room.id)}/chats`, {method: 'POST'});
+    const j = await r.json();
+    if (j.ok) { S.room.chats = j.chats; S.room.chat_active = j.chat.id; renderChat(S.room); }
+  } catch (e) { addMsg('err', 'No se pudo crear la conversación.'); }
+}
+
+async function deleteChat(id) {
+  if (!confirm('¿Borrar esta conversación? No se puede deshacer.')) return;
+  try {
+    const r = await fetch(`/api/study/rooms/${encodeURIComponent(S.room.id)}/chats/${encodeURIComponent(id)}`, {method: 'DELETE'});
+    const j = await r.json();
+    if (j.ok) { S.room.chats = j.chats; S.room.chat_active = j.active; renderChat(S.room); }
+  } catch (e) { addMsg('err', 'No se pudo borrar.'); }
+}
+
+function selectChat(id) {
+  S.room.chat_active = id;
+  renderChat(S.room);
+  fetch(`/api/study/rooms/${encodeURIComponent(S.room.id)}/chats`, {method: 'POST',
+    headers: {'Content-Type': 'application/json'}, body: JSON.stringify({active: id})}).catch(() => {});
+}
+
+function togglePromptBox() {
+  const box = document.getElementById('promptBox');
+  box.hidden = !box.hidden;
+  document.getElementById('chatPromptBtn').classList.toggle('on', !box.hidden);
+  if (!box.hidden) renderPromptBox(true);
+}
+
+let PROMPT_DEFAULT = '';
+
+function renderPromptBox(force) {
+  const ta = document.getElementById('promptText');
+  if (!force && document.activeElement === ta) return;
+  ta.value = (S.room && S.room.prompt) || PROMPT_DEFAULT;
+  document.getElementById('promptHint').textContent = (S.room && S.room.prompt)
+    ? 'Prompt propio de esta sala.'
+    : 'Prompt de fábrica (restaurar = volver a este).';
+}
+
+async function savePrompt() {
+  const prompt = document.getElementById('promptText').value;
+  await saveRoomSettings({prompt});
+  document.getElementById('promptHint').textContent = prompt.trim() ? 'Guardado.' : 'Restaurado el de fábrica.';
+}
+
+async function resetPrompt() {
+  document.getElementById('promptText').value = '';
+  await saveRoomSettings({prompt: ''});
+  renderPromptBox(true);
+}
+
+async function toggleVoice() {
+  const voice = !(S.room && S.room.voice);
+  await saveRoomSettings({voice});
+  document.getElementById('chatVoiceBtn').classList.toggle('on', voice);
+}
+
+async function saveRoomSettings(extra) {
+  try {
+    const r = await fetch(`/api/study/rooms/${encodeURIComponent(S.room.id)}/prompt`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(extra)});
+    const j = await r.json();
+    if (j.ok) {
+      S.room.prompt = j.prompt || '';
+      S.room.voice = !!j.voice;
+    }
+  } catch (e) { addMsg('err', 'No se pudo guardar.'); }
 }
 
 // --- curso (pasos con avance guardado) ---
@@ -1008,7 +1279,8 @@ async function sendChat(ev) {
   if (!text) return;
   input.value = '';
   addMsg('user', text);
-  S.history.push({role:'user', content:text});
+  const chat = activeChat();
+  if (chat) chat.messages.push({role:'user', content:text});
   const btn = document.getElementById('chatSend');
   btn.disabled = true;
   const pending = addMsg('assistant', '⏳ pensando…');
@@ -1016,13 +1288,14 @@ async function sendChat(ev) {
   try {
     const r = await fetch('/api/study/chat', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({message:text,
+        chat_id: chat ? chat.id : '',
         section: b.kind === 'cg' ? 'cgalpha' : (b.kind === 'py' ? 'python' : 'custom'),
         room: S.room.id,
         chapter: b.kind === 'cg' ? (S.chapter || b.chapter || '') : '',
         anchor: b.kind === 'py' && S.concept ? S.concept.anchor : '',
         material: b.kind === 'custom' ? materialValue(S.branch) : '',
         code: codeValue(S.branch), output: document.getElementById('t' + S.branch + 'Out').textContent === '(sin salida)' ? '' : document.getElementById('t' + S.branch + 'Out').textContent,
-        history: S.history.slice(-8, -1)})});
+        history: (chat ? chat.messages : S.history).slice(-12, -1)})});
     const j = await r.json();
     if (j.ok) {
       pending.className = 'msg assistant';
@@ -1031,7 +1304,15 @@ async function sendChat(ev) {
       m.textContent = [j.provider, j.model, j.latency_ms ? j.latency_ms + ' ms' : ''].filter(Boolean).join(' · ');
       pending.appendChild(m);
       pending.appendChild(speakBtn(j.reply));
-      S.history.push({role:'assistant', content:j.reply});
+      if (chat) {
+        chat.messages.push({role:'assistant', content:j.reply});
+        if (chat.title === 'Nueva conversación') {
+          chat.title = text.split('\n')[0].slice(0, 60);
+          document.getElementById('chatTitle').textContent = '💬 ' + chat.title;
+        }
+        renderChatList();
+      }
+      if (S.room.voice) speak(j.reply, pending.querySelector('.speak'));
     } else {
       pending.className = 'msg err';
       pending.textContent = 'Error: ' + (j.error || 'desconocido');

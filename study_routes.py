@@ -175,7 +175,138 @@ _SYSTEM = (
 )
 
 
+def _chat_entry(cid: str, title: str = "") -> Dict[str, Any]:
+    import time as _t
+    now = int(_t.time())
+    return {"id": cid, "title": title or "Nueva conversación", "created": now, "updated": now,
+            "messages": []}
+
+
+def _room_chats(room: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Conversaciones del asistente de una sala (las crea la primera petición)."""
+    chats = room.get("chats")
+    if not isinstance(chats, list):
+        chats = room["chats"] = []
+    if not chats:
+        import uuid
+        c = _chat_entry("c-" + uuid.uuid4().hex[:8])
+        chats.append(c)
+        room["chat_active"] = c["id"]
+    return chats
+
+
+def _find_chat(room: Dict[str, Any], chat_id: str) -> Dict[str, Any]:
+    chats = _room_chats(room)
+    for c in chats:
+        if c["id"] == chat_id:
+            return c
+    return chats[-1]
+
+
+_SESSION_ROOMS: Dict[str, Dict[str, Any]] = {}
+
+
+def _save_room(room: Dict[str, Any]) -> None:
+    if room.get("builtin"):
+        _SESSION_ROOMS[room["id"]] = dict(room)   # las fijas viven en memoria
+        return
+    data = _load_rooms()
+    for n, r in enumerate(data["rooms"]):
+        if r.get("id") == room.get("id"):
+            data["rooms"][n] = room
+            break
+    else:
+        data["rooms"].append(room)
+    _save_rooms(data)
+
+
+def _session_room(room: Dict[str, Any]) -> Dict[str, Any]:
+    """Las salas fijas no están en disco: su estado de chat vive en memoria."""
+    if room.get("builtin"):
+        return dict(_SESSION_ROOMS.get(room["id"]) or room)
+    return dict(room)
+
+
+async def study_chat_new_handler(request):
+    """POST → una conversación nueva en esta sala (vacía).
+
+    POST {active: id} → solo cambia la conversación activa (abrir una guardada).
+    """
+    import uuid
+    room_id = request.match_info["room_id"]
+    room = next((r for r in _all_rooms() if r["id"] == room_id), None)
+    if room is None:
+        return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+    room = _session_room(room)
+    chats = _room_chats(room)
+    try:
+        body = await request.json()
+    except (json.JSONDecodeError, ValueError):
+        body = {}
+    active = str((body or {}).get("active") or "")
+    if active and any(c["id"] == active for c in chats):
+        room["chat_active"] = active
+        _save_room(room)
+        return web.json_response({"ok": True, "chat": _find_chat(room, active), "chats": chats})
+    c = _chat_entry("c-" + uuid.uuid4().hex[:8])
+    chats.append(c)
+    room["chat_active"] = c["id"]
+    _save_room(room)
+    return web.json_response({"ok": True, "chat": c, "chats": chats}, status=201)
+
+
+async def study_chat_delete_handler(request):
+    """DELETE de una conversación (queda siempre al menos una)."""
+    room_id, chat_id = request.match_info["room_id"], request.match_info["chat_id"]
+    room = next((r for r in _all_rooms() if r["id"] == room_id), None)
+    if room is None:
+        return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+    room = _session_room(room)
+    chats = _room_chats(room)
+    room["chats"] = [c for c in chats if c["id"] != chat_id] or [_chat_entry("c-" + __import__("uuid").uuid4().hex[:8])]
+    if room.get("chat_active") == chat_id:
+        room["chat_active"] = room["chats"][-1]["id"]
+    _save_room(room)
+    return web.json_response({"ok": True, "chats": room["chats"], "active": room["chat_active"]})
+
+
+async def study_room_prompt_handler(request):
+    """POST {prompt} → el prompt inicial del asistente en esta sala (corregible)."""
+    room_id = request.match_info["room_id"]
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    room = next((r for r in _all_rooms() if r["id"] == room_id), None)
+    if room is None:
+        return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+    room = _session_room(room)
+    prompt = str(body.get("prompt") or "")[:6000]
+    if prompt.strip():
+        room["prompt"] = prompt
+    else:
+        room.pop("prompt", None)
+    if "voice" in body:
+        room["voice"] = bool(body["voice"])
+    _save_room(room)
+    return web.json_response({"ok": True, "prompt": room.get("prompt", ""), "voice": bool(room.get("voice"))})
+
+
+def study_default_prompt() -> str:
+    """El prompt inicial de fábrica del asistente (lo que la sala puede corregir)."""
+    return _SYSTEM
+
+
+async def study_prompt_default_handler(request):
+    return web.json_response({"ok": True, "prompt": _SYSTEM})
+
+
 async def study_chat_handler(request):
+    """POST → respuesta del asistente, con memoria: la conversación se guarda en la sala.
+
+    {message, room, chat_id?, ...} → la charla de la sala es la fuente de verdad de la
+    memoria (sobrevive a recargas y reinicios del navegador).
+    """
     try:
         body = await request.json()
     except json.JSONDecodeError:
@@ -191,7 +322,10 @@ async def study_chat_handler(request):
     code = (body.get("code") or "")[:8000]
     output = (body.get("output") or "")[:4000]
     history = body.get("history") or []
+    chat_id = (body.get("chat_id") or "").strip()
     room = next((r for r in _all_rooms() if r["id"] == room_id), None) if room_id else None
+    if room:
+        room = _session_room(room)   # copia de trabajo con sus conversaciones
 
     if chapter and not _CHAPTER.match(chapter):
         return web.json_response({"ok": False, "error": "capítulo inválido"}, status=400)
@@ -228,10 +362,18 @@ async def study_chat_handler(request):
         else:
             ctx += "Todavía no lo ha ejecutado (sin salida).\n"
 
-    turns = [{"role": "system", "content": _SYSTEM}]
+    # El prompt inicial es el de la sala (corregible); si no hay, el de fábrica.
+    system_prompt = (room.get("prompt") or "").strip() or _SYSTEM
+    turns = [{"role": "system", "content": system_prompt}]
     if ctx.strip():
         turns.append({"role": "system", "content": "Contexto que el usuario está viendo:\n" + ctx.strip()})
-    for h in history[-8:]:
+
+    chat = _find_chat(room, chat_id) if room else None
+    if chat:
+        # La conversación guardada es la fuente de verdad: el asistente recuerda
+        # aunque se recargue la página o se reinicie el navegador.
+        history = chat.get("messages") or []
+    for h in history[-12:]:
         role = "assistant" if h.get("role") == "assistant" else "user"
         turns.append({"role": role, "content": str(h.get("content") or "")[:4000]})
     turns.append({"role": "user", "content": message})
@@ -243,9 +385,20 @@ async def study_chat_handler(request):
         return web.json_response({"ok": False, "error": f"LLM: {exc}"}, status=502)
     if not res.get("ok"):
         return web.json_response({"ok": False, "error": res.get("error") or "sin respuesta"}, status=502)
+
+    if chat:
+        import time as _t
+        chat.setdefault("messages", []).append({"role": "user", "content": message})
+        chat["messages"].append({"role": "assistant", "content": res["text"]})
+        if chat.get("title") in ("", "Nueva conversación"):
+            chat["title"] = (message.splitlines()[0] or "Conversación")[:60]
+        chat["updated"] = int(_t.time())
+        room["chat_active"] = chat["id"]
+        _save_room(room)
     return web.json_response({"ok": True, "reply": res["text"], "provider": res.get("provider"),
                               "model": res.get("model"), "latency_ms": res.get("latency_ms"),
-                              "section": section})
+                              "section": section, "chat_id": chat["id"] if chat else "",
+                              "chats": room.get("chats") if room else []})
 
 
 async def study_run_handler(request):
@@ -318,6 +471,7 @@ async def study_data_handler(request):
         rooms.append({"id": r["id"], "name": r["name"], "specialty": r["specialty"],
                       "kinds": kinds, "builtin": bool(r.get("builtin")),
                       "steps": len(r.get("steps") or []), "done": len(r.get("done") or []),
+                      "chats": len(r.get("chats") or []),
                       "href": f"/studying-room?room={r['id']}"})
     return web.json_response({
         "ok": True,
@@ -383,6 +537,38 @@ async def study_rooms_create_handler(request):
     return web.json_response({"ok": True, "room": _normalize_room(room)}, status=201)
 
 
+async def study_room_branch_handler(request):
+    """POST {kind, chapter?, material?} → añade (o actualiza) una rama de la sala."""
+    room_id = request.match_info["room_id"]
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    room = next((r for r in _all_rooms() if r["id"] == room_id), None)
+    if room is None:
+        return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+    room = _session_room(room)
+    kind = body.get("kind") if body.get("kind") in BRANCH_KINDS else "cg"
+    chapter = (body.get("chapter") or "").strip()
+    material = (body.get("material") or "").strip()
+    if chapter and not _CHAPTER.match(chapter):
+        return web.json_response({"ok": False, "error": "Capítulo inválido (formato NN.N)"}, status=400)
+    if chapter and not (DOSSIERS / chapter).is_dir():
+        return web.json_response({"ok": False, "error": f"No existe el capítulo {chapter}"}, status=400)
+    if kind == "custom" and not material:
+        return web.json_response({"ok": False, "error": "Una sección propia necesita material"}, status=400)
+    branches = room.setdefault("branches", [])
+    same = next((b for b in branches if b.get("kind") == kind), None)
+    new = _branch(kind, "", chapter, material)
+    if same is not None:
+        same.update({k: v for k, v in new.items() if v})
+    else:
+        branches.append(new)
+    room["specialty"] = _specialty(branches)
+    _save_room(room)
+    return web.json_response({"ok": True, "room": _normalize_room(room)})
+
+
 async def study_rooms_delete_handler(request):
     room_id = request.match_info["room_id"]
     data = _load_rooms()
@@ -436,7 +622,8 @@ async def study_design_handler(request):
     turns.append({"role": "user", "content": message})
 
     try:
-        res = await call_openrouter_meta(turns, max_tokens=700)
+        # SubQ razona antes de escribir: con poco margen devuelve vacío (finish_reason=length)
+        res = await call_openrouter_meta(turns, max_tokens=1600)
     except Exception as exc:  # noqa: BLE001
         return web.json_response({"ok": False, "error": f"LLM: {exc}"}, status=502)
     if not res.get("ok"):
@@ -608,6 +795,7 @@ def register_study_routes(app):
     app.router.add_get("/studying-room", study_page_handler)
     app.router.add_get("/studying-room/new", study_create_page_handler)
     app.router.add_get("/api/study/data", study_data_handler)
+    app.router.add_get("/api/study/prompt", study_prompt_default_handler)
     app.router.add_get("/api/study/rooms", study_rooms_get_handler)
     app.router.add_get("/api/study/rooms/{room_id}", study_room_handler)
     app.router.add_post("/api/study/rooms", study_rooms_create_handler)
@@ -615,6 +803,10 @@ def register_study_routes(app):
     app.router.add_post("/api/study/tts", study_tts_handler)
     app.router.add_delete("/api/study/rooms/{room_id}", study_rooms_delete_handler)
     app.router.add_post("/api/study/rooms/{room_id}/progress", study_room_progress_handler)
+    app.router.add_post("/api/study/rooms/{room_id}/chats", study_chat_new_handler)
+    app.router.add_delete("/api/study/rooms/{room_id}/chats/{chat_id}", study_chat_delete_handler)
+    app.router.add_post("/api/study/rooms/{room_id}/prompt", study_room_prompt_handler)
+    app.router.add_post("/api/study/rooms/{room_id}/branches", study_room_branch_handler)
     app.router.add_post("/api/study/chat", study_chat_handler)
     app.router.add_post("/api/study/run", study_run_handler)
     app.router.add_get("/studying-room/chapter/{chapter}/{file:.*}", chapter_file_handler)
