@@ -430,21 +430,34 @@ function pyHints(cm) {
 
 // Autocompletado inteligente (jedi en el servidor) con el de palabras como respaldo.
 // jedi entiende el código: métodos de un objeto, campos de un módulo, firmas…
-// El de palabras (pyHints) sigue sirviendo si jedi no responde.
+// Dos capas para que la lista salga SIEMPRE:
+//  1) al instante, el filtro de palabras del propio texto (pyHints);
+//  2) ~220 ms después, la respuesta de jedi sustituye la lista… solo si sigo en
+//     el mismo sitio: al escribir rápido llegan respuestas viejas y no deben
+//     cerrar ni pisar la lista nueva.
+let _hintSeq = 0, _hintTimer = 0;
+
 function smartHints(cm, cb) {
+  const my = ++_hintSeq;
   const cur = cm.getCursor();
   const code = cm.getValue();
   const basic = pyHints(cm);
-  fetch('/api/study/complete', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({code, line: cur.line + 1, column: cur.ch})})
-    .then(r => r.json())
-    .then(j => {
-      if (!j.ok || !(j.items || []).length) return cb(basic);
-      const tok = cm.getTokenAt(cur);
-      const word = (tok.string.match(/[\w.]*$/) || [''])[0];
-      cb({list: j.items, from: CodeMirror.Pos(cur.line, cur.ch - word.length), to: cur});
-    })
-    .catch(() => cb(basic));
+  clearTimeout(_hintTimer);
+  _hintTimer = setTimeout(() => {
+    fetch('/api/study/complete', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({code, line: cur.line + 1, column: cur.ch})})
+      .then(r => r.json())
+      .then(j => {
+        if (my !== _hintSeq) return;            // respuesta vieja: se descarta
+        if (!j.ok || !(j.items || []).length) return;  // ya está la lista básica
+        const tok = cm.getTokenAt(cur);
+        const word = (tok.string.match(/[\w.]*$/) || [''])[0];
+        cb({list: j.items, from: CodeMirror.Pos(cur.line, cur.ch - word.length), to: cur});
+      })
+      .catch(() => {});
+  }, 220);
+  // La primera respuesta (la de palabras) llega ya: el popup no espera a jedi.
+  cb(basic);
 }
 smartHints.async = true;
 
