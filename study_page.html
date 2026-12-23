@@ -224,7 +224,7 @@
 const KIND = {
   cg:     {icon: '📚', label: 'cgAlpha'},
   py:     {icon: '🐍', label: 'Python'},
-  custom: {icon: '📝', label: 'Material'},
+  custom: {icon: '✎', label: 'Apuntes'},
   sandbox:{icon: '🧪', label: 'Sandbox'},
 };
 
@@ -448,10 +448,13 @@ async function markStep(i, done) {
 
 // --- ramas: una pestaña por rama, un panel por rama ---
 function renderBranchTabs(room) {
-  document.getElementById('tabsRow').innerHTML = room.branches.map((b, i) => {
+  // una sola rama = no hay nada que cambiar: sin pestañas, se ve su contenido directo
+  const multi = room.branches.length > 1;
+  document.getElementById('tabsRow').classList.toggle('hidden', !multi);
+  document.getElementById('tabsRow').innerHTML = multi ? room.branches.map((b, i) => {
     const k = KIND[b.kind] || KIND.cg;
     return `<button class="tab" id="tab-${i}" onclick="selectBranch(${i})">${k.icon} ${k.label}${b.chapter ? ' · ' + esc(b.chapter) : ''}</button>`;
-  }).join('');
+  }).join('') : '';
 }
 
 function terminalHtml(i, placeholder) {
@@ -536,7 +539,8 @@ function selectBranch(i) {
   S.branch = i;
   room.branches.forEach((b, j) => {
     document.getElementById('br-' + j).classList.toggle('hidden', j !== i);
-    document.getElementById('tab-' + j).classList.toggle('active', j === i);
+    const tab = document.getElementById('tab-' + j);
+    if (tab) tab.classList.toggle('active', j === i);
   });
   const b = room.branches[i];
   if (!S.inited[i]) {
