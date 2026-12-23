@@ -42,7 +42,7 @@
         if (!bc) return null;
         if (isOpen()) return win;
         // Ventana pequeña y fija; debe abrirse dentro de un clic del usuario.
-        win = window.open('/radio-bg', WIN_NAME, 'width=400,height=150,menubar=no,toolbar=no,location=no,status=no');
+        win = window.open('/radio-bg', WIN_NAME, 'width=340,height=110,menubar=no,toolbar=no,location=no,status=no');
         return win;
     }
     function closeWindow() {
