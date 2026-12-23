@@ -48,15 +48,12 @@
   .view-tools button:hover { border-color:var(--blue); }
   .view-tools button[aria-expanded="false"] { color:var(--dim); }
   .view-tools .caret { font-size:.75rem; margin-left:4px; }
-  .hide-term .term { display:none !important; }
+  .hide-term .term-block { display:none !important; }
   .hide-box { display:none !important; }
-  .no-branches #branchPanels { display:none !important; }
-  /* plegar cada panel desde su propia cabecera */
-  .card.closed > *:not(.card-head) { display:none !important; }
-  .course.closed .course-body { display:none !important; }
-  .chat-box.closed .chat-log, .chat-box.closed .chat-form { display:none !important; }
-  .chat-box.closed { height:auto; min-height:0; }
-  .card.closed, .course.closed { padding-bottom:12px; }
+  .no-branches #branchPanels .card { display:none !important; }
+  /* ocultar un panel entero, cabecera incluida: se recupera con los botones de la fila */
+  .gone { display:none !important; }
+  .term-block { margin-top:14px; }
   /* curso */
   .course { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:14px; }
   .course-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
@@ -408,7 +405,9 @@ function renderViewTools(room) {
 }
 
 function toggleView(key) {
-  localStorage.setItem('krk9_study_view_' + key, viewState(key) ? '0' : '1');
+  const on = !viewState(key);
+  localStorage.setItem('krk9_study_view_' + key, on ? '1' : '0');
+  if (on) unfold(key);   // al abrir el grupo, también sus paneles plegados
   applyView();
 }
 
@@ -428,15 +427,26 @@ function applyView() {
   });
 }
 
-// --- plegar cada panel desde su cabecera (se recuerda el estado) ---
+// --- plegar cada panel desde su cabecera: se oculta entero, cabecera incluida ---
+// Para volver a abrirlo están los botones de la fila (Curso / Contenido / Terminal / Asistente).
 function foldBox(id, btn) {
   const el = document.getElementById(id);
   if (!el) return;
-  const closed = el.classList.toggle('closed');
-  btn.textContent = closed ? '⌄' : '⌃';
-  btn.setAttribute('aria-expanded', String(!closed));
-  btn.title = (closed ? 'Abrir' : 'Ocultar') + ' este panel';
-  localStorage.setItem('krk9_study_fold_' + id, closed ? '1' : '0');
+  const hidden = el.classList.toggle('gone');
+  if (btn) { btn.textContent = hidden ? '⌄' : '⌃'; btn.setAttribute('aria-expanded', String(!hidden)); }
+  localStorage.setItem('krk9_study_fold_' + id, hidden ? '1' : '0');
+}
+
+function unfold(group) {
+  const ids = group === 'course' ? ['courseBox']
+    : group === 'chat' ? ['chatBox']
+    : group === 'terminal' ? [...document.querySelectorAll('.term-block')].map(e => e.id)
+    : [...document.querySelectorAll('#branchPanels .card')].map(e => e.id);
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('gone');
+    localStorage.setItem('krk9_study_fold_' + id, '0');
+  });
 }
 
 function restoreFolds() {
@@ -445,7 +455,7 @@ function restoreFolds() {
     if (localStorage.getItem('krk9_study_fold_' + id) !== '1') return;
     const el = document.getElementById(id);
     if (!el) return;
-    el.classList.add('closed');
+    el.classList.add('gone');
     btn.textContent = '⌄';
     btn.setAttribute('aria-expanded', 'false');
   });
@@ -546,7 +556,7 @@ function renderBranchTabs(room) {
 
 function terminalHtml(i, placeholder) {
   const hasCourse = (S.room.steps || []).length;
-  return `<div class="term">
+  return `<div class="term-block" id="term${i}"><div class="term">
     <div class="term-head"><span><span class="dot" id="t${i}Dot"></span>🐍 Python · terminal (el asistente ve lo que escribes)</span>
       <span id="t${i}State">listo</span></div>
     <textarea id="t${i}Code" spellcheck="false" placeholder="${placeholder}"></textarea>
@@ -557,7 +567,7 @@ function terminalHtml(i, placeholder) {
       <button class="btn ghost" onclick="askAboutCode(${i})">Preguntar al asistente</button>
       ${hasCourse ? `<button class="btn ghost" onclick="askProfessor(${i})">🧑‍🏫 Estoy atascado</button>` : ''}
     </div>
-  </div>`;
+  </div></div>`;
 }
 
 function branchHtml(b, i) {
