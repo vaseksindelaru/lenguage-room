@@ -29,6 +29,7 @@ async def radio_page_handler(request):
 
 async def radio_state_handler(request):
     st = rs.load()
+    rs.liked_station(st)   # siempre existe la lista de «me gustan»
     return web.json_response({"ok": True, **st})
 
 
@@ -48,6 +49,8 @@ async def radio_station_handler(request):
     if not station:
         return web.json_response({"error": "Estación no encontrada"}, status=404)
     if request.method == "DELETE":
+        if sid == rs.LIKED_ID:
+            return web.json_response({"error": "«Me gustan» es una lista especial: no se borra"}, status=400)
         st["stations"] = [s for s in st["stations"] if s.get("id") != sid]
         if st.get("active") == sid and st["stations"]:
             st["active"] = st["stations"][0]["id"]
@@ -139,6 +142,31 @@ async def radio_current_handler(request):
     return web.json_response({"ok": True, "current": cur})
 
 
+async def radio_like_handler(request):
+    """❤️ Guarda una canción en «Me gustan» / 💔 la saca de la estación activa."""
+    body = await request.json()
+    st = rs.load()
+    track = body.get("track") or {}
+    if not track.get("id"):
+        return web.json_response({"error": "Falta la canción"}, status=400)
+    liked = rs.liked_station(st)
+    if body.get("action") == "dislike":
+        # Se borra de la playlist de la estación activa (no de «Me gustan»).
+        station = rs.find_station(st, st.get("active") or "")
+        removed = False
+        if station and station.get("id") != rs.LIKED_ID:
+            before = len(station.get("tracks") or [])
+            station["tracks"] = [t for t in station.get("tracks") or [] if t.get("id") != track["id"]]
+            removed = len(station["tracks"]) != before
+        rs.save(st)
+        return web.json_response({"ok": True, "removed": removed, "liked": liked.get("tracks", [])})
+    have = {t.get("id") for t in liked.get("tracks") or []}
+    if track["id"] not in have:
+        liked.setdefault("tracks", []).append(track)
+    rs.save(st)
+    return web.json_response({"ok": True, "liked": liked.get("tracks", [])})
+
+
 async def radio_playlist_preview_handler(request):
     try:
         data = rs.fetch_playlist(request.query.get("url", ""))
@@ -165,6 +193,7 @@ def register_radio_routes(app, cors=None):
         app.router.add_post("/api/radio/stations/{sid}/youtube", radio_station_youtube_handler),
         app.router.add_post("/api/radio/active", radio_active_handler),
         app.router.add_post("/api/radio/current", radio_current_handler),
+        app.router.add_post("/api/radio/like", radio_like_handler),
         app.router.add_get("/api/radio/playlist", radio_playlist_preview_handler),
         app.router.add_get("/api/radio/track", radio_track_preview_handler),
     ]

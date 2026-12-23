@@ -60,3 +60,9 @@
 .kp-ctl button.muted { color: #f2a5b0; background: rgba(107,34,51,.35); }
 .kp-ctl button.on { color: #c3d0ff; background: rgba(88,101,242,.22);
                     box-shadow: inset 0 0 0 1px rgba(88,101,242,.4); }
+
+/* ❤️ / 💔 de la canción: mismo círculo que el resto; al marcar, corazón rojo. */
+.kp-ctl button.kp-like.on { color: #ff6b81; background: rgba(255,107,129,.16);
+                           box-shadow: inset 0 0 0 1px rgba(255,107,129,.45); }
+.kp-ctl button.kp-dislike:hover { color: #ffb3bf; background: rgba(255,107,129,.12);
+                                 box-shadow: 0 0 0 1px rgba(255,107,129,.25); }

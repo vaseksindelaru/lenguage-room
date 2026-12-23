@@ -199,6 +199,8 @@
         stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
         next: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 5v14l12-7z"/><rect x="16.5" y="5" width="2.5" height="14" rx="1"/></svg>',
         shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l10 10h3"/><path d="M4 17h3L17 7h3"/><path d="M17 4l3 3-3 3"/><path d="M17 14l3 3-3 3"/></svg>',
+        like: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9A5.4 5.4 0 0 1 12 6.3 5.4 5.4 0 0 1 21.6 12c-2.1 4.4-9.6 9-9.6 9z"/></svg>',
+        dislike: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-6.5-4-8.4-7.8A4.7 4.7 0 0 1 12 6.6a4.7 4.7 0 0 1 8.4 5.6C18.5 16 12 20 12 20z"/><path d="M5 5l14 14"/></svg>',
     };
     const svgIcon = (name) => SVG_ICONS[name] || '';
 
@@ -215,6 +217,8 @@
             <button id="kdw-r-stop" title="Detener" aria-label="Detener">${svgIcon('stop')}</button>
             <button id="kdw-r-next" title="Siguiente" aria-label="Siguiente">${svgIcon('next')}</button>
             <button id="kdw-r-shuffle" title="Reproducción aleatoria" aria-label="Reproducción aleatoria">${svgIcon('shuffle')}</button>
+            <button id="kdw-r-like" class="kp-like" title="Me gusta (se guarda en «Me gustan»)" aria-label="Me gusta">${svgIcon('like')}</button>
+            <button id="kdw-r-dislike" class="kp-dislike" title="No me gusta (se borra de la playlist)" aria-label="No me gusta">${svgIcon('dislike')}</button>
           </div>
           <div id="kdw-r-holder" style="width:0;height:0;overflow:hidden"><div id="kdw-r-player"></div></div>
           </div>`;
@@ -260,6 +264,20 @@
         const shuffleBtn = document.getElementById('kdw-r-shuffle');
         shuffleBtn.addEventListener('click', () => setShuffle(!isShuffle()));
         syncShuffleBtn();
+        // ❤️ / 💔: igual que los demás botones, si la ventana de fondo manda se le
+        // manda la orden; si no, se hace aquí y se avisa a las otras vistas.
+        const likeBtn = document.getElementById('kdw-r-like');
+        const dislikeBtn = document.getElementById('kdw-r-dislike');
+        likeBtn.addEventListener('click', () => {
+            const bus = bgBus();
+            if (ensureBg() && bus.available) { bus.send({ type: 'like' }); return; }
+            localLike('like');
+        });
+        dislikeBtn.addEventListener('click', () => {
+            const bus = bgBus();
+            if (ensureBg() && bus.available) { bus.send({ type: 'dislike' }); return; }
+            localLike('dislike');
+        });
         if (!window.YT || !window.YT.Player) {
             if (!document.getElementById('kdw-yt-api')) {
                 const s = document.createElement('script');
@@ -397,6 +415,7 @@
         current = (radioState.current && radioState.current.track) || (st && st.tracks && st.tracks[0]) || null;
         curIndex = Math.max(0, ((st && st.tracks) || []).findIndex(t => current && t.id === current.id));
         renderRadioNow(current);
+        paintLike();
         // Cambio hecho en otra vista (/radio, otra pestaña): se copia aquí.
         if (sync && current && ytReady) {
             const c = radioState.current || {};
@@ -439,6 +458,32 @@
     }
 
     const activeStation = () => (radioState && radioState.stations.find(s => s.id === radioState.active)) || null;
+
+    // ❤️ / 💔 sin ventana de fondo: se llama al servidor y se refresca el estado.
+    async function localLike(action) {
+        if (!current) return;
+        try {
+            const r = await fetch('/api/radio/like', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action, track: current }),
+            });
+            const j = await r.json();
+            await loadRadioState();
+            if (action === 'dislike' && j.removed) {
+                const tracks = (activeStation() && activeStation().tracks) || [];
+                if (tracks.length) playIndex(Math.min(curIndex, tracks.length - 1), isPlaying());
+                else { current = null; renderRadioNow(null); }
+            }
+            paintLike();
+            try { localStorage.setItem('krk9_radio_sync', JSON.stringify({ from: 'widget', at: Date.now() })); } catch (e) {}
+        } catch (e) {}
+    }
+    function paintLike() {
+        const b = document.getElementById('kdw-r-like');
+        if (!b) return;
+        const liked = (radioState && ((radioState.stations || []).find(s => s.id === 'liked') || {}).tracks) || [];
+        b.classList.toggle('on', !!(current && liked.some(t => t.id === current.id)));
+    }
     let curIndex = 0;
     function playIndex(i, user) {
         const st = activeStation();

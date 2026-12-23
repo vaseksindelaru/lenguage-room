@@ -56,6 +56,20 @@ def find_station(state: Dict[str, Any], sid: str) -> Optional[Dict[str, Any]]:
     return next((s for s in state.get("stations", []) if s.get("id") == sid), None)
 
 
+# La lista especial de «me gustan»: una estación que no se crea a mano ni se borra
+# como las demás; guarda cada canción marcada con el corazón.
+LIKED_ID = "liked"
+
+
+def liked_station(state: Dict[str, Any]) -> Dict[str, Any]:
+    st = find_station(state, LIKED_ID)
+    if not st:
+        st = {"id": LIKED_ID, "name": "Me gustan", "icon": "❤️", "tracks": [],
+              "source": "", "special": True}
+        state.setdefault("stations", []).insert(0, st)
+    return st
+
+
 def _slug(text: str) -> str:
     import re
     s = (text or "").lower().strip()

@@ -132,6 +132,8 @@
       <button class="ctl" id="btnStop" title="Detener" aria-label="Detener"></button>
       <button class="ctl" id="btnNext" title="Siguiente" aria-label="Siguiente"></button>
       <button class="ctl" id="btnShuffle" title="Reproducción aleatoria" aria-label="Reproducción aleatoria"></button>
+      <button class="ctl kp-like" id="btnLike" title="Me gusta (se guarda en «Me gustan»)" aria-label="Me gusta"></button>
+      <button class="ctl kp-dislike" id="btnDislike" title="No me gusta (se borra de la playlist)" aria-label="No me gusta"></button>
     </div>
     <div id="ytHolder"><div id="ytPlayer"></div></div>
     <h2 style="font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:#8a93b5;margin-top:6px">Lista de la estación</h2>
@@ -151,6 +153,8 @@ const ICONS = {
   stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
   next: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 5v14l12-7z"/><rect x="16.5" y="5" width="2.5" height="14" rx="1"/></svg>',
   shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l10 10h3"/><path d="M4 17h3L17 7h3"/><path d="M17 4l3 3-3 3"/><path d="M17 14l3 3-3 3"/></svg>',
+  like: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9A5.4 5.4 0 0 1 12 6.3 5.4 5.4 0 0 1 21.6 12c-2.1 4.4-9.6 9-9.6 9z"/></svg>',
+  dislike: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-6.5-4-8.4-7.8A4.7 4.7 0 0 1 12 6.6a4.7 4.7 0 0 1 8.4 5.6C18.5 16 12 20 12 20z"/><path d="M5 5l14 14"/></svg>',
 };
 const icon = (name) => ICONS[name] || '';
 let STATE = { stations: [], active: '', current: {} };
@@ -209,7 +213,7 @@ function renderStations() {
     <div class="station-row ${s.id === STATE.active ? 'active' : ''}" data-id="${s.id}">
       <span>${s.icon || '📻'}</span><span>${esc(s.name)}</span>
       <span class="n">${(s.tracks || []).length}</span>
-      <button class="x" data-del="${s.id}" title="Borrar estación">✕</button>
+      ${s.special ? '' : `<button class="x" data-del="${s.id}" title="Borrar estación">✕</button>`}
     </div>`).join('');
   document.querySelectorAll('.station-row').forEach(el => {
     el.addEventListener('click', async (e) => {
@@ -300,7 +304,32 @@ function paintControls() {
   $('btnStop').innerHTML = icon('stop');
   $('btnNext').innerHTML = icon('next');
   $('btnShuffle').innerHTML = icon('shuffle');
+  $('btnLike').innerHTML = icon('like');
+  $('btnDislike').innerHTML = icon('dislike');
+  paintLike();
   setPlayIcon(false);
+}
+
+function likedIds() {
+  const st = STATE.stations.find(s => s.id === 'liked');
+  return new Set(((st && st.tracks) || []).map(t => t.id));
+}
+function paintLike() {
+  const b = $('btnLike');
+  if (b) b.classList.toggle('on', !!(CURRENT && likedIds().has(CURRENT.id)));
+}
+// ❤️ se guarda en «Me gustan»; 💔 borra la canción de esta playlist y pasa a la siguiente.
+async function sendLike(action) {
+  if (!CURRENT) { toast('Elige una canción primero'); return; }
+  try {
+    const j = await api('/api/radio/like', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, track: CURRENT }) });
+    await load();
+    if (action === 'like') { toast('Guardada en «Me gustan» ❤️'); paintLike(); }
+    else if (j.removed) { toast('Borrada de la playlist 💔'); if (activeStation() && (activeStation().tracks || []).length) next(); }
+    else toast('No estaba en esta playlist');
+    try { localStorage.setItem('krk9_radio_sync', JSON.stringify({ from: 'radio', at: Date.now() })); } catch (e) {}
+  } catch (e) { toast(e.message, true); }
 }
 paintControls();
 function currentIndex() {
@@ -372,6 +401,8 @@ $('btnStop').addEventListener('click', () => {
 });
 $('btnNext').addEventListener('click', next);
 $('btnPrev').addEventListener('click', prev);
+$('btnLike').addEventListener('click', () => sendLike('like'));
+$('btnDislike').addEventListener('click', () => sendLike('dislike'));
 // ─── Reproducción aleatoria ─────────────────────────────────
 const SHUF_KEY = 'krk9_radio_shuffle';
 const isShuffle = () => { try { return !!JSON.parse(localStorage.getItem(SHUF_KEY) || 'false'); } catch (e) { return false; } };

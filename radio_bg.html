@@ -36,6 +36,8 @@
         <button id="stop" title="Detener" aria-label="Detener"></button>
         <button id="next" title="Siguiente" aria-label="Siguiente"></button>
         <button id="shuffle" title="Reproducción aleatoria" aria-label="Reproducción aleatoria"></button>
+        <button id="like" class="kp-like" title="Me gusta (se guarda en «Me gustan»)" aria-label="Me gusta"></button>
+        <button id="dislike" class="kp-dislike" title="No me gusta (se borra de la playlist)" aria-label="No me gusta"></button>
       </div>
     </div>
   </div>
@@ -54,10 +56,13 @@ const SVG = {
   stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
   next: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5v14l12-7z"/><rect x="16.5" y="5" width="2.5" height="14" rx="1"/></svg>',
   shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l10 10h3"/><path d="M4 17h3L17 7h3"/><path d="M17 4l3 3-3 3"/><path d="M17 14l3 3-3 3"/></svg>',
+  like: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9A5.4 5.4 0 0 1 12 6.3 5.4 5.4 0 0 1 21.6 12c-2.1 4.4-9.6 9-9.6 9z"/></svg>',
+  dislike: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-6.5-4-8.4-7.8A4.7 4.7 0 0 1 12 6.6a4.7 4.7 0 0 1 8.4 5.6C18.5 16 12 20 12 20z"/><path d="M5 5l14 14"/></svg>',
 };
 
 let player = null, ready = false, state = null;
 let current = null, index = 0, playing = false, muted = false;
+let likedIds = new Set();
 const VOL_KEY = 'krk9_radio_volume';
 const SHUF_KEY = 'krk9_radio_shuffle';
 const $ = (id) => document.getElementById(id);
@@ -84,6 +89,9 @@ function paint() {
   $('next').innerHTML = SVG.next;
   $('shuffle').innerHTML = SVG.shuffle;
   $('shuffle').classList.toggle('on', shuffleOn());
+  $('like').innerHTML = SVG.like;
+  $('dislike').innerHTML = SVG.dislike;
+  $('like').classList.toggle('on', !!(current && likedIds.has(current.id)));
   document.title = (playing ? '▶ ' : '📻 ') + ((current && current.title) || 'KRK-9 Radio');
 }
 function publish() {
@@ -102,6 +110,8 @@ async function report(body) {
 async function loadState() {
   try { state = await (await fetch('/api/radio/state')).json(); }
   catch (e) { state = { stations: [], active: '', current: {} }; }
+  const liked = (state.stations || []).find(s => s.id === 'liked');
+  likedIds = new Set(((liked && liked.tracks) || []).map(t => t.id));
   const saved = (state.current && state.current.track) || tracks()[0] || null;
   current = saved;
   index = Math.max(0, tracks().findIndex(t => saved && t.id === saved.id));
@@ -144,6 +154,8 @@ function onMessage(e) {
     case 'stop': if (ready) { player.stopVideo(); playing = false; paint(); publish(); report({ playing: false, position: 0 }); } break;
     case 'next': nextTrack(); break;
     case 'prev': playAt(index - 1, true); break;
+    case 'like': sendLike('like'); break;
+    case 'dislike': sendLike('dislike'); break;
     case 'mute':
       muted = !!d.muted;
       if (ready) player.setVolume(muted ? 0 : volume());
@@ -174,6 +186,29 @@ $('shuffle').addEventListener('click', () => {
   try { localStorage.setItem(SHUF_KEY, JSON.stringify(on)); } catch (e) {}
   paint(); publish();
 });
+
+// ❤️ se guarda en «Me gustan»; 💔 borra la canción de esta playlist y pasa a la siguiente.
+async function sendLike(action) {
+  if (!current) return;
+  try {
+    const r = await fetch('/api/radio/like', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, track: current }),
+    });
+    const j = await r.json();
+    if (action === 'like') {
+      likedIds = new Set((j.liked || []).map(t => t.id));
+      paint();
+    } else if (j.removed) {
+      await loadState();
+      const len = tracks().length;
+      if (len) playAt(index >= len ? 0 : index, playing);
+      else { current = null; paint(); publish(); }
+    }
+  } catch (e) {}
+}
+$('like').addEventListener('click', () => sendLike('like'));
+$('dislike').addEventListener('click', () => sendLike('dislike'));
 
 function initPlayer() {
   player = new YT.Player('ytPlayer', {
