@@ -67,7 +67,24 @@
   .course-head .bar { flex:1; min-width:120px; height:7px; border-radius:99px; background:var(--panel2); overflow:hidden; }
   .course-head .bar i { display:block; height:100%; background:var(--green); width:0; }
   .course-body { margin-top:10px; }
-  .course-actions { display:flex; gap:8px; flex-wrap:wrap; }
+  .course-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  /* lectura agradable del texto del curso: prosa legible, sin marcas de markdown */
+  .course-text { margin-top:10px; max-height:40vh; overflow:auto; background:var(--panel2);
+                 border:1px solid var(--line); border-radius:10px; padding:14px 18px;
+                 font-size:.9rem; line-height:1.62; color:var(--txt); }
+  .course-text h3 { margin:18px 0 6px; font-size:.95rem; color:#cfd8ea; }
+  .course-text h3:first-child { margin-top:0; }
+  .course-text p { margin:0 0 11px; }
+  .course-text ul { margin:0 0 11px; padding-left:20px; }
+  .course-text li { margin:2px 0; }
+  .course-text code { background:#0b0e14; border:1px solid #232a3a; border-radius:5px;
+                      padding:1px 5px; font:0.85em ui-monospace, Consolas, monospace; color:#ffcb6b; }
+  .course-text pre { background:#0b0e14; border:1px solid #232a3a; border-radius:8px;
+                     padding:10px 12px; overflow:auto; margin:0 0 12px;
+                     font:12.5px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; color:#d7e2f0; }
+  .course-text pre code { background:none; border:0; padding:0; color:inherit; font:inherit; }
+  .course-text blockquote { margin:0 0 11px; padding:2px 12px; border-left:3px solid var(--blue); color:var(--dim); }
+  .course-text strong { color:#fff; }
   .bar-btn { background:transparent; border:1px solid var(--line); color:var(--txt); border-radius:8px;
              padding:6px 11px; cursor:pointer; font:inherit; font-size:.85rem; }
   .bar-btn:hover { border-color:var(--blue); }
@@ -210,11 +227,11 @@
       <div class="course-body hidden" id="courseBody">
         <div class="course-actions">
           <button class="bar-btn" onclick="toggleCourseText(this)" id="materialToggle">📖 Texto original</button>
+          <button class="speak" id="listenLesson" onclick="listenLesson(this)">🔊 Listen</button>
           <button class="bar-btn" onclick="toggleCourseTasks(this)" id="tasksToggle">📝 Tareas</button>
           <a class="yt hidden" id="ytLink" target="_blank" rel="noopener">▶ fuente del curso</a>
         </div>
-        <div id="courseText" hidden style="margin-top:10px;white-space:pre-wrap;max-height:36vh;overflow:auto;
-             background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.85rem;"></div>
+        <div id="courseText" class="course-text" hidden></div>
         <ul class="steps" id="courseTasks" hidden></ul>
       </div>
     </div>
@@ -511,6 +528,41 @@ function renderChat(room) {
 }
 
 // --- curso (pasos con avance guardado) ---
+// convierte el markdown del curso en prosa legible (sin marcas #, **, ``` a la vista)
+function mdToHtml(src) {
+  const inline = s => esc(s)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const out = [];
+  let list = false, para = [], code = null, quote = false;
+  const flushP = () => { if (para.length) { out.push('<p>' + inline(para.join(' ')) + '</p>'); para = []; } };
+  const flushL = () => { if (list) { out.push('</ul>'); list = false; } };
+  const flushQ = () => { if (quote) { out.push('</blockquote>'); quote = false; } };
+  for (const raw of String(src || '').split('\n')) {
+    let line = raw;
+    if (code !== null) {
+      if (/^```/.test(line.trim())) { out.push('<pre><code>' + esc(code.join('\n')) + '</code></pre>'); code = null; }
+      else code.push(line);
+      continue;
+    }
+    if (/^```/.test(line.trim())) { flushP(); flushL(); flushQ(); code = []; continue; }
+    if (!line.trim()) { flushP(); flushL(); flushQ(); continue; }
+    const h = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
+    if (h) { flushP(); flushL(); flushQ(); out.push('<h3>' + inline(h[2].replace(/[*_`#]/g, '')) + '</h3>'); continue; }
+    const li = line.match(/^\s*(?:[-*+]|\d+[.)])\s+(.*)$/);
+    if (li) { flushP(); flushQ(); if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(li[1]) + '</li>'); continue; }
+    const q = line.match(/^\s*>\s?(.*)$/);
+    if (q) { flushP(); flushL(); if (!quote) { out.push('<blockquote>'); quote = true; } out.push(inline(q[1])); continue; }
+    if (/^\s*(---|\*\*\*)\s*$/.test(line)) { flushP(); flushL(); flushQ(); continue; }
+    flushL(); flushQ(); para.push(line.trim());
+  }
+  if (code !== null) out.push('<pre><code>' + esc(code.join('\n')) + '</code></pre>');
+  flushP(); flushL(); flushQ();
+  return out.join('\n');
+}
+
 function renderCourse(room) {
   const box = document.getElementById('courseBox');
   const steps = room.steps || [];
@@ -520,7 +572,7 @@ function renderCourse(room) {
   document.getElementById('courseProg').textContent = `${done.length}/${steps.length}`;
   document.getElementById('courseProgInline').textContent = `${done.length}/${steps.length} pasos`;
   document.getElementById('courseBar').style.width = Math.round(100 * done.length / steps.length) + '%';
-  document.getElementById('courseText').textContent = roomMaterial(room);
+  document.getElementById('courseText').innerHTML = mdToHtml(roomMaterial(room));
   const yt = document.getElementById('ytLink');
   const ytUrl = roomMaterial(room).match(/https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)[A-Za-z0-9_-]{6,}/);
   yt.hidden = !ytUrl;
