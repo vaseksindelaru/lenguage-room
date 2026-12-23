@@ -28,6 +28,27 @@
   .btn.secondary { background: #0f0f1a; color: #ccc; border: 1px solid #2a2a4a; }
   .btn.danger { background: #3a1620; color: #f2a5b0; border: 1px solid #6b2233; }
   .btn:disabled { opacity: .5; cursor: not-allowed; }
+  /* Fondo musical: píldora con ecualizador, mismo relieve que los controles */
+  .bg-btn { display:inline-flex; align-items:center; gap:9px; height:34px; padding:0 15px;
+            border-radius:13px; border:1px solid #333d6b;
+            background: linear-gradient(180deg, #1b2240 0%, #131830 100%);
+            color:#dbe2ff; font: 600 .8rem/1 'Inter', sans-serif; cursor:pointer;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 2px 4px rgba(0,0,0,.35);
+            transition: background .15s, border-color .15s, color .15s, transform .1s, box-shadow .1s; }
+  .bg-btn:hover { border-color:#5865f2; color:#fff;
+                  background: linear-gradient(180deg, #252e57 0%, #1a2143 100%); }
+  .bg-btn:active { transform: translateY(1px);
+                   box-shadow: inset 0 2px 4px rgba(0,0,0,.45); }
+  .bg-btn .eq { display:inline-flex; align-items:flex-end; gap:2px; height:13px; }
+  .bg-btn .eq i { width:2.5px; height:4px; border-radius:1px; background:#8fa0ff; }
+  .bg-btn.on-bg { border-color:#2f8a4d; color:#d6f5df; }
+  .bg-btn.on-bg .eq i { background:#3ba55d; animation: eq .9s ease-in-out infinite; }
+  .bg-btn.on-bg .eq i:nth-child(2) { animation-delay:.15s; }
+  .bg-btn.on-bg .eq i:nth-child(3) { animation-delay:.3s; }
+  .bg-btn.on-bg .eq i:nth-child(4) { animation-delay:.45s; }
+  .bg-btn.paused .eq i { animation-play-state: paused; }
+  @keyframes eq { 0%, 100% { height:3px; } 50% { height:13px; } }
+  .bg-fallback { font-size:.75rem; color:#8fa0ff; text-decoration:underline; cursor:pointer; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .row input { flex: 1; min-width: 150px; }
   .hint { font-size: .72rem; color: #777; margin-top: 6px; line-height: 1.5; }
@@ -128,7 +149,10 @@
   <main class="panel player">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <h2 style="font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:#8a93b5">Reproduciendo</h2>
-      <button class="mini" id="btnBg" style="margin-left:auto" title="Reproduce la radio en una ventana aparte que no se corta al cambiar de página">🎵 Fondo musical: sin cortes</button>
+      <button class="bg-btn" id="btnBg" style="margin-left:auto" title="Reproduce la radio en una ventana aparte que no se corta al cambiar de página">
+        <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span id="bgLabel">Fondo musical</span>
+      </button>
     </div>
     <div class="now">
       <img id="nowThumb" alt="">
@@ -453,7 +477,23 @@ $('btnBg').addEventListener('click', () => {
   toast('Fondo musical abierto: sigue sonando al cambiar de página');
   if (CURRENT) bus.send({ type: 'load', trackId: CURRENT.id, autoplay: true });
 });
-if (window.KRK9RadioBus) {
+// El bus lo inyecta nav.js con defer: puede llegar después de este script.
+function whenRadioBus(fn, tries = 40) {
+  if (window.KRK9RadioBus) { fn(window.KRK9RadioBus); return; }
+  if (tries <= 0) return;
+  setTimeout(() => whenRadioBus(fn, tries - 1), 150);
+}
+whenRadioBus((bus) => {
+  const bgBtn = $('btnBg'), bgLabel = $('bgLabel');
+  const paintBg = (playing) => {
+    bgBtn.classList.toggle('on-bg', window.KRK9RadioBus.available);
+    bgBtn.classList.toggle('paused', !playing);
+    bgBtn.title = window.KRK9RadioBus.available
+      ? (playing ? 'El fondo musical está sonando: sigue al cambiar de página'
+                 : 'Fondo musical en pausa (la ventana sigue abierta)')
+      : 'Reproduce la radio en una ventana aparte que no se corta al cambiar de página';
+    bgLabel.textContent = window.KRK9RadioBus.available ? (playing ? 'Fondo musical · sonando' : 'Fondo musical · pausa') : 'Fondo musical';
+  };
   window.KRK9RadioBus.onState((s) => {
     if (!s || !s.track) return;
     CURRENT = s.track;
@@ -461,13 +501,12 @@ if (window.KRK9RadioBus) {
     setPlayIcon(!!s.playing);
     const st = activeStation();
     if (st) CURRENT._index = Math.max(0, (st.tracks || []).findIndex(t => t.id === s.track.id));
-    $('btnBg').classList.add('on-bg');
-    $('btnBg').textContent = '🎵 Fondo musical: activo';
+    paintBg(!!s.playing);
     renderQueue();
     // La ventana de fondo es la que suena: se evita el audio duplicado aquí.
     try { if (YT_READY) PLAYER.pauseVideo(); } catch (err) {}
   });
-}
+});
 
 // ─── Estaciones y contenido ─────────────────────────────────
 $('btnStation').addEventListener('click', async () => {
