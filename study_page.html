@@ -418,12 +418,20 @@ function renderViewTools(room) {
 function toggleView(key) {
   const on = !viewState(key);
   localStorage.setItem('krk9_study_view_' + key, on ? '1' : '0');
-  if (on && (key === 'terminal' || key === 'branches')) {
-    // el terminal vive dentro de Contenido: al abrir uno, el contenedor debe verse
+  if (on && key === 'terminal') {
+    // Terminal muestra SOLO el terminal: la tarjeta de contenido se pliega (su caret queda ⌄)
     localStorage.setItem('krk9_study_view_branches', '1');
-    unfold('branches');
+    document.querySelectorAll('#branchPanels .card').forEach(card => {
+      card.classList.add('gone');
+      localStorage.setItem('krk9_study_fold_' + card.id, '1');
+    });
+    document.querySelectorAll('[data-fold^="card"]').forEach(b => {
+      b.textContent = '⌄'; b.setAttribute('aria-expanded', 'false');
+    });
+    unfold('terminal');
+  } else if (on) {
+    unfold(key);   // al abrir el grupo, también sus paneles plegados
   }
-  if (on) unfold(key);   // al abrir el grupo, también sus paneles plegados
   applyView();
   if (on) refreshEditors();
 }
@@ -464,20 +472,13 @@ function foldBox(id, btn) {
 }
 
 function unfold(group) {
+  // abrir un grupo solo toca SUS paneles; lo que está dentro se abre con su propio botón
   const ids = group === 'course' ? ['courseBox']
     : group === 'progress' ? ['courseBarWrap']
     : group === 'chat' ? ['chatBox']
     : group === 'terminal' ? [...document.querySelectorAll('.term-block')].map(e => e.id)
     : [...document.querySelectorAll('#branchPanels .card')].map(e => e.id);
-  // abrir un grupo también despliega lo que esté oculto dentro (tarjeta, terminal…)
-  const inside = {
-    course: ['courseBox'],
-    progress: [],
-    chat: ['chatBox'],
-    terminal: [...document.querySelectorAll('#branchPanels .card, .term-block')].map(e => e.id),
-    branches: [...document.querySelectorAll('#branchPanels .card, .term-block')].map(e => e.id),
-  }[group] || [];
-  [...new Set([...ids, ...inside])].forEach(id => {
+  ids.forEach(id => {
     const el = document.getElementById(id);
     if (el) el.classList.remove('gone');
     localStorage.setItem('krk9_study_fold_' + id, '0');
