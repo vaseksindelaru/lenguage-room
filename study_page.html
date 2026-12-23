@@ -585,7 +585,8 @@ function terminalHtml(i, placeholder) {
   const hasCourse = (S.room.steps || []).length;
   return `<div class="term-block" id="term${i}"><div class="term">
     <div class="term-head"><span><span class="dot" id="t${i}Dot"></span>🐍 Python · terminal (el asistente ve lo que escribes)</span>
-      <span id="t${i}State">listo</span></div>
+      <span style="display:flex;gap:8px;align-items:center;"><span id="t${i}State">listo</span>
+      <button class="fold" data-fold="term${i}" onclick="foldBox('term${i}', this)" aria-expanded="true" title="Ocultar este terminal">⌃</button></span></div>
     <textarea id="t${i}Code" spellcheck="false" placeholder="${placeholder}"></textarea>
     <div class="term-out" id="t${i}Out"></div>
     <div class="term-actions">
@@ -597,6 +598,13 @@ function terminalHtml(i, placeholder) {
   </div></div>`;
 }
 
+const TERM_PLACEHOLDER = {
+  cg: "# prueba el código del capítulo aquí\nprint('hola')",
+  py: "# prueba el concepto aquí\nclass Perro:\n    def ladra(self):\n        return 'guau'\nprint(Perro().ladra())",
+  sandbox: "# código libre\n",
+  custom: "# resuelve las tareas del curso aquí\nclass Contador:\n    def __init__(self):\n        self.total = 0",
+};
+
 function branchHtml(b, i) {
   const fold = (id) => `<button class="fold" data-fold="${id}" onclick="foldBox('${id}', this)" aria-expanded="true" title="Ocultar este panel">⌃</button>`;
   // escuchar el curso vive dentro del panel de contenido, junto a su cabecera
@@ -607,7 +615,6 @@ function branchHtml(b, i) {
         <span style="display:flex;gap:6px;align-items:center;">${listen}${fold('card' + i)}</span></div>
       <div id="chList${i}"></div>
       <div class="frame-box hidden" id="frameBox${i}"><iframe id="frame${i}" title="estudio del capítulo"></iframe></div>
-      ${terminalHtml(i, "# prueba el código del capítulo aquí\\nprint('hola')")}
     </div>`;
   }
   if (b.kind === 'py') {
@@ -625,7 +632,6 @@ function branchHtml(b, i) {
         </div>
         <div id="pyDetailBody${i}" class="muted" style="margin-top:8px;white-space:pre-wrap;max-height:40vh;overflow:auto;"></div>
       </div>
-      ${terminalHtml(i, "# prueba el concepto aquí\\nclass Perro:\\n    def ladra(self):\\n        return 'guau'\\nprint(Perro().ladra())")}
     </div>`;
   }
   if (b.kind === 'sandbox') {
@@ -633,7 +639,6 @@ function branchHtml(b, i) {
       <div class="card-head"><h2>🧪 Sandbox</h2><span style="display:flex;gap:6px;align-items:center;">
         <span class="muted" style="font-size:.78rem;">terminal libre</span>${listen}${fold('card' + i)}</span></div>
       <p class="muted" style="margin:0;">Prueba aquí lo que quieras: no hay material asociado.</p>
-      ${terminalHtml(i, "# código libre\\n")}
     </div>`;
   }
   return `<div class="card" id="card${i}">
@@ -647,14 +652,17 @@ function branchHtml(b, i) {
       <button class="btn ghost" onclick="copiarMaterial(${i})">Copiar</button>
       <span class="muted" id="cuSent${i}" style="align-self:center;font-size:.8rem;"></span>
     </div>
-    ${terminalHtml(i, "# resuelve las tareas del curso aquí\\nclass Contador:\\n    def __init__(self):\\n        self.total = 0")}
   </div>`;
 }
 
 function renderBranches(room) {
   const box = document.getElementById('branchPanels');
+  // el terminal va aparte de la tarjeta de contenido: el botón Terminal lo muestra solo
   box.innerHTML = room.branches.map((b, i) =>
-    `<div class="branch hidden" id="br-${i}">${branchHtml(b, i)}</div>`).join('');
+    `<div class="branch hidden" id="br-${i}">
+       <div id="contentOf${i}">${branchHtml(b, i)}</div>
+       <div class="term-holder" id="termHolder${i}">${terminalHtml(i, TERM_PLACEHOLDER[b.kind] || '# código\\n')}</div>
+     </div>`).join('');
   room.branches.forEach((b, i) => {
     if (b.kind === 'custom') {
       const el = document.getElementById('cuMaterial' + i);
