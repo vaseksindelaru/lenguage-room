@@ -1,0 +1,49 @@
+/* ─── Reproductor de radio de KRK-9 ─────────────────────────────
+   Una sola apariencia para /radio, el widget del escritorio y la
+   ventana /radio-bg. Cada sitio solo cambia el tamaño con variables:
+     --kp-thumb   lado de la miniatura
+     --kp-title   tamaño del título
+     --kp-h       alto de los botones
+     --kp-main    ancho mínimo del botón principal
+   El icono va centrado con flex en un área fija: los glifos quedan a
+   la misma altura aunque difieran en tamaño.
+   ─────────────────────────────────────────────────────────────── */
+.kp-now { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.kp-thumb, .kp-now img { width: var(--kp-thumb, 46px); height: var(--kp-thumb, 46px);
+              border-radius: 9px; object-fit: cover; background: #0f0f1a; flex-shrink: 0; }
+.kp-info { min-width: 0; flex: 1; }
+.kp-title { font-weight: 700; font-size: var(--kp-title, .95rem); line-height: 1.3;
+                    color: #eef1ff; overflow: hidden; text-overflow: ellipsis;
+                    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.kp-artist { color: #98a0b8; font-size: .78rem; margin-top: 3px;
+                     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.kp-ctl { display: flex; gap: 6px; align-items: stretch;
+          background: #0b0f1e; border: 1px solid #2a2a4a; border-radius: 16px;
+          padding: 6px; width: fit-content; }
+.kp-ctl button {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 46px; height: var(--kp-h, 34px); padding: 0 14px;
+    border-radius: 13px; border: 1px solid #333d6b;
+    background: linear-gradient(180deg, #1b2240 0%, #131830 100%);
+    color: #dbe2ff; line-height: 1; cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 2px 4px rgba(0,0,0,.35);
+    transition: background .15s, border-color .15s, color .15s, transform .1s, box-shadow .1s;
+}
+.kp-ctl button svg { width: 15px; height: 15px; display: block; }
+.kp-ctl button:hover { border-color: #5865f2; color: #fff;
+                       background: linear-gradient(180deg, #252e57 0%, #1a2143 100%); }
+.kp-ctl button:active { transform: translateY(1px);
+                        box-shadow: inset 0 2px 5px rgba(0,0,0,.5); }
+.kp-ctl button.kp-main {
+    min-width: var(--kp-main, 92px); padding: 0 24px;
+    background: linear-gradient(180deg, #6b77f7 0%, #5865f2 55%, #4a56d6 100%);
+    border-color: #6f7af8; color: #fff;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 3px 12px rgba(88,101,242,.45);
+}
+.kp-ctl button.kp-main svg { width: 18px; height: 18px; }
+.kp-ctl button.kp-main:hover { background: linear-gradient(180deg, #7a85fa 0%, #6572f5 55%, #5561e0 100%);
+                               border-color: #7a85fa; }
+.kp-ctl button.kp-main:active { box-shadow: inset 0 3px 6px rgba(0,0,0,.35); }
+.kp-ctl button.muted { color: #f2a5b0; border-color: #6b2233; }
+.kp-ctl button.on { color: #8fb3ff; border-color: #5865f2; background: rgba(88,101,242,.18); }

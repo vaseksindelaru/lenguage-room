@@ -22,6 +22,11 @@
     }
 
     function styles() {
+        if (!document.getElementById('kp-styles')) {
+            const k = document.createElement('link');
+            k.id = 'kp-styles'; k.rel = 'stylesheet'; k.href = '/static/krk9_player.css';
+            document.head.appendChild(k);
+        }
         if (document.getElementById('kdw-styles')) return;
         const s = document.createElement('style');
         s.id = 'kdw-styles';
@@ -40,31 +45,17 @@
           .kdw-head .x { margin-left: auto; background: none; border: none; color: #889; cursor: pointer; font-size: .8rem; }
           .kdw-head .x:hover { color: #f2a5b0; }
           .kdw-body { padding: 9px 10px; }
-          .kdw-now { display: flex; gap: 8px; align-items: center; margin-bottom: 7px; }
-          .kdw-now img { width: 38px; height: 38px; border-radius: 6px; object-fit: cover; background: #0f0f1a; }
-          .kdw-now .t { font-weight: 600; font-size: .76rem; line-height: 1.25;
-                        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-          .kdw-now .a { color: #7b84a3; font-size: .68rem; margin-top: 2px; }
-          /* Controles alargados; icono centrado con flex en un área fija. */
-          .kdw-ctl { display: flex; gap: 4px; justify-content: stretch; align-items: stretch;
-                     background: #0b0f1e; border: 1px solid #2a2a4a; border-radius: 12px; padding: 4px; }
-          .kdw-ctl button { flex: 1; min-width: 0; height: 25px; padding: 0 5px;
-                            background: linear-gradient(180deg, #1b2240 0%, #131830 100%);
-                            border: 1px solid #333d6b; color: #dbe2ff;
-                            border-radius: 9px; cursor: pointer; font-size: .74rem; line-height: 1;
-                            display: inline-flex; align-items: center; justify-content: center;
-                            box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 1px 3px rgba(0,0,0,.35);
-                            transition: background .15s, border-color .15s, box-shadow .1s; }
-          .kdw-ctl button.main { flex: 1.6; color: #fff;
-                                 background: linear-gradient(180deg, #6b77f7 0%, #5865f2 55%, #4a56d6 100%);
-                                 border-color: #6f7af8;
-                                 box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 2px 8px rgba(88,101,242,.4); }
-          .kdw-ctl button svg { width: 12px; height: 12px; display: block; }
-          .kdw-ctl button.main svg { width: 14px; height: 14px; }
-          .kdw-ctl button:hover { border-color: #5865f2; }
-          .kdw-ctl button:active { box-shadow: inset 0 2px 4px rgba(0,0,0,.5); transform: translateY(1px); }
-          .kdw-ctl button.muted { color: #f2a5b0; border-color: #6b2233; }
-          .kdw-ctl button.on { color: #8fb3ff; border-color: #5865f2; background: rgba(88,101,242,.18); }
+          .kdw-now { margin-bottom: 8px; }
+          /* El reproductor usa la hoja común krk9_player.css (kp-*). */
+          .kdw-radio { --kp-thumb: 38px; --kp-title: .78rem; --kp-h: 26px; --kp-main: 58px; }
+          .kdw-radio .kp-ctl { width: 100%; gap: 4px; padding: 4px; border-radius: 12px; }
+          .kdw-radio .kp-ctl button { flex: 1; min-width: 0; padding: 0 4px;
+                                     border-radius: 9px; }
+          .kdw-radio .kp-ctl button.kp-main { flex: 1.6; }
+          .kdw-radio .kp-ctl button svg { width: 12px; height: 12px; }
+          .kdw-radio .kp-ctl button.kp-main svg { width: 14px; height: 14px; }
+          .kdw-radio .kp-title { -webkit-line-clamp: 2; }
+          .kdw-radio .kp-artist { font-size: .68rem; margin-top: 2px; }
           .kdw canvas { width: 100%; height: 64px; display: block; background: #0b0f1e; border-radius: 8px; }
           .kdw-chart-meta { display: flex; justify-content: space-between; margin-top: 5px; color: #7b84a3; font-size: .68rem; }
           .kdw-chart-meta b { color: #dbe2ff; }
@@ -214,17 +205,19 @@
     function buildRadio() {
         const body = panel('radio', 'Radio', '📻');
         body.innerHTML = `
-          <div class="kdw-now"><img id="kdw-r-thumb" alt="">
-            <div style="min-width:0"><div class="t" id="kdw-r-title">Sin canción</div>
-            <div class="a" id="kdw-r-artist"></div></div></div>
-          <div class="kdw-ctl">
+          <div class="kdw-radio">
+          <div class="kp-now kdw-now"><img id="kdw-r-thumb" alt="">
+            <div class="kp-info"><div class="kp-title" id="kdw-r-title">Sin canción</div>
+            <div class="kp-artist" id="kdw-r-artist"></div></div></div>
+          <div class="kp-ctl">
             <button id="kdw-r-prev" title="Anterior" aria-label="Anterior">${svgIcon('prev')}</button>
-            <button id="kdw-r-play" class="main" title="Reproducir / pausa" aria-label="Reproducir o pausar">${svgIcon('play')}</button>
+            <button id="kdw-r-play" class="kp-main" title="Reproducir / pausa" aria-label="Reproducir o pausar">${svgIcon('play')}</button>
             <button id="kdw-r-stop" title="Detener" aria-label="Detener">${svgIcon('stop')}</button>
             <button id="kdw-r-next" title="Siguiente" aria-label="Siguiente">${svgIcon('next')}</button>
             <button id="kdw-r-shuffle" title="Reproducción aleatoria" aria-label="Reproducción aleatoria">${svgIcon('shuffle')}</button>
           </div>
-          <div id="kdw-r-holder" style="width:0;height:0;overflow:hidden"><div id="kdw-r-player"></div></div>`;
+          <div id="kdw-r-holder" style="width:0;height:0;overflow:hidden"><div id="kdw-r-player"></div></div>
+          </div>`;
         document.getElementById('kdw-r-play').addEventListener('click', async () => {
             if (ensureBg()) {
                 const bus = bgBus();

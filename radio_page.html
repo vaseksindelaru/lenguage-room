@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>📻 KRK-9 — Radio</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="/static/krk9_player.css" rel="stylesheet">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: 'Inter', sans-serif; background: #12121f; color: #eee; min-height: 100vh; }
@@ -55,51 +56,11 @@
 
   /* Reproductor */
   .player { display: flex; flex-direction: column; gap: 12px; }
-  .now { display: flex; gap: 12px; align-items: center; }
-  .now img { width: 76px; height: 76px; border-radius: 10px; object-fit: cover; background: #0f0f1a; }
-  .now .t { font-weight: 700; font-size: 1rem; line-height: 1.3; }
-  .now .a { color: #98a0b8; font-size: .8rem; margin-top: 3px; }
-  /* Controles alargados (píldora). El icono se centra con flex dentro de un
-     área fija, así todos los glifos quedan a la misma altura aunque difieran
-     en tamaño. */
-  .controls {
-      display: flex; gap: 7px; align-items: stretch;
-      background: #0b0f1e; border: 1px solid #2a2a4a; border-radius: 16px;
-      padding: 6px; width: fit-content;
-  }
-  /* Controles más bajos, muy redondeados y con relieve de superficie
-     (luz arriba, sombra abajo, hundido al pulsar). */
-  .ctl {
-      display: inline-flex; align-items: center; justify-content: center;
-      min-width: 50px; height: 34px; padding: 0 16px;
-      border-radius: 13px; border: 1px solid #333d6b;
-      background: linear-gradient(180deg, #1b2240 0%, #131830 100%);
-      color: #dbe2ff; font-size: 1rem; line-height: 1; cursor: pointer;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 2px 4px rgba(0,0,0,.35);
-      transition: background .15s, border-color .15s, color .15s, transform .1s, box-shadow .1s;
-  }
-  .ctl svg { width: 15px; height: 15px; display: block; }
-  .ctl.main svg { width: 18px; height: 18px; }
-  .ctl:hover {
-      border-color: #5865f2; color: #fff;
-      background: linear-gradient(180deg, #252e57 0%, #1a2143 100%);
-  }
-  .ctl:active {
-      transform: translateY(1px);
-      box-shadow: inset 0 2px 5px rgba(0,0,0,.5);
-  }
-  .ctl.main {
-      min-width: 92px; height: 34px; padding: 0 26px;
-      background: linear-gradient(180deg, #6b77f7 0%, #5865f2 55%, #4a56d6 100%);
-      border-color: #6f7af8; color: #fff; font-size: 1.05rem;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 3px 12px rgba(88,101,242,.45);
-  }
-  .ctl.main:hover {
-      background: linear-gradient(180deg, #7a85fa 0%, #6572f5 55%, #5561e0 100%);
-      border-color: #7a85fa;
-  }
-  .ctl.main:active { box-shadow: inset 0 3px 6px rgba(0,0,0,.35); }
-  .ctl.muted { color: #f2a5b0; border-color: #6b2233; }
+  /* El reproductor comparte diseño con el widget: krk9_player.css (kp-*). */
+  .player { --kp-thumb: 44px; --kp-title: .95rem; }
+  /* Controles alargados (píldora): vienen de krk9_player.css (.kp-ctl); aquí
+     solo lo que es propio de la página. */
+  .controls { width: fit-content; }
   .ctl.active-shuf { color: #8fb3ff; border-color: #5865f2; background: rgba(88,101,242,.18); }
   #ytHolder { width: 0; height: 0; overflow: hidden; }
   .queue { max-height: 320px; overflow: auto; margin-top: 10px; }
@@ -154,16 +115,16 @@
         <span id="bgLabel">Fondo musical</span>
       </button>
     </div>
-    <div class="now">
+    <div class="kp-now">
       <img id="nowThumb" alt="">
-      <div style="flex:1;min-width:0">
-        <div class="t" id="nowTitle">Elige una canción de la lista</div>
-        <div class="a" id="nowArtist"></div>
+      <div class="kp-info">
+        <div class="kp-title" id="nowTitle">Elige una canción de la lista</div>
+        <div class="kp-artist" id="nowArtist"></div>
       </div>
     </div>
-    <div class="controls">
+    <div class="kp-ctl">
       <button class="ctl" id="btnPrev" title="Anterior" aria-label="Anterior"></button>
-      <button class="ctl main" id="btnPlay" title="Reproducir / pausa" aria-label="Reproducir o pausar"></button>
+      <button class="ctl kp-main" id="btnPlay" title="Reproducir / pausa" aria-label="Reproducir o pausar"></button>
       <button class="ctl" id="btnStop" title="Detener" aria-label="Detener"></button>
       <button class="ctl" id="btnNext" title="Siguiente" aria-label="Siguiente"></button>
       <button class="ctl" id="btnShuffle" title="Reproducción aleatoria" aria-label="Reproducción aleatoria"></button>
