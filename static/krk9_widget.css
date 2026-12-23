@@ -22,7 +22,10 @@
   border: 2px solid var(--krk9-phosphor);
   background: #0b111f;
   color: #fff;
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;          /* en táctil, arrastrar no desplaza la página */
+  user-select: none;
+  -webkit-user-select: none;
   z-index: 9500;
   display: flex;
   align-items: center;
@@ -67,6 +70,9 @@
   border-radius: 50%;
   object-fit: cover;
   display: block;
+  pointer-events: none;        /* la imagen no roba el gesto de arrastre */
+  -webkit-user-drag: none;
+  user-select: none;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }

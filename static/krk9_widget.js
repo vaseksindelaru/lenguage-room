@@ -78,7 +78,7 @@
     fab.title = 'KRK-9 Copiloto (Alt+K)';
     fab.setAttribute('aria-label', 'Abrir asistente KRK-9');
     fab.setAttribute('aria-expanded', 'false');
-    fab.innerHTML = `<img id="krk9-fab-img" src="${FAB_ICON_URL}" alt="KRK-9"><span id="krk9-fab-badge">0</span>`;
+    fab.innerHTML = `<img id="krk9-fab-img" src="${FAB_ICON_URL}" alt="KRK-9" draggable="false"><span id="krk9-fab-badge">0</span>`;
 
     const drawer = document.createElement('aside');
     drawer.id = 'krk9-drawer';
@@ -142,24 +142,43 @@
       fab.style.right = 'auto'; fab.style.bottom = 'auto';
     }
     let moved = false;
+    let pendingMove = null, rafId = 0;
     fab.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
       const r = fab.getBoundingClientRect();
       const dx = e.clientX - r.left, dy = e.clientY - r.top;
+      const startX = e.clientX, startY = e.clientY;
       moved = false;
       fab.classList.add('dragging-fab');
-      try { fab.setPointerCapture(e.pointerId); } catch (err) {}
-      const move = (ev) => {
-        if (!moved && Math.abs(ev.clientX - e.clientX) + Math.abs(ev.clientY - e.clientY) <= 3) return;
-        moved = true;
-        fab.style.left = Math.min(Math.max(ev.clientX - dx, 0), window.innerWidth - 60) + 'px';
-        fab.style.top = Math.min(Math.max(ev.clientY - dy, 0), window.innerHeight - 40) + 'px';
+      e.preventDefault();   // sin selección de texto ni arrastre nativo de la imagen
+      // Los escuchas van en document: aunque el puntero salga del botón (o pase
+      // sobre la imagen), el arrastre no se corta.
+      const apply = (x, y) => {
+        fab.style.left = Math.min(Math.max(x, 0), window.innerWidth - 58) + 'px';
+        fab.style.top = Math.min(Math.max(y, 0), window.innerHeight - 58) + 'px';
         fab.style.right = 'auto'; fab.style.bottom = 'auto';
       };
+      const move = (ev) => {
+        if (!moved && Math.abs(ev.clientX - startX) + Math.abs(ev.clientY - startY) <= 3) return;
+        moved = true;
+        pendingMove = {x: ev.clientX - dx, y: ev.clientY - dy};
+        if (rafId) return;                       // un frame como máximo por pintado
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          if (!pendingMove) return;
+          const {x, y} = pendingMove;
+          pendingMove = null;
+          apply(x, y);
+        });
+      };
       const up = () => {
+        document.removeEventListener('pointermove', move, true);
+        document.removeEventListener('pointerup', up, true);
+        document.removeEventListener('pointercancel', up, true);
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        // el último movimiento pendiente no se pierde: se aplica ahora
+        if (pendingMove) { apply(pendingMove.x, pendingMove.y); pendingMove = null; }
         fab.classList.remove('dragging-fab');
-        fab.removeEventListener('pointermove', move);
-        fab.removeEventListener('pointerup', up);
-        fab.removeEventListener('pointercancel', up);
         if (moved) {
           const p = readPos();
           p.assistant = { left: parseInt(fab.style.left, 10), top: parseInt(fab.style.top, 10) };
@@ -167,9 +186,9 @@
           suppressClick = true;   // el clic que sigue al arrastre no abre
         }
       };
-      fab.addEventListener('pointermove', move);
-      fab.addEventListener('pointerup', up);
-      fab.addEventListener('pointercancel', up);
+      document.addEventListener('pointermove', move, true);
+      document.addEventListener('pointerup', up, true);
+      document.addEventListener('pointercancel', up, true);
     });
 
     fab.addEventListener('click', () => {
