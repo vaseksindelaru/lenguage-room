@@ -439,14 +439,15 @@ document.addEventListener('krk9:radiomute', (e) => {
 $('btnBg').addEventListener('click', () => {
   const bus = window.KRK9RadioBus;
   if (!bus) { toast('El navegador no soporta la radio de fondo', true); return; }
-  // Ventana vieja: cerrarla y abrir una nueva que retoma la canción actual.
+  // Ventana vieja: recargarla con la versión nueva y retomar la canción.
+  // (El navegador no deja cerrar una ventana que no abrió esta carga de la
+  // página, pero sí navegarla: misma ventana, HTML nuevo.)
   if (bus.available && bus.last && bus.last.uiVersion !== 'kp-2026-12-23') {
     const resume = bus.last.track || CURRENT;
-    try { bus.closeWindow && bus.closeWindow(); } catch (e) {}
-    const w = bus.ensure();
-    if (!w || w.closed) { toast('Cierra la ventana antigua de fondo y pulsa otra vez', true); return; }
-    toast('Ventana de fondo actualizada');
-    setTimeout(() => { if (resume) bus.send({ type: 'load', trackId: resume.id, autoplay: true }); }, 600);
+    const ok = bus.refreshWindow && bus.refreshWindow();
+    if (!ok) { toast('Cierra la ventanita del fondo musical y pulsa otra vez', true); return; }
+    toast('Fondo musical actualizado');
+    setTimeout(() => { if (resume) bus.send({ type: 'load', trackId: resume.id, autoplay: true }); }, 1200);
     return;
   }
   const w = bus.ensure();

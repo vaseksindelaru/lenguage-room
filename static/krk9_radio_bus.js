@@ -54,6 +54,19 @@
         } catch (e) {}
         win = null; available = false; last = null;
     }
+    /** Recarga la ventana de fondo abierta con la versión actual del servidor.
+     *  No se puede cerrar (el navegador solo deja cerrar ventanas que abrió
+     *  este mismo documento), pero sí navegarla: es la misma ventana, con el
+     *  HTML nuevo. Devuelve true si se encontró. */
+    function refreshWindow() {
+        try {
+            if (!win || win.closed) win = window.open('', WIN_NAME);
+            if (!win || win.closed) return false;
+            win.location.href = '/radio-bg?refresh=' + Date.now();
+            available = false; last = null;
+            return true;
+        } catch (e) { return false; }
+    }
     function send(cmd) {
         if (!bc) return false;
         bc.postMessage(cmd);
@@ -69,7 +82,7 @@
     }
 
     window.KRK9RadioBus = {
-        ensure, send, onState, closeWindow,
+        ensure, send, onState, closeWindow, refreshWindow,
         get available() { return available; },
         get last() { return last; },
     };
