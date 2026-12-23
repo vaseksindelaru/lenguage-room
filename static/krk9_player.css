@@ -5,12 +5,15 @@
      --kp-title   tamaño del título
      --kp-h       alto de los botones
      --kp-main    ancho mínimo del botón principal
-   El icono va centrado con flex en un área fija: los glifos quedan a
-   la misma altura aunque difieran en tamaño.
+   Estilo: botones redondos (círculo perfecto en los de icono), sin
+   borde duro, con un halo suave; el principal es un disco azul con
+   brillo. El icono se centra con flex: los glifos quedan a la misma
+   altura aunque difieran en tamaño.
    ─────────────────────────────────────────────────────────────── */
 .kp-now { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .kp-thumb, .kp-now img { width: var(--kp-thumb, 46px); height: var(--kp-thumb, 46px);
-              border-radius: 9px; object-fit: cover; background: #0f0f1a; flex-shrink: 0; }
+              border-radius: 10px; object-fit: cover; background: #0f0f1a; flex-shrink: 0;
+              box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 .kp-info { min-width: 0; flex: 1; }
 .kp-title { font-weight: 700; font-size: var(--kp-title, .95rem); line-height: 1.3;
                     color: #eef1ff; overflow: hidden; text-overflow: ellipsis;
@@ -18,32 +21,42 @@
 .kp-artist { color: #98a0b8; font-size: .78rem; margin-top: 3px;
                      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.kp-ctl { display: flex; gap: 6px; align-items: stretch;
-          background: #0b0f1e; border: 1px solid #2a2a4a; border-radius: 16px;
-          padding: 6px; width: fit-content; }
+/* Contenedor: sin marco pesado, solo una pista oscura muy redondeada. */
+.kp-ctl { display: flex; gap: 6px; align-items: center;
+          background: rgba(11,15,30,.6); border: 1px solid rgba(51,61,107,.55);
+          border-radius: 999px; padding: 5px; width: fit-content;
+          box-shadow: inset 0 1px 3px rgba(0,0,0,.35); }
+
+/* Botones de icono: círculo perfecto, fondo plano, halo al pasar. */
 .kp-ctl button {
     display: inline-flex; align-items: center; justify-content: center;
-    min-width: 46px; height: var(--kp-h, 34px); padding: 0 14px;
-    border-radius: 13px; border: 1px solid #333d6b;
-    background: linear-gradient(180deg, #1b2240 0%, #131830 100%);
-    color: #dbe2ff; line-height: 1; cursor: pointer;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 2px 4px rgba(0,0,0,.35);
-    transition: background .15s, border-color .15s, color .15s, transform .1s, box-shadow .1s;
+    width: var(--kp-h, 34px); min-width: var(--kp-h, 34px); height: var(--kp-h, 34px);
+    padding: 0; border-radius: 50%; border: 1px solid transparent;
+    background: transparent; color: #aab3d6; line-height: 1; cursor: pointer;
+    transition: background .18s, color .18s, box-shadow .18s, transform .12s;
 }
 .kp-ctl button svg { width: 15px; height: 15px; display: block; }
-.kp-ctl button:hover { border-color: #5865f2; color: #fff;
-                       background: linear-gradient(180deg, #252e57 0%, #1a2143 100%); }
-.kp-ctl button:active { transform: translateY(1px);
-                        box-shadow: inset 0 2px 5px rgba(0,0,0,.5); }
-.kp-ctl button.kp-main {
-    min-width: var(--kp-main, 92px); padding: 0 24px;
-    background: linear-gradient(180deg, #6b77f7 0%, #5865f2 55%, #4a56d6 100%);
-    border-color: #6f7af8; color: #fff;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 3px 12px rgba(88,101,242,.45);
+.kp-ctl button:hover {
+    background: rgba(88,101,242,.16); color: #fff;
+    box-shadow: 0 0 0 1px rgba(88,101,242,.25), 0 2px 10px rgba(88,101,242,.25);
 }
-.kp-ctl button.kp-main svg { width: 18px; height: 18px; }
-.kp-ctl button.kp-main:hover { background: linear-gradient(180deg, #7a85fa 0%, #6572f5 55%, #5561e0 100%);
-                               border-color: #7a85fa; }
-.kp-ctl button.kp-main:active { box-shadow: inset 0 3px 6px rgba(0,0,0,.35); }
-.kp-ctl button.muted { color: #f2a5b0; border-color: #6b2233; }
-.kp-ctl button.on { color: #8fb3ff; border-color: #5865f2; background: rgba(88,101,242,.18); }
+.kp-ctl button:active { transform: scale(.94); }
+
+/* Principal: disco azul con brillo superior. */
+.kp-ctl button.kp-main {
+    width: auto; min-width: var(--kp-main, 54px); padding: 0 15px;
+    border-radius: 999px; border: none; color: #fff;
+    background: linear-gradient(180deg, #7a85fa 0%, #5865f2 60%, #4a56d6 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 3px 12px rgba(88,101,242,.45);
+}
+.kp-ctl button.kp-main svg { width: 17px; height: 17px; }
+.kp-ctl button.kp-main:hover {
+    background: linear-gradient(180deg, #8b95fb 0%, #6572f5 60%, #5561e0 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 4px 16px rgba(88,101,242,.6);
+}
+.kp-ctl button.kp-main:active { transform: scale(.96); box-shadow: inset 0 2px 5px rgba(0,0,0,.3); }
+
+/* Estados: silenciado (rojo suave) y activo (p. ej. aleatorio). */
+.kp-ctl button.muted { color: #f2a5b0; background: rgba(107,34,51,.35); }
+.kp-ctl button.on { color: #c3d0ff; background: rgba(88,101,242,.22);
+                    box-shadow: inset 0 0 0 1px rgba(88,101,242,.4); }
