@@ -13,26 +13,53 @@
   html, body { margin:0; background:var(--bg); color:var(--txt);
     font:14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .wrap { max-width: 1240px; margin: 0 auto; padding: 12px 20px 40px; }
+  header.top { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
   header.top h1 { margin:0 0 4px; font-size:1.35rem; }
   header.top p { margin:0 0 16px; color:var(--dim); }
-  .tabs { display:flex; gap:8px; margin-bottom:14px; }
-  .top { position:relative; }
-  .new-room { position:absolute; right:0; top:6px; background:#5865f2; color:#fff; text-decoration:none;
-              border-radius:8px; padding:8px 14px; font-weight:600; font-size:.9rem; }
-  .new-room:hover { background:#4752c4; }
-  .rooms-bar { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 14px; }
-  .room-chip { display:inline-flex; align-items:center; gap:6px; text-decoration:none; color:var(--txt);
-               background:var(--panel); border:1px solid var(--line); border-radius:999px;
-               padding:6px 13px; font-size:.85rem; }
-  .room-chip:hover { border-color:var(--blue); }
-  .room-chip.active { border-color:var(--blue); background:#232a4a; }
-  .room-chip .prog { color:var(--dim); font-size:.75rem; }
+  .new-room { background:var(--blue); color:#fff; text-decoration:none; border-radius:8px;
+              padding:9px 14px; font-weight:600; font-size:.9rem; white-space:nowrap; }
+  .new-room:hover { background:var(--blue2); }
+  /* inicio: tarjetas de salas */
+  .rooms-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:12px; }
+  .room-card { display:block; text-decoration:none; color:var(--txt); background:var(--panel);
+               border:1px solid var(--line); border-radius:12px; padding:13px 14px; }
+  .room-card:hover { border-color:var(--blue); }
+  .room-card-top { display:flex; justify-content:space-between; align-items:center; font-size:1.05rem; }
+  .room-card .prog { color:var(--dim); font-size:.78rem; }
+  .room-name { font-weight:700; margin-top:6px; }
+  .room-spec { color:var(--dim); font-size:.76rem; font-family:ui-monospace, Consolas, monospace; margin-top:3px; }
+  .room-tag { display:inline-block; margin-top:7px; font-size:.7rem; color:var(--dim);
+              border:1px solid var(--line); border-radius:999px; padding:1px 8px; }
+  .home-hint { color:var(--dim); margin:16px 0; }
+  /* vista de sala */
+  .crumb { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  .crumb a { color:var(--txt); text-decoration:none; border:1px solid var(--line); border-radius:8px;
+             padding:6px 11px; background:var(--panel); font-weight:600; }
+  .crumb a:hover { border-color:var(--blue); }
+  .crumb .sep { color:var(--dim); }
+  .crumb .spec { color:var(--dim); font-size:.78rem; font-family:ui-monospace, Consolas, monospace; }
+  .room-tools { margin-left:auto; display:flex; gap:8px; align-items:center; }
+  .room-tools select { background:var(--panel); color:var(--txt); border:1px solid var(--line);
+                       border-radius:8px; padding:7px 9px; font:inherit; font-size:.85rem; }
+  /* curso */
+  .course { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:14px; }
+  .course-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .course-head .bar { flex:1; min-width:120px; height:7px; border-radius:99px; background:var(--panel2); overflow:hidden; }
+  .course-head .bar i { display:block; height:100%; background:var(--green); width:0; }
+  .course-body { margin-top:10px; }
+  .course-actions { display:flex; gap:8px; flex-wrap:wrap; }
+  .bar-btn { background:transparent; border:1px solid var(--line); color:var(--txt); border-radius:8px;
+             padding:6px 11px; cursor:pointer; font:inherit; font-size:.85rem; }
+  .bar-btn:hover { border-color:var(--blue); }
+  /* pestañas de ramas */
+  .tabs { display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; align-items:center; }
   .tab { background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:10px;
          padding:9px 16px; cursor:pointer; font-weight:600; }
   .tab.active { background:var(--blue); border-color:var(--blue); }
-  .material { width:100%; min-height: 46vh; resize:vertical; background:var(--panel2); color:var(--txt);
+  /* material / conceptos */
+  .material { width:100%; min-height: 34vh; resize:vertical; background:var(--panel2); color:var(--txt);
               border:1px solid var(--line); border-radius:10px; padding:12px; font:inherit; line-height:1.5; }
-  .material-actions { display:flex; gap:8px; margin-top:10px; }
+  .material-actions { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
   .steps { list-style:none; margin:0; padding:0; }
   .steps li { display:flex; gap:9px; align-items:flex-start; padding:8px 0; border-bottom:1px solid var(--line); }
   .steps li:last-child { border-bottom:0; }
@@ -40,15 +67,11 @@
   .steps label { cursor:pointer; flex:1; }
   .steps li.done label { color:var(--dim); text-decoration:line-through; }
   .steps .saved { font-size:.72rem; color:#a9e3b2; }
-  .steps-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
-  .steps-head .muted { font-size:.78rem; }
-  .checklist { display:flex; flex-direction:column; gap:4px; margin-top:8px; }
-  .checklist label { color:var(--dim); font-size:.85rem; }
   .yt { display:inline-flex; align-items:center; gap:7px; margin-top:6px; padding:6px 11px;
         border:1px solid var(--line); border-radius:999px; color:var(--txt); text-decoration:none; font-size:.85rem; }
   .yt:hover { border-color:var(--red); }
-  .speak { display:block; margin-top:7px; background:transparent; border:1px solid var(--line); color:var(--dim);
-           border-radius:999px; padding:3px 10px; font-size:.75rem; cursor:pointer; }
+  .speak { background:transparent; border:1px solid var(--line); color:var(--dim);
+           border-radius:999px; padding:5px 12px; font-size:.8rem; cursor:pointer; }
   .speak:hover { border-color:var(--blue); color:var(--txt); }
   .speak:disabled { opacity:.6; cursor:default; }
   .grid { display:grid; grid-template-columns: 1fr 380px; gap:14px; align-items:start; }
@@ -62,10 +85,6 @@
   .fold:hover { color:var(--txt); border-color:var(--blue); }
   .muted { color:var(--dim); }
   .chips { display:flex; flex-wrap:wrap; gap:8px; }
-  .chip { background:var(--panel2); border:1px solid var(--line); color:var(--txt); border-radius:999px;
-          padding:6px 12px; cursor:pointer; font-size:.85rem; }
-  .chip.active, .chip:hover { border-color:var(--blue); }
-  .chip.active { background:var(--blue); }
   .chapter-row { display:flex; align-items:center; justify-content:space-between; gap:8px;
                  padding:9px 10px; border-bottom:1px solid var(--line); }
   .chapter-row:last-child { border-bottom:0; }
@@ -76,14 +95,16 @@
   .btn.ghost { background:transparent; border:1px solid var(--line); color:var(--txt); }
   .btn.py { background:var(--yellow); color:#231a00; }
   .btn:disabled { opacity:.5; cursor:default; }
-  .frame-box { height: 68vh; min-height: 420px; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#fff; margin-top:10px; }
+  .frame-box { height: 62vh; min-height: 380px; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#fff; margin-top:10px; }
   .frame-box iframe { width:100%; height:100%; border:0; }
   .concept-list { max-height: 34vh; overflow:auto; margin-top:8px; }
   .concept { padding:6px 8px; border-radius:8px; cursor:pointer; display:flex; gap:6px; align-items:baseline; }
   .concept:hover, .concept.active { background:var(--panel2); }
   .concept .sec { color:var(--dim); font-size:.75rem; }
+  .py-search { width:100%; padding:8px 10px; border-radius:8px; border:1px solid var(--line);
+               background:var(--panel2); color:var(--txt); font:inherit; }
   /* chat */
-  .chat-box { display:flex; flex-direction:column; height: 70vh; min-height: 420px;
+  .chat-box { display:flex; flex-direction:column; height: 72vh; min-height: 420px;
               background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
   .chat-head { padding:10px 12px; border-bottom:1px solid var(--line); font-weight:600; display:flex;
                justify-content:space-between; align-items:center; gap:8px; }
@@ -118,7 +139,6 @@
   .CodeMirror-hints { z-index: 3000; font:12.5px ui-monospace, Consolas, monospace;
                       background:#141926; border:1px solid #2a3142; color:#d7e2f0; }
   .CodeMirror-hint-active { background:#5865f2 !important; color:#fff !important; }
-  /* resaltado de sintaxis (tema propio) */
   .cm-s-default .cm-keyword { color:#c792ea; } .cm-s-default .cm-def { color:#82aaff; }
   .cm-s-default .cm-variable { color:#d7e2f0; } .cm-s-default .cm-variable-2 { color:#ffcb6b; }
   .cm-s-default .cm-property { color:#89ddff; } .cm-s-default .cm-string { color:#c3e88d; }
@@ -131,122 +151,64 @@
               color:#a9e3b2; background:#080a10; }
   .term-out.err { color:#ff9c94; }
   .term-out:empty { display:none; }
-  .term-actions { display:flex; gap:8px; padding:8px 10px; border-top:1px solid var(--line); background:#141926; }
+  .term-actions { display:flex; gap:8px; padding:8px 10px; border-top:1px solid var(--line); background:#141926; flex-wrap:wrap; }
   .term-actions .btn { padding:6px 12px; font-size:.82rem; }
 </style>
 </head>
 <body>
 <div id="top-nav" data-active="study"></div>
 <div class="wrap">
-  <header class="top">
-    <h1>📖 Sala de estudio</h1>
-    <p>Estudiar cgAlpha y Python con el asistente, sin salir de KRK-9.</p>
-    <a class="new-room" href="/studying-room/new">✨ Crear sala</a>
-  </header>
 
-  <!-- salas existentes: siempre visibles, para entrar al curso sin pasar por el dashboard -->
-  <div class="rooms-bar" id="roomsBar"></div>
-
-  <div class="tabs" role="tablist">
-    <button class="tab active" id="tab-cg" onclick="setTab('cg')">📚 Estudiar cgAlpha</button>
-    <button class="tab" id="tab-py" onclick="setTab('py')">🐍 Estudiar Python</button>
-    <button class="tab hidden" id="tab-cu" onclick="setTab('cu')">📝 Sección propia</button>
+  <!-- INICIO: la lista de salas (cada sala es una especialidad) -->
+  <div id="homeView">
+    <header class="top">
+      <div>
+        <h1>📖 Sala de estudio</h1>
+        <p>Estudiar cgAlpha y Python con el asistente, sin salir de KRK-9.</p>
+      </div>
+      <a class="new-room" href="/studying-room/new">✨ Crear sala</a>
+    </header>
+    <div class="rooms-grid" id="roomsGrid"></div>
+    <p class="home-hint">Cada sala es una <b>especialidad</b>: puede combinar varias ramas de aprendizaje
+      (el libro, Python, material propio, un terminal libre) en un mismo sitio.</p>
   </div>
 
-  <div class="grid">
-    <div>
-      <!-- cgAlpha -->
-      <div class="card" id="sec-cg">
-        <div class="card-head">
-          <h2>Capítulo del libro</h2>
-          <button class="fold" onclick="toggleFold('chapterList', this)" aria-expanded="true" title="Ocultar capítulos">⌃</button>
-        </div>
-        <div id="chapterList"></div>
-        <div class="frame-box hidden" id="cgFrameBox">
-          <iframe id="cgFrame" title="estudio del capítulo"></iframe>
-        </div>
-        <div class="term">
-          <div class="term-head"><span><span class="dot" id="cgDot"></span>🐍 Python · terminal (el asistente ve lo que escribes)</span>
-            <span id="cgTermState">listo</span></div>
-          <textarea id="cgCode" spellcheck="false" placeholder="# prueba el código del capítulo aquí&#10;print('hola')"></textarea>
-          <div class="term-out" id="cgOut"></div>
-          <div class="term-actions">
-            <button class="btn" onclick="runCode('cg')">▶ Ejecutar</button>
-            <button class="btn ghost" onclick="clearCode('cg')">Limpiar</button>
-            <button class="btn ghost" onclick="askAboutCode('cg')">Preguntar al asistente sobre esto</button>
-          </div>
-        </div>
-      </div>
-      <!-- Python -->
-      <div class="card hidden" id="sec-py">
-        <div class="card-head">
-          <h2>Conceptos de Python <span class="muted" style="font-weight:400;font-size:.8rem;">· registro acumulado</span></h2>
-          <button class="fold" onclick="toggleFold('concepts', this)" aria-expanded="true" title="Ocultar conceptos">⌃</button>
-        </div>
-        <div id="conceptsBox">
-        <input id="pySearch" placeholder="Buscar concepto…" oninput="renderConcepts()"
-               style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--txt);font:inherit;">
-        <div class="concept-list" id="conceptList"></div>
-        </div>
-        <div id="pyDetail" class="hidden" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line);">
-          <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
-            <strong id="pyDetailTitle"></strong>
-            <button class="btn py" id="pyOpenChapter" onclick="openPythonFile()">Abrir python.md del capítulo</button>
-          </div>
-          <div id="pyDetailBody" class="muted" style="margin-top:8px;white-space:pre-wrap;max-height:40vh;overflow:auto;"></div>
-        </div>
-        <div class="term">
-          <div class="term-head"><span><span class="dot" id="pyDot"></span>🐍 Python · terminal (el asistente ve lo que escribes)</span>
-            <span id="pyTermState">listo</span></div>
-          <textarea id="pyCode" spellcheck="false" placeholder="# prueba el concepto aquí&#10;class Perro:&#10;    def ladra(self):&#10;        return 'guau'&#10;print(Perro().ladra())"></textarea>
-          <div class="term-out" id="pyOut"></div>
-          <div class="term-actions">
-            <button class="btn" onclick="runCode('py')">▶ Ejecutar</button>
-            <button class="btn ghost" onclick="clearCode('py')">Limpiar</button>
-            <button class="btn ghost" onclick="askAboutCode('py')">Preguntar al asistente sobre esto</button>
-          </div>
-        </div>
-      </div>
-      <!-- sección propia de una sala (material libre) -->
-      <div class="card hidden" id="sec-cu">
-        <div class="card-head">
-          <h2 id="cuTitle">Sección propia</h2>
-          <span class="muted" style="font-size:.78rem;">tu material · el asistente lo lee</span>
-        </div>
-        <textarea id="cuMaterial" class="material" spellcheck="false"
-                  placeholder="Pega aquí tu material: vocabulario, apuntes, frases…"></textarea>
-        <div class="material-actions">
-          <button class="btn" onclick="pedirConMaterial()">Preguntar al asistente sobre esto</button>
-          <button class="btn ghost" onclick="copiarMaterial()">Copiar</button>
-          <span class="muted" id="cuSent" style="align-self:center;font-size:.8rem;"></span>
-        </div>
-      </div>
-      <!-- curso propio de la sala: pasos con avance guardado -->
-      <div class="card hidden" id="sec-steps">
-        <div class="card-head">
-          <h2>🗺 Course</h2>
-          <span class="muted steps-head-progress" id="stepsProgress"></span>
-        </div>
-        <a class="yt hidden" id="ytLink" target="_blank" rel="noopener">▶ course source</a>
+  <!-- SALA: una especialidad con sus ramas -->
+  <div id="roomView" class="hidden">
+    <div class="crumb" id="crumb"></div>
+    <div class="course hidden" id="courseBox">
+      <div class="course-head">
+        <button class="bar-btn" onclick="toggleCourse()"><span id="courseCaret">▸</span> 🗺 Curso · <b id="courseProg">0/0</b></button>
+        <div class="bar"><i id="courseBar"></i></div>
         <button class="speak" id="listenLesson" onclick="listenLesson(this)">🔊 Listen to the lesson</button>
-        <ul class="steps" id="stepsList"></ul>
-        <p class="muted" style="font-size:.78rem;margin:10px 0 0;">Every checked step is saved in the room and written to wiki-llm (Library).</p>
+      </div>
+      <div class="course-body hidden" id="courseBody">
+        <div class="course-actions">
+          <button class="bar-btn" onclick="toggleCourseText(this)" id="materialToggle">📖 Texto original</button>
+          <button class="bar-btn" onclick="toggleCourseTasks(this)" id="tasksToggle">📝 Tareas</button>
+          <a class="yt hidden" id="ytLink" target="_blank" rel="noopener">▶ fuente del curso</a>
+        </div>
+        <div id="courseText" hidden style="margin-top:10px;white-space:pre-wrap;max-height:36vh;overflow:auto;
+             background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.85rem;"></div>
+        <ul class="steps" id="courseTasks" hidden></ul>
       </div>
     </div>
 
-    <!-- chat -->
-    <div class="chat-box">
-      <div class="chat-head">
-        <span>💬 Asistente de estudio</span>
-        <span class="ctx" id="chatCtx">Python</span>
+    <div class="tabs" role="tablist" id="tabsRow"></div>
+
+    <div class="grid">
+      <div id="branchPanels"></div>
+      <div class="chat-box">
+        <div class="chat-head">
+          <span>💬 Asistente de estudio</span>
+          <span class="ctx" id="chatCtx">Python</span>
+        </div>
+        <div class="chat-log" id="chatLog"></div>
+        <form class="chat-form" onsubmit="sendChat(event)">
+          <textarea id="chatInput" placeholder="Pregunta… (Enter envía, Shift+Enter salto)"></textarea>
+          <button class="btn" id="chatSend" type="submit">Enviar</button>
+        </form>
       </div>
-      <div class="chat-log" id="chatLog">
-        <div class="msg assistant">Hola. Elige un capítulo o un concepto a la izquierda y pregúntame lo que quieras sobre él.</div>
-      </div>
-      <form class="chat-form" onsubmit="sendChat(event)">
-        <textarea id="chatInput" placeholder="Pregunta… (Enter envía, Shift+Enter salto)"></textarea>
-        <button class="btn" id="chatSend" type="submit">Enviar</button>
-      </form>
     </div>
   </div>
 </div>
@@ -259,20 +221,27 @@
 <script src="/static/codemirror/addon/edit/matchbrackets.min.js"></script>
 <script src="/static/codemirror/addon/hint/show-hint.min.js"></script>
 <script>
-const S = { tab:'cg', data:null, chapter:null, anchor:null, concept:null, history:[], lastRun:{cg:null, py:null}, editors:{} };
+const KIND = {
+  cg:     {icon: '📚', label: 'cgAlpha'},
+  py:     {icon: '🐍', label: 'Python'},
+  custom: {icon: '📝', label: 'Material'},
+  sandbox:{icon: '🧪', label: 'Sandbox'},
+};
+
+const S = { data:null, rooms:[], room:null, branch:0, chapter:null, anchor:null, concept:null,
+            history:[], chats:{}, editors:{}, lastRun:{}, inited:{} };
 
 // --- editor de código (CodeMirror): colores, números de línea, paréntesis y autocompletado ---
 const PY_WORDS = ('and as assert async await break class continue def del elif else except False finally for from ' +
   'global if import in is lambda None nonlocal not or pass raise return True try while with yield ' +
   'print len range enumerate zip map filter sorted reversed sum min max abs round int float str bool list dict set tuple ' +
-  'isinstance type super self open input repr any all dir getattr setattr hasattr isinstance issubclass').split(' ');
+  'isinstance type super self open input repr any all dir getattr setattr hasattr issubclass').split(' ');
 
 function pyHints(cm) {
   const cur = cm.getCursor(), tok = cm.getTokenAt(cur);
   const start = tok.string.match(/[\w.]*$/);
   const word = start ? start[0] : '';
   if (!word && tok.type !== 'property') return null;
-  // nombres definidos en el propio código (funciones, variables, clases)
   const code = cm.getValue();
   const defined = new Set();
   for (const m of code.matchAll(/^\s*(?:def|class)\s+([A-Za-z_]\w*)/gm)) defined.add(m[1]);
@@ -283,16 +252,18 @@ function pyHints(cm) {
   return {list, from: CodeMirror.Pos(cur.line, tok.start + (tok.string.length - word.length)), to: cur};
 }
 
-function makeEditor(id) {
+function makeEditor(i) {
+  const id = 't' + i + 'Code';
+  if (S.editors[id]) return S.editors[id];
   const ed = CodeMirror.fromTextArea(document.getElementById(id), {
     mode: {name: 'python', singleLineStringErrors: false},
     lineNumbers: true, indentUnit: 4, tabSize: 4, indentWithTabs: false,
     matchBrackets: true, autoCloseBrackets: true, lineWrapping: true,
     extraKeys: {
       'Ctrl-Space': cm => cm.showHint({hint: pyHints, completeSingle: false}),
-      'Tab': cm => cm.indentMore ? (cm.somethingSelected() ? cm.indentSelection('add') : cm.replaceSelection('    ', 'end')) : null,
+      'Tab': cm => cm.somethingSelected() ? cm.indentSelection('add') : cm.replaceSelection('    ', 'end'),
       'Shift-Tab': cm => cm.indentSelection('subtract'),
-      'Ctrl-Enter': () => runCode(id.replace('Code', '')),
+      'Ctrl-Enter': () => runCode(i),
     },
   });
   ed.on('inputRead', (cm, change) => {
@@ -304,67 +275,144 @@ function makeEditor(id) {
   return ed;
 }
 
-function codeValue(which) {
-  const ed = S.editors[which + 'Code'];
-  return ed ? ed.getValue() : document.getElementById(which + 'Code').value;
+function codeValue(i) {
+  const ed = S.editors['t' + i + 'Code'];
+  return ed ? ed.getValue() : document.getElementById('t' + i + 'Code').value;
 }
 
-function setCode(which, value) {
-  const ed = S.editors[which + 'Code'];
-  if (ed) ed.setValue(value); else document.getElementById(which + 'Code').value = value;
+function setCode(i, v) {
+  const ed = S.editors['t' + i + 'Code'];
+  if (ed) ed.setValue(v); else document.getElementById('t' + i + 'Code').value = v;
 }
 
-function applyRoomFromUrl() {
-  const id = new URLSearchParams(location.search).get('room');
-  if (!id) return;
-  const room = (S.rooms || []).find(r => r.id === id);
-  if (!room) return;
-  S.room = room;
-  if (room.section === 'custom') {
-    document.getElementById('tab-cu').classList.remove('hidden');
-    document.getElementById('tab-cu').textContent = '📝 ' + room.name;
-    document.getElementById('cuTitle').textContent = room.name;
-    const saved = localStorage.getItem('krk9_study_material_' + room.id);
-    document.getElementById('cuMaterial').value = saved ?? room.material ?? '';
-    loadSteps(room);
-    setTab('cu');
-  } else {
-    setTab(room.section === 'py' ? 'py' : 'cg');
-    if (room.chapter) openChapter(room.chapter);
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function roomMaterial(room) {
+  if (!room) return '';
+  if (room.material) return room.material;
+  const c = (room.branches || []).find(b => b.kind === 'custom' && b.material);
+  return c ? c.material : '';
+}
+
+// ---------------------------------------------------------------- INICIO
+async function loadData() {
+  try {
+    S.data = await (await fetch('/api/study/data')).json();
+  } catch (e) {
+    S.data = {chapters: [], concepts: [], rooms: []};
   }
-  document.querySelector('.wrap header h1').textContent = '📖 ' + room.name;
+  S.rooms = S.data.rooms || [];
+  renderHome();
+  const id = new URLSearchParams(location.search).get('room');
+  if (id) openRoom(id);
+}
+
+function renderHome() {
+  const grid = document.getElementById('roomsGrid');
+  grid.innerHTML = S.rooms.map(r => {
+    const icons = (r.kinds || []).map(k => (KIND[k] || {}).icon || '📚').join(' ');
+    const prog = r.steps ? `<span class="prog">${r.done}/${r.steps}</span>` : '';
+    return `<a class="room-card" href="/studying-room?room=${encodeURIComponent(r.id)}">
+      <div class="room-card-top"><span>${icons}</span>${prog}</div>
+      <div class="room-name">${esc(r.name)}</div>
+      <div class="room-spec">${esc(r.specialty || '')}</div>
+      ${r.builtin ? '<span class="room-tag">básica</span>' : ''}
+    </a>`;
+  }).join('') || '<p class="muted">Aún no hay salas. Crea la primera con «✨ Crear sala».</p>';
+}
+
+// ---------------------------------------------------------------- SALA
+async function openRoom(id) {
+  let room = null;
+  try {
+    const j = await (await fetch('/api/study/rooms/' + encodeURIComponent(id))).json();
+    if (j.ok) room = j.room;
+  } catch (e) { room = null; }
+  if (!room) { location.href = '/studying-room'; return; }
+  S.room = room;
+  S.branch = 0;
+  S.chapter = null;
+  S.anchor = null;
+  S.concept = null;
+  S.inited = {};
+  S.chats[id] = S.chats[id] || [];
+  S.history = S.chats[id];
+  document.getElementById('homeView').classList.add('hidden');
+  document.getElementById('roomView').classList.remove('hidden');
   document.title = room.name + ' · Sala de estudio · KRK-9';
+  renderCrumb(room);
+  renderCourse(room);
+  renderBranchTabs(room);
+  renderBranches(room);
+  renderChat(room);
+  const b = parseInt(new URLSearchParams(location.search).get('b') || '0', 10);
+  selectBranch(Number.isFinite(b) && b < room.branches.length ? b : 0);
 }
 
-function renderRoomsBar() {
-  const bar = document.getElementById('roomsBar');
-  if (!bar) return;
-  const current = S.room ? S.room.id : '';
-  bar.innerHTML = (S.rooms || []).map(r => {
-    const n = (r.steps || []).length;
-    const d = (r.done || []).length;
-    const prog = n ? `<span class="prog">${d}/${n}</span>` : '';
-    const icon = r.section === 'py' ? '🐍' : (r.section === 'custom' ? '📝' : '📚');
-    return `<a class="room-chip ${r.id === current ? 'active' : ''}" href="/studying-room?room=${encodeURIComponent(r.id)}">${icon} ${esc(r.name)} ${prog}</a>`;
-  }).join('');
+function renderCrumb(room) {
+  const opts = S.rooms.map(r => `<option value="${esc(r.id)}" ${r.id === room.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
+  document.getElementById('crumb').innerHTML =
+    `<a href="/studying-room">← Sala de estudio</a>
+     <span class="sep">/</span>
+     <strong>${esc(room.name)}</strong>
+     <span class="spec">${esc(room.specialty || '')}</span>
+     <span class="room-tools">
+       <select onchange="if(this.value) location.href='/studying-room?room=' + encodeURIComponent(this.value)">
+         <option value="">Cambiar de sala…</option>${opts}
+       </select>
+     </span>`;
 }
 
-function loadSteps(room) {
-  const box = document.getElementById('sec-steps');
-  const list = document.getElementById('stepsList');
+function renderChat(room) {
+  const log = document.getElementById('chatLog');
+  log.innerHTML = '';
+  const saved = S.chats[room.id] || [];
+  if (!saved.length) {
+    addMsg('assistant', `Hola. Estás en «${room.name}». Elige una rama arriba y pregúntame lo que quieras sobre ella.`);
+  } else {
+    saved.forEach(h => { if (h.role === 'assistant') addMsg('assistant', h.content); });
+  }
+}
+
+// --- curso (pasos con avance guardado) ---
+function renderCourse(room) {
+  const box = document.getElementById('courseBox');
   const steps = room.steps || [];
   box.classList.toggle('hidden', !steps.length);
+  if (!steps.length) return;
   const done = steps.filter(s => (room.done || []).includes(s));
-  document.getElementById('stepsProgress').textContent = steps.length ? `${done.length} of ${steps.length} steps` : '';
+  document.getElementById('courseProg').textContent = `${done.length}/${steps.length}`;
+  document.getElementById('courseBar').style.width = Math.round(100 * done.length / steps.length) + '%';
+  document.getElementById('courseText').textContent = roomMaterial(room);
   const yt = document.getElementById('ytLink');
-  const ytUrl = (room.material || '').match(/https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/){1}([A-Za-z0-9_-]{6,})/);
+  const ytUrl = roomMaterial(room).match(/https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)[A-Za-z0-9_-]{6,}/);
   yt.hidden = !ytUrl;
-  if (ytUrl) { yt.href = ytUrl[0]; yt.textContent = '▶ course source (YouTube)'; }
-  list.innerHTML = steps.map((s, i) => `
+  if (ytUrl) yt.href = ytUrl[0];
+  document.getElementById('courseTasks').innerHTML = steps.map((s, i) => `
     <li class="${done.includes(s) ? 'done' : ''}">
       <input type="checkbox" id="st-${i}" ${done.includes(s) ? 'checked' : ''} onchange="markStep(${i}, this.checked)">
-      <label for="st-${i}">${esc(s)}<span class="saved" id="st-saved-${i}">${done.includes(s) ? ' · saved' : ''}</span></label>
+      <label for="st-${i}">${esc(s)}<span class="saved" id="st-saved-${i}">${done.includes(s) ? ' · guardado' : ''}</span></label>
     </li>`).join('');
+}
+
+function toggleCourse() {
+  const body = document.getElementById('courseBody');
+  body.classList.toggle('hidden');
+  document.getElementById('courseCaret').textContent = body.classList.contains('hidden') ? '▸' : '▾';
+}
+
+function toggleCourseText(btn) {
+  const el = document.getElementById('courseText');
+  el.hidden = !el.hidden;
+  btn.textContent = el.hidden ? '📖 Texto original' : '📖 Ocultar texto';
+}
+
+function toggleCourseTasks(btn) {
+  const el = document.getElementById('courseTasks');
+  el.hidden = !el.hidden;
+  btn.textContent = el.hidden ? '📝 Tareas' : '📝 Ocultar tareas';
 }
 
 async function markStep(i, done) {
@@ -377,141 +425,177 @@ async function markStep(i, done) {
   const li = document.getElementById('st-' + i);
   if (li) li.parentElement.classList.toggle('done', done);
   const tag = document.getElementById('st-saved-' + i);
-  if (tag) tag.textContent = ' · saving…';
+  if (tag) tag.textContent = ' · guardando…';
   try {
     const r = await fetch('/api/study/rooms/' + encodeURIComponent(room.id) + '/progress',
       {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({step, done})});
     const j = await r.json();
-    if (tag) tag.textContent = j.ok ? (j.library_item ? ` · saved to Library (${j.library_item})` : ' · saved') : ' · save error';
-    if (j.ok) { room.steps = j.room.steps || room.steps; if (j.room.done) room.done = j.room.done; }
-    loadSteps(S.room);
+    if (tag) tag.textContent = j.ok ? (j.library_item ? ` · en Library (${j.library_item})` : ' · guardado') : ' · error al guardar';
+    if (j.ok && j.room) { room.steps = j.room.steps || room.steps; room.done = j.room.done || room.done; }
+    // el curso se repinta sin perder lo abierto
+    const bodyOpen = !document.getElementById('courseBody').classList.contains('hidden');
+    const tasksOpen = !document.getElementById('courseTasks').hidden;
+    renderCourse(S.room);
+    if (bodyOpen) toggleCourse();
+    if (tasksOpen) { document.getElementById('courseTasks').hidden = false;
+                     document.getElementById('tasksToggle').textContent = '📝 Ocultar tareas'; }
+    const r0 = (S.rooms || []).find(x => x.id === room.id);
+    if (r0) { r0.steps = room.steps.length; r0.done = room.done.length; }
   } catch (e) {
-    if (tag) tag.textContent = ' · offline';
+    if (tag) tag.textContent = ' · sin conexión';
   }
 }
 
-function listenLesson(btn) {
+// --- ramas: una pestaña por rama, un panel por rama ---
+function renderBranchTabs(room) {
+  document.getElementById('tabsRow').innerHTML = room.branches.map((b, i) => {
+    const k = KIND[b.kind] || KIND.cg;
+    return `<button class="tab" id="tab-${i}" onclick="selectBranch(${i})">${k.icon} ${k.label}${b.chapter ? ' · ' + esc(b.chapter) : ''}</button>`;
+  }).join('');
+}
+
+function terminalHtml(i, placeholder) {
+  const hasCourse = (S.room.steps || []).length;
+  return `<div class="term">
+    <div class="term-head"><span><span class="dot" id="t${i}Dot"></span>🐍 Python · terminal (el asistente ve lo que escribes)</span>
+      <span id="t${i}State">listo</span></div>
+    <textarea id="t${i}Code" spellcheck="false" placeholder="${placeholder}"></textarea>
+    <div class="term-out" id="t${i}Out"></div>
+    <div class="term-actions">
+      <button class="btn" onclick="runCode(${i})">▶ Ejecutar</button>
+      <button class="btn ghost" onclick="clearCode(${i})">Limpiar</button>
+      <button class="btn ghost" onclick="askAboutCode(${i})">Preguntar al asistente</button>
+      ${hasCourse ? `<button class="btn ghost" onclick="askProfessor(${i})">🧑‍🏫 Estoy atascado</button>` : ''}
+    </div>
+  </div>`;
+}
+
+function branchHtml(b, i) {
+  if (b.kind === 'cg') {
+    return `<div class="card">
+      <div class="card-head"><h2>Capítulo del libro</h2>
+        <button class="fold" onclick="toggleFold('ch${i}', this)" aria-expanded="true">⌃</button></div>
+      <div id="chList${i}"></div>
+      <div class="frame-box hidden" id="frameBox${i}"><iframe id="frame${i}" title="estudio del capítulo"></iframe></div>
+      ${terminalHtml(i, "# prueba el código del capítulo aquí\\nprint('hola')")}
+    </div>`;
+  }
+  if (b.kind === 'py') {
+    return `<div class="card">
+      <div class="card-head"><h2>Conceptos de Python <span class="muted" style="font-weight:400;font-size:.8rem;">· registro acumulado</span></h2>
+        <button class="fold" onclick="toggleFold('cs${i}', this)" aria-expanded="true">⌃</button></div>
+      <div id="csBox${i}">
+        <input class="py-search" id="pySearch${i}" placeholder="Buscar concepto…" oninput="renderConcepts(${i})">
+        <div class="concept-list" id="conceptList${i}"></div>
+      </div>
+      <div id="pyDetail${i}" class="hidden" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line);">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+          <strong id="pyDetailTitle${i}"></strong>
+          <button class="btn py hidden" id="pyOpenFile${i}" onclick="openPythonFile()">Abrir python.md del capítulo</button>
+        </div>
+        <div id="pyDetailBody${i}" class="muted" style="margin-top:8px;white-space:pre-wrap;max-height:40vh;overflow:auto;"></div>
+      </div>
+      ${terminalHtml(i, "# prueba el concepto aquí\\nclass Perro:\\n    def ladra(self):\\n        return 'guau'\\nprint(Perro().ladra())")}
+    </div>`;
+  }
+  if (b.kind === 'sandbox') {
+    return `<div class="card">
+      <div class="card-head"><h2>🧪 Sandbox</h2><span class="muted" style="font-size:.78rem;">terminal libre</span></div>
+      <p class="muted" style="margin:0;">Prueba aquí lo que quieras: no hay material asociado.</p>
+      ${terminalHtml(i, "# código libre\\n")}
+    </div>`;
+  }
+  return `<div class="card">
+    <div class="card-head"><h2 id="cuTitle${i}">${esc(b.name || 'Material propio')}</h2>
+      <span class="muted" style="font-size:.78rem;">tu material · el asistente lo lee</span></div>
+    <textarea id="cuMaterial${i}" class="material" spellcheck="false"
+              placeholder="Pega aquí tu material: vocabulario, apuntes, frases…"></textarea>
+    <div class="material-actions">
+      <button class="btn" onclick="pedirConMaterial(${i})">Preguntar al asistente sobre esto</button>
+      <button class="btn ghost" onclick="copiarMaterial(${i})">Copiar</button>
+      <span class="muted" id="cuSent${i}" style="align-self:center;font-size:.8rem;"></span>
+    </div>
+    ${terminalHtml(i, "# resuelve las tareas del curso aquí\\nclass Contador:\\n    def __init__(self):\\n        self.total = 0")}
+  </div>`;
+}
+
+function renderBranches(room) {
+  const box = document.getElementById('branchPanels');
+  box.innerHTML = room.branches.map((b, i) =>
+    `<div class="branch hidden" id="br-${i}">${branchHtml(b, i)}</div>`).join('');
+  room.branches.forEach((b, i) => {
+    if (b.kind === 'custom') {
+      const el = document.getElementById('cuMaterial' + i);
+      el.value = localStorage.getItem('krk9_study_material_' + room.id + '_' + i) ?? b.material ?? '';
+    }
+  });
+}
+
+function selectBranch(i) {
   const room = S.room;
-  if (!room) return;
-  const steps = (room.steps || []).map((s, i) => `${i + 1}. ${s}`).join('\n');
-  const text = `${room.name}\n\n` + (room.material || '') + `\n\nSteps of the course:\n${steps}`;
-  speak(text, btn);
-}
-
-function materialValue() {
-  const el = document.getElementById('cuMaterial');
-  const v = el.value;
-  if (S.room && S.room.section === 'custom') localStorage.setItem('krk9_study_material_' + S.room.id, v);
-  return v;
-}
-
-function pedirConMaterial() {
-  const m = materialValue();
-  if (!m.trim()) { addMsg('err', 'La sección propia está vacía: pega tu material primero.'); return; }
-  document.getElementById('chatInput').value =
-    'Con este material, ayúdame a estudiarlo:\n\n' + m.slice(0, 3000);
-  document.getElementById('chatInput').focus();
-}
-
-async function copiarMaterial() {
-  try {
-    await navigator.clipboard.writeText(materialValue());
-    document.getElementById('cuSent').textContent = 'copiado';
-  } catch (e) {
-    document.getElementById('cuSent').textContent = 'no se pudo copiar';
+  S.branch = i;
+  room.branches.forEach((b, j) => {
+    document.getElementById('br-' + j).classList.toggle('hidden', j !== i);
+    document.getElementById('tab-' + j).classList.toggle('active', j === i);
+  });
+  const b = room.branches[i];
+  if (!S.inited[i]) {
+    S.inited[i] = true;
+    makeEditor(i);
+    if (b.kind === 'cg') renderChapters(i);
+    if (b.kind === 'py') renderConcepts(i);
   }
+  if (b.kind === 'cg' && b.chapter && !S.chapter) openChapter(i, b.chapter);
+  updateCtx();
 }
 
-function toggleFold(key, btn) {
-  const targets = {chapterList: ['chapterList'], concepts: ['conceptsBox']}[key] || [key];
-  const boxes = targets.map(id => document.getElementById(id)).filter(Boolean);
-  const hidden = boxes[0].classList.toggle('hidden');
-  boxes.forEach(b => b.classList.toggle('hidden', hidden));
-  btn.textContent = hidden ? '⌄' : '⌃';
-  btn.setAttribute('aria-expanded', String(!hidden));
-  btn.title = (hidden ? 'Mostrar ' : 'Ocultar ') + (key === 'concepts' ? 'conceptos' : 'capítulos');
-  localStorage.setItem('krk9_study_fold_' + key, hidden ? '1' : '0');
-}
-
-function restoreFolds() {
-  const st = {chapterList: ['chapterList'], concepts: ['conceptsBox']};
-  for (const [key, ids] of Object.entries(st)) {
-    if (localStorage.getItem('krk9_study_fold_' + key) !== '1') continue;
-    ids.forEach(id => document.getElementById(id)?.classList.add('hidden'));
-    const btn = document.querySelector(`[onclick="toggleFold('${key}', this)"]`);
-    if (btn) { btn.textContent = '⌄'; btn.setAttribute('aria-expanded', 'false'); }
-  }
-}
-
-async function loadData() {
-  try {
-    const r = await fetch('/api/study/data');
-    S.data = await r.json();
-  } catch (e) {
-    S.data = {chapters:[], concepts:[]};
-  }
+// --- cgAlpha: capítulos + iframe
+function renderChapters(i) {
   const chapters = S.data.chapters || [];
-  S.rooms = S.data.rooms || [];
-  renderRoomsBar();
-  document.getElementById('chapterList').innerHTML = chapters.length ? chapters.map(c => `
+  document.getElementById('chList' + i).innerHTML = chapters.length ? chapters.map(c => `
     <div class="chapter-row">
       <div><span class="t"><span class="id">${esc(c.id)}</span>${esc(c.title)}</span>
         ${c.python ? '<span class="muted" style="font-size:.75rem;"> · tiene python.md</span>' : ''}</div>
-      <button class="btn ghost" onclick="openChapter('${esc(c.id)}')">Abrir</button>
+      <button class="btn ghost" onclick="openChapter(${i}, '${esc(c.id)}')">Abrir</button>
     </div>`).join('') : '<div class="muted">No hay capítulos con estudio.html en ~/dossiers.</div>';
-  renderConcepts();
-  applyRoomFromUrl();
 }
 
-function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-
-function setTab(tab) {
-  S.tab = tab;
-  document.getElementById('tab-cg').classList.toggle('active', tab === 'cg');
-  document.getElementById('tab-py').classList.toggle('active', tab === 'py');
-  document.getElementById('tab-cu').classList.toggle('active', tab === 'cu');
-  document.getElementById('sec-cg').classList.toggle('hidden', tab !== 'cg');
-  document.getElementById('sec-py').classList.toggle('hidden', tab !== 'py');
-  document.getElementById('sec-cu').classList.toggle('hidden', tab !== 'cu');
-  updateCtx();
-}
-
-function openChapter(id) {
+function openChapter(i, id) {
   S.chapter = id;
-  const box = document.getElementById('cgFrameBox');
+  const box = document.getElementById('frameBox' + i);
   box.classList.remove('hidden');
-  document.getElementById('cgFrame').src = `/studying-room/chapter/${encodeURIComponent(id)}/estudio.html#capitulo`;
+  document.getElementById('frame' + i).src = `/studying-room/chapter/${encodeURIComponent(id)}/estudio.html#capitulo`;
   updateCtx();
 }
 
-function renderConcepts() {
-  const q = (document.getElementById('pySearch').value || '').toLowerCase();
-  const list = (S.data?.concepts || []).filter(c =>
+// --- Python: conceptos
+function renderConcepts(i) {
+  const q = (document.getElementById('pySearch' + i).value || '').toLowerCase();
+  const list = (S.data.concepts || []).filter(c =>
     !q || c.title.toLowerCase().includes(q) || c.section.toLowerCase().includes(q));
-  document.getElementById('conceptList').innerHTML = list.map(c => `
-    <div class="concept ${S.anchor === c.anchor ? 'active' : ''}" onclick="openConcept('${esc(c.anchor)}')">
+  document.getElementById('conceptList' + i).innerHTML = list.map(c => `
+    <div class="concept ${S.anchor === c.anchor ? 'active' : ''}" onclick="openConcept(${i}, '${esc(c.anchor)}')">
       <span>${esc(c.title)}</span><span class="sec">${esc(c.section)}</span>
     </div>`).join('') || '<div class="muted">Sin coincidencias.</div>';
 }
 
-async function openConcept(anchor) {
+async function openConcept(i, anchor) {
   S.anchor = anchor;
-  renderConcepts();
-  const c = (S.data?.concepts || []).find(x => x.anchor === anchor);
+  renderConcepts(i);
+  const c = (S.data.concepts || []).find(x => x.anchor === anchor);
   S.concept = c || null;
-  document.getElementById('pyDetail').classList.remove('hidden');
-  document.getElementById('pyDetailTitle').textContent = c ? c.title : anchor;
-  document.getElementById('pyDetailBody').textContent = 'Pidiendo la ficha…';
-  document.getElementById('pyOpenChapter').classList.toggle('hidden', !S.chapter);
+  document.getElementById('pyDetail' + i).classList.remove('hidden');
+  document.getElementById('pyDetailTitle' + i).textContent = c ? c.title : anchor;
+  document.getElementById('pyDetailBody' + i).textContent = 'Pidiendo la ficha…';
+  document.getElementById('pyOpenFile' + i).classList.toggle('hidden', !S.chapter);
   try {
     const r = await fetch('/api/study/chat', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({message: `Muéstrame la ficha completa del concepto «${c ? c.title : anchor}» tal como está en el registro, sin añadir nada.`, section:'python', anchor, chapter: S.chapter || ''})});
+      body: JSON.stringify({message: `Muéstrame la ficha completa del concepto «${c ? c.title : anchor}» tal como está en el registro, sin añadir nada.`,
+        section:'python', anchor, chapter: S.chapter || '', room: S.room.id})});
     const j = await r.json();
-    document.getElementById('pyDetailBody').textContent = j.ok ? j.reply : ('Error: ' + (j.error || ''));
+    document.getElementById('pyDetailBody' + i).textContent = j.ok ? j.reply : ('Error: ' + (j.error || ''));
   } catch (e) {
-    document.getElementById('pyDetailBody').textContent = 'Error de red.';
+    document.getElementById('pyDetailBody' + i).textContent = 'Error de red.';
   }
   updateCtx();
 }
@@ -521,15 +605,51 @@ function openPythonFile() {
   window.open(`/studying-room/chapter/${encodeURIComponent(S.chapter)}/python.md`, '_blank');
 }
 
+// --- material propio
+function materialValue(i) {
+  const el = document.getElementById('cuMaterial' + i);
+  const v = el.value;
+  if (S.room) localStorage.setItem('krk9_study_material_' + S.room.id + '_' + i, v);
+  return v;
+}
+
+function pedirConMaterial(i) {
+  const m = materialValue(i);
+  if (!m.trim()) { addMsg('err', 'La sección de material está vacía: pega tu material primero.'); return; }
+  document.getElementById('chatInput').value = 'Con este material, ayúdame a estudiarlo:\n\n' + m.slice(0, 3000);
+  document.getElementById('chatInput').focus();
+}
+
+async function copiarMaterial(i) {
+  try {
+    await navigator.clipboard.writeText(materialValue(i));
+    document.getElementById('cuSent' + i).textContent = 'copiado';
+  } catch (e) {
+    document.getElementById('cuSent' + i).textContent = 'no se pudo copiar';
+  }
+}
+
+// --- plegado
+function toggleFold(key, btn) {
+  const el = document.getElementById(key === 'concepts' ? 'conceptsBox' : key.startsWith('ch') ? 'chList' + key.slice(2) : 'csBox' + key.slice(2));
+  if (!el) return;
+  const hidden = el.classList.toggle('hidden');
+  btn.textContent = hidden ? '⌄' : '⌃';
+  btn.setAttribute('aria-expanded', String(!hidden));
+  localStorage.setItem('krk9_study_fold_' + key, hidden ? '1' : '0');
+}
+
+// --- contexto del chat
 function updateCtx() {
+  const b = S.room && S.room.branches[S.branch];
   const parts = [];
   if (S.chapter) parts.push('cap. ' + S.chapter);
   if (S.concept) parts.push(S.concept.title);
-  if (S.tab === 'cu' && S.room) parts.push('material propio');
-  const label = S.tab === 'cg' ? 'cgAlpha' : (S.tab === 'py' ? 'Python' : (S.room ? S.room.name : 'Sección propia'));
+  const label = b ? ((KIND[b.kind] || {}).label || 'Rama') : 'Sala';
   document.getElementById('chatCtx').textContent = label + (parts.length ? ' · ' + parts.join(' · ') : '');
 }
 
+// --- chat
 function addMsg(role, text, meta) {
   const log = document.getElementById('chatLog');
   const d = document.createElement('div');
@@ -587,11 +707,19 @@ async function speak(text, btn) {
   }
 }
 
-async function runCode(which) {
-  const code = codeValue(which);
-  const outEl = document.getElementById(which + 'Out');
-  const dot = document.getElementById(which + 'Dot');
-  const state = document.getElementById(which + 'TermState');
+function listenLesson(btn) {
+  const room = S.room;
+  if (!room) return;
+  const steps = (room.steps || []).map((s, i) => `${i + 1}. ${s}`).join('\n');
+  speak(`${room.name}\n\n` + roomMaterial(room) + `\n\nSteps of the course:\n${steps}`, btn);
+}
+
+// --- terminal
+async function runCode(i) {
+  const code = codeValue(i);
+  const outEl = document.getElementById('t' + i + 'Out');
+  const dot = document.getElementById('t' + i + 'Dot');
+  const state = document.getElementById('t' + i + 'State');
   if (!code.trim()) { outEl.textContent = 'Escribe algo de código primero.'; outEl.className = 'term-out err'; return; }
   dot.className = 'dot run'; state.textContent = 'ejecutando…';
   outEl.className = 'term-out'; outEl.textContent = '⏳ ejecutando…';
@@ -604,7 +732,7 @@ async function runCode(which) {
     outEl.className = 'term-out' + (j.ok ? '' : ' err');
     dot.className = 'dot' + (j.ok ? '' : ' err');
     state.textContent = j.ok ? 'listo' : 'error';
-    S.lastRun[which] = {code, output: txt};
+    S.lastRun[i] = {code, output: txt};
   } catch (e) {
     outEl.textContent = 'Error de red al ejecutar.';
     outEl.className = 'term-out err';
@@ -612,18 +740,33 @@ async function runCode(which) {
   }
 }
 
-function clearCode(which) {
-  setCode(which, '');
-  document.getElementById(which + 'Out').textContent = '';
-  S.lastRun[which] = null;
-  document.getElementById(which + 'Dot').className = 'dot';
-  document.getElementById(which + 'TermState').textContent = 'listo';
+function clearCode(i) {
+  setCode(i, '');
+  document.getElementById('t' + i + 'Out').textContent = '';
+  S.lastRun[i] = null;
+  document.getElementById('t' + i + 'Dot').className = 'dot';
+  document.getElementById('t' + i + 'State').textContent = 'listo';
 }
 
-function askAboutCode(which) {
-  const code = codeValue(which);
+function askProfessor(i) {
+  const code = codeValue(i);
+  const out = document.getElementById('t' + i + 'Out').textContent;
+  const room = S.room || {};
+  const steps = (room.steps || []).map((s, n) => `${n + 1}. ${s}`).join('\n');
+  const done = (room.done || []).join('; ') || 'none yet';
+  document.getElementById('chatInput').value =
+    (code.trim()
+      ? `I'm stuck with this code. My code:\n\n${code.slice(0, 1200)}\n\nIts output: ${(out || '(nothing yet)').slice(0, 600)}\n\n`
+      : `I'm stuck and I don't know how to start. `) +
+    `Give me a hint first, not the full solution. If I ask again or say I give up, then show me the completed task, step by step, and explain it.\n\n` +
+    `Course: ${room.name || ''}\nTasks:\n${steps}\nAlready done: ${done}`;
+  document.getElementById('chatInput').focus();
+}
+
+function askAboutCode(i) {
+  const code = codeValue(i);
   if (!code.trim()) { addMsg('err', 'El terminal está vacío: escribe código primero.'); return; }
-  const out = document.getElementById(which + 'Out').textContent;
+  const out = document.getElementById('t' + i + 'Out').textContent;
   document.getElementById('chatInput').value =
     'Explain this code and ' + (out && out !== '(sin salida)' ? 'its output' : 'what it does') + ':\n\n' + code.slice(0, 1500);
   document.getElementById('chatInput').focus();
@@ -640,18 +783,17 @@ async function sendChat(ev) {
   const btn = document.getElementById('chatSend');
   btn.disabled = true;
   const pending = addMsg('assistant', '⏳ pensando…');
+  const b = S.room.branches[S.branch] || {};
   try {
-    const active = S.tab === 'cg' ? 'cg' : 'py';
-    const other = active === 'cg' ? 'py' : 'cg';
-    const which = codeValue(active).trim() || !codeValue(other).trim() ? active : other;
-    const termCode = codeValue(which);
-    const termOut = document.getElementById(which + 'Out').textContent;
     const r = await fetch('/api/study/chat', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({message:text, section:S.tab === 'cg' ? 'cgalpha' : (S.tab === 'py' ? 'python' : 'custom'),
-        chapter:S.tab === 'cu' ? '' : (S.chapter || ''), anchor:S.concept ? S.concept.anchor : '',
-        material: S.tab === 'cu' ? materialValue() : '',
-        code: termCode, output: termOut === '(sin salida)' ? '' : termOut,
-        history:S.history.slice(-8, -1)})});
+      body: JSON.stringify({message:text,
+        section: b.kind === 'cg' ? 'cgalpha' : (b.kind === 'py' ? 'python' : 'custom'),
+        room: S.room.id,
+        chapter: b.kind === 'cg' ? (S.chapter || b.chapter || '') : '',
+        anchor: b.kind === 'py' && S.concept ? S.concept.anchor : '',
+        material: b.kind === 'custom' ? materialValue(S.branch) : '',
+        code: codeValue(S.branch), output: document.getElementById('t' + S.branch + 'Out').textContent === '(sin salida)' ? '' : document.getElementById('t' + S.branch + 'Out').textContent,
+        history: S.history.slice(-8, -1)})});
     const j = await r.json();
     if (j.ok) {
       pending.className = 'msg assistant';
@@ -678,9 +820,6 @@ document.getElementById('chatInput').addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); sendChat(ev); }
 });
 loadData();
-restoreFolds();
-makeEditor('cgCode');
-makeEditor('pyCode');
 </script>
 </body>
 </html>

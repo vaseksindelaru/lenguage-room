@@ -54,9 +54,46 @@ def _default_rooms() -> List[Dict[str, Any]]:
     ]
 
 
+BRANCH_KINDS = ("cg", "py", "custom", "sandbox")
+
+
+def _branch(kind: str, name: str = "", chapter: str = "", material: str = "") -> Dict[str, Any]:
+    b: Dict[str, Any] = {"kind": kind if kind in BRANCH_KINDS else "cg"}
+    if name:
+        b["name"] = name[:60]
+    if chapter:
+        b["chapter"] = chapter
+    if material:
+        b["material"] = material
+    return b
+
+
+def _specialty(branches: List[Dict[str, Any]]) -> str:
+    """Etiqueta de la especialidad: lo que combina la sala (p. ej. learning-cgalpha-python)."""
+    kinds: List[str] = []
+    for b in branches:
+        k = b.get("kind") or "cg"
+        if k not in kinds:
+            kinds.append(k)
+    return "learning-" + "-".join(kinds)
+
+
+def _normalize_room(room: Dict[str, Any]) -> Dict[str, Any]:
+    """Una sala es una especialidad: una o más ramas de aprendizaje.
+
+    Las salas antiguas (section/chapter/material) se convierten en una sola rama.
+    """
+    r = dict(room)
+    if not r.get("branches"):
+        sec = r.get("section") if r.get("section") in BRANCH_KINDS else "cg"
+        r["branches"] = [_branch(sec, r.get("name", ""), r.get("chapter", ""), r.get("material", ""))]
+    r["specialty"] = r.get("specialty") or _specialty(r["branches"])
+    return r
+
+
 def _all_rooms() -> List[Dict[str, Any]]:
     rooms = _load_rooms()["rooms"]
-    return _default_rooms() + rooms
+    return [_normalize_room(r) for r in _default_rooms() + rooms]
 
 
 def _chapters() -> List[Dict[str, Any]]:
@@ -128,7 +165,13 @@ _SYSTEM = (
     "alcanza para responder, dilo y pide el capítulo o concepto que falta. "
     "La página tiene un terminal estilo Colab donde el usuario escribe y ejecuta Python: "
     "cuando pregunte por «esto», «el código» o «el error», se refiere a lo que hay allí, "
-    "que te llega como contexto. Da código ejecutable cuando venga al caso."
+    "que te llega como contexto. Da código ejecutable cuando venga al caso. "
+    "Haz de profesor: si el usuario está atascado con una tarea, da primero UNA pista "
+    "pequeña y pregunta qué cree él que falla; corrige con preguntas. Si vuelve a pedir "
+    "ayuda, o dice que se rinde («me rindo», «give up», «no sé»), entonces muestra la "
+    "tarea resuelta paso a paso, con el código completo y una explicación breve de cada "
+    "línea; y anímale a reescribirla él mismo. Nunca des la solución entera a la primera. "
+    "El usuario también practica inglés: responde en inglés simple si te escribe en inglés."
 )
 
 
@@ -143,15 +186,31 @@ async def study_chat_handler(request):
     section = body.get("section") or "python"
     chapter = body.get("chapter") or ""
     anchor = body.get("anchor") or ""
+    room_id = (body.get("room") or "").strip()
     material = (body.get("material") or "")[:30000]
     code = (body.get("code") or "")[:8000]
     output = (body.get("output") or "")[:4000]
     history = body.get("history") or []
+    room = next((r for r in _all_rooms() if r["id"] == room_id), None) if room_id else None
 
     if chapter and not _CHAPTER.match(chapter):
         return web.json_response({"ok": False, "error": "capítulo inválido"}, status=400)
 
     ctx = ""
+    if room:
+        branches = ", ".join(f"{b.get('kind')}"
+                             + (f" ({b['chapter']})" if b.get("chapter") else "")
+                             for b in room["branches"])
+        ctx += (f"Sala de estudio: «{room['name']}» · especialidad {room['specialty']} "
+                f"(combina las ramas: {branches}).\n")
+        if room.get("steps"):
+            done = room.get("done") or []
+            ctx += ("Curso de la sala, pasos (✓ = hecho):\n"
+                    + "\n".join(f"- [{'x' if s in done else ' '}] {s}" for s in room["steps"]) + "\n")
+        if not material:
+            material = next((b.get("material", "") for b in room["branches"]
+                             if b.get("kind") == "custom" and b.get("material")), "")
+        ctx += "\n"
     if material.strip():
         ctx += ("Material de la sección propia (lo que el usuario estudia aquí):\n"
                 + material.strip() + "\n\n")
@@ -248,18 +307,33 @@ async def chapter_file_handler(request):
 
 
 async def study_data_handler(request):
+    """Inicio de la Sala de estudio: la lista de salas (ligera) y el registro de conceptos.
+
+    El material y los pasos de una sala se piden al abrirla (?room=id) para que el
+    inicio cargue rápido.
+    """
+    rooms = []
+    for r in _all_rooms():
+        kinds = [b.get("kind", "cg") for b in r["branches"]]
+        rooms.append({"id": r["id"], "name": r["name"], "specialty": r["specialty"],
+                      "kinds": kinds, "builtin": bool(r.get("builtin")),
+                      "steps": len(r.get("steps") or []), "done": len(r.get("done") or []),
+                      "href": f"/studying-room?room={r['id']}"})
     return web.json_response({
         "ok": True,
-        "rooms": [{"id": r["id"], "name": r["name"], "chapter": r.get("chapter", ""),
-                   "section": r.get("section", "cg"), "builtin": bool(r.get("builtin")),
-                   "custom": r.get("section") == "custom", "material": r.get("material", ""),
-                   "steps": r.get("steps", []), "done": r.get("done", []),
-                   "library_items": r.get("library_items", []),
-                   "href": f"/studying-room?room={r['id']}"} for r in _all_rooms()],
+        "rooms": rooms,
         "chapters": _chapters(),
         "concepts": [{"title": c["title"], "anchor": c["anchor"], "section": c["section"]}
                      for c in _parse_conceptos()],
     })
+
+
+async def study_room_handler(request):
+    """Una sala concreta, con sus ramas completas (material incluido)."""
+    room = next((r for r in _all_rooms() if r["id"] == request.match_info["room_id"]), None)
+    if room is None:
+        return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+    return web.json_response({"ok": True, "room": room})
 
 
 async def study_rooms_get_handler(request):
@@ -280,7 +354,7 @@ async def study_rooms_create_handler(request):
     name = (body.get("name") or "").strip()
     chapter = (body.get("chapter") or "").strip()
     material = (body.get("material") or "").strip()
-    section = body.get("section") if body.get("section") in ("cg", "py", "custom") else "cg"
+    section = body.get("section") if body.get("section") in BRANCH_KINDS else "cg"
     if not name:
         return web.json_response({"ok": False, "error": "El nombre es obligatorio"}, status=400)
     if len(name) > 60:
@@ -294,13 +368,19 @@ async def study_rooms_create_handler(request):
             return web.json_response({"ok": False, "error": "Una sección propia necesita material"}, status=400)
         if len(material) > 60000:
             return web.json_response({"ok": False, "error": "Material demasiado largo (máx. 60 000)"}, status=400)
+    # ramas: la principal es section/chapter/material; body.branches añade o cambia ramas
+    branches = [_branch(section, "", chapter, material)]
+    for b in body.get("branches") or []:
+        if isinstance(b, dict):
+            extra = _branch(b.get("kind", "cg"), b.get("name", ""), b.get("chapter", ""), b.get("material", ""))
+            if extra["kind"] not in [x["kind"] for x in branches]:
+                branches.append(extra)
     data = _load_rooms()
-    room = {"id": "sr-" + uuid.uuid4().hex[:8], "name": name, "chapter": chapter, "section": section}
-    if section == "custom":
-        room["material"] = material
+    room = {"id": "sr-" + uuid.uuid4().hex[:8], "name": name, "branches": branches,
+            "specialty": _specialty(branches)}
     data["rooms"].append(room)
     _save_rooms(data)
-    return web.json_response({"ok": True, "room": room}, status=201)
+    return web.json_response({"ok": True, "room": _normalize_room(room)}, status=201)
 
 
 async def study_rooms_delete_handler(request):
@@ -529,6 +609,7 @@ def register_study_routes(app):
     app.router.add_get("/studying-room/new", study_create_page_handler)
     app.router.add_get("/api/study/data", study_data_handler)
     app.router.add_get("/api/study/rooms", study_rooms_get_handler)
+    app.router.add_get("/api/study/rooms/{room_id}", study_room_handler)
     app.router.add_post("/api/study/rooms", study_rooms_create_handler)
     app.router.add_post("/api/study/design", study_design_handler)
     app.router.add_post("/api/study/tts", study_tts_handler)
