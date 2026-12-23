@@ -157,19 +157,19 @@
   .chat-form { display:flex; gap:8px; padding:10px; border-top:1px solid var(--line); }
   .chat-form textarea { flex:1; resize:none; height:44px; background:var(--panel2); color:var(--txt);
                         border:1px solid var(--line); border-radius:8px; padding:9px; font:inherit; }
-  /* Enviar: píldora azul con flecha, mismo relieve que los controles del replayer */
+  /* Enviar: círculo azul con flecha, sin texto */
   .chat-form #chatSend {
-      align-self:stretch; display:inline-flex; align-items:center; justify-content:center; gap:7px;
-      min-width:96px; padding:0 16px; border:none; border-radius:12px; cursor:pointer;
-      color:#fff; font:600 .82rem Inter,system-ui,sans-serif; line-height:1;
+      align-self:stretch; aspect-ratio:1; width:44px; min-width:44px;
+      display:inline-flex; align-items:center; justify-content:center;
+      padding:0; border:none; border-radius:50%; cursor:pointer; color:#fff;
       background:linear-gradient(180deg, #7a85fa 0%, #5865f2 60%, #4a56d6 100%);
       box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 3px 10px rgba(88,101,242,.4);
       transition: background .18s, box-shadow .18s, transform .12s;
   }
-  .chat-form #chatSend svg { width:15px; height:15px; display:block; }
+  .chat-form #chatSend svg { width:18px; height:18px; display:block; }
   .chat-form #chatSend:hover { background:linear-gradient(180deg, #8b95fb 0%, #6572f5 60%, #5561e0 100%);
                                box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 4px 14px rgba(88,101,242,.55); }
-  .chat-form #chatSend:active { transform:translateY(1px);
+  .chat-form #chatSend:active { transform:scale(.94);
                                 box-shadow: inset 0 2px 5px rgba(0,0,0,.3); }
   .chat-form #chatSend:disabled { opacity:.55; cursor:default; transform:none;
                                  box-shadow:none; filter:grayscale(.35); }
@@ -273,8 +273,7 @@
         <form class="chat-form" onsubmit="sendChat(event)">
           <textarea id="chatInput" placeholder="Pregunta… (Enter envía, Shift+Enter salto)"></textarea>
           <button id="chatSend" type="submit" title="Enviar (Enter)" aria-label="Enviar">
-            <span>Enviar</span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14"/><path d="M12 5l7 7-7 7"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14"/><path d="M12 5l7 7-7 7"/></svg>
           </button>
         </form>
       </div>
