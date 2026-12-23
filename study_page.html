@@ -418,6 +418,11 @@ function renderViewTools(room) {
 function toggleView(key) {
   const on = !viewState(key);
   localStorage.setItem('krk9_study_view_' + key, on ? '1' : '0');
+  if (on && (key === 'terminal' || key === 'branches')) {
+    // el terminal vive dentro de Contenido: al abrir uno, el contenedor debe verse
+    localStorage.setItem('krk9_study_view_branches', '1');
+    unfold('branches');
+  }
   if (on) unfold(key);   // al abrir el grupo, también sus paneles plegados
   applyView();
 }
