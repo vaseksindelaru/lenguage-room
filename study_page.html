@@ -1788,6 +1788,9 @@ async function loadVideo(room) {
   const items = document.getElementById('videoItems');
   if (!room) return;
   S.videoRoom = room.id;
+  // al cambiar de sala el vídeo anterior ya no vale: su posición tampoco
+  if (v._videoRoom && v._videoRoom !== room.id) v._seek = 0;
+  v._videoRoom = room.id;
   title.textContent = '🎬 ' + (room.name || 'Vídeo de la lección');
   let j = null;
   try {
@@ -1923,6 +1926,9 @@ function videoPlay(name, info, save) {
   const meta = document.getElementById('videoMeta');
   const url = '/api/study/video/' + encodeURIComponent(name);
   if (v.getAttribute('src') !== url) {
+    // dónde iba el vídeo que se deja (por vídeo y sala) y dónde iba este
+    if (v.currentSrc || v.getAttribute('src')) saveVideoPos();
+    v._seek = videoPos(name);
     v.src = url;
     v.load();
   }
@@ -1999,10 +2005,27 @@ async function loadSubs(name) {
     const cues = track.track && track.track.cues;
     v._cues = cues ? [...cues].map(c => ({start: c.startTime, end: c.endTime, text: cleanCue(c.text)})).filter(c => c.text) : [];
     v._cueIdx = -1;
+    // si los subtítulos estaban puestos antes de recargar, se vuelven a poner
+    if (ccOn()) setCCOff(true); else setCCOff(false);
   });
   v.appendChild(track);
   // y por si carga antes de tiempo: se oculta en cuanto existe
   setTimeout(() => { try { if (track.track) track.track.mode = 'hidden'; } catch (e) {} }, 0);
+}
+
+function ccOn() { return localStorage.getItem('krk9_study_cc_on') === '1'; }
+
+function setCCOff(on) {
+  const cc = document.getElementById('videoCC');
+  const btn = document.getElementById('videoCCBtn');
+  cc.hidden = !on;
+  btn.setAttribute('aria-expanded', String(on));
+  btn.title = on ? 'Ocultar los subtítulos' : 'Mostrar los subtítulos';
+  document.getElementById('videoBox').classList.toggle('cc-on', on);
+  try { localStorage.setItem('krk9_study_cc_on', on ? '1' : '0'); } catch (e) {}
+  const v = document.getElementById('lessonVideo');
+  v._cueIdx = -1;
+  if (on) paintCC(); else cc.innerHTML = '';
 }
 
 function toggleVideoCC() {
@@ -2016,12 +2039,7 @@ function toggleVideoCC() {
     btn.title = v.error ? 'No se pudo cargar el vídeo' : 'Cargando subtítulos… espera a que cargue el vídeo';
     return;
   }
-  const on = cc.hidden;   // si estaba oculto, ahora se muestra
-  cc.hidden = !on;
-  btn.setAttribute('aria-expanded', String(on));
-  btn.title = on ? 'Ocultar los subtítulos' : 'Mostrar los subtítulos';
-  document.getElementById('videoBox').classList.toggle('cc-on', on);
-  if (on) { v._cueIdx = -1; paintCC(); } else cc.innerHTML = '';
+  setCCOff(cc.hidden);   // si estaba oculto, ahora se muestra
 }
 
 // tamaño del subtítulo (se recuerda): A− / A+ junto a CC
@@ -2066,7 +2084,32 @@ function paintCC() {
   if (!v) return;
   v.addEventListener('timeupdate', paintCC);
   v.addEventListener('seeked', () => { v._cueIdx = -1; paintCC(); });
+  // posición del vídeo: se recuerda por vídeo y sala, y se retoma al cargar
+  v.addEventListener('loadedmetadata', () => {
+    if (v._seek > 0 && v._seek < v.duration - 3) v.currentTime = v._seek;
+    v._seek = 0;
+    paintCC();
+  });
+  v.addEventListener('timeupdate', saveVideoPos);
+  v.addEventListener('pause', saveVideoPos);
+  v.addEventListener('ended', saveVideoPos);
+  window.addEventListener('pagehide', saveVideoPos);
+  window.addEventListener('beforeunload', saveVideoPos);
 })();
+
+// --- posición del vídeo (por vídeo y sala), para seguir donde se quedó ---
+function videoPosKey(name) {
+  const n = name || (document.getElementById('lessonVideo').getAttribute('src') || '').split('/').pop();
+  return 'krk9_study_vpos_' + (S.videoRoom || '') + '_' + decodeURIComponent(n || '').replace(/^.*\//, '');
+}
+
+function videoPos(name) { return Number(localStorage.getItem(videoPosKey(name))) || 0; }
+
+function saveVideoPos() {
+  const v = document.getElementById('lessonVideo');
+  if (!v || !v.getAttribute('src') || !isFinite(v.currentTime) || v.currentTime < 2) return;
+  try { localStorage.setItem(videoPosKey(), String(Math.floor(v.currentTime))); } catch (e) {}
+}
 
 function videoFullscreen(btn) {
   const box = document.getElementById('videoBox');
