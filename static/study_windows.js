@@ -165,14 +165,20 @@ function movableDragSetup(id) {
 
 // traer una ventana al frente: la última que abres o tocas queda arriba.
 // Se lleva la cuenta del orden para que no dependa de z-index sueltos.
+// El vídeo entra en la misma pila aunque tenga su propio arrastre.
 let MOVABLE_STACK = [];
+// ventanas que forman parte de la pila aunque aún no tengan el estilo .movable
+const MOVABLE_ALWAYS = ['videoBox'];
+function movableStackIds() {
+  return [...document.querySelectorAll('.movable'), ...MOVABLE_ALWAYS.map(id => document.getElementById(id))]
+    .filter(b => b && b.id).map(b => b.id);
+}
 function movableBringFront(id) {
   const box = movableBox(id);
   if (!box) return;
   MOVABLE_STACK = MOVABLE_STACK.filter(x => x !== id);
   MOVABLE_STACK.push(id);
-  // las demás ventanas de la sala, aunque no se hayan tocado aún, entran en el orden
-  document.querySelectorAll('.movable').forEach(b => { if (b.id && !MOVABLE_STACK.includes(b.id)) MOVABLE_STACK.unshift(b.id); });
+  movableStackIds().forEach(x => { if (!MOVABLE_STACK.includes(x)) MOVABLE_STACK.unshift(x); });
   MOVABLE_STACK.forEach((x, i) => {
     const b = movableBox(x);
     if (b) b.style.zIndex = String(255 + i);
