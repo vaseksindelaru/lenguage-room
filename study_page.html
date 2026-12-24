@@ -1456,19 +1456,21 @@ function unfold(group) {
     if (el) el.classList.remove('gone');
     localStorage.setItem('krk9_study_fold_' + id, '0');
   });
+  syncFoldButtons();
 }
 
-function restoreFolds() {
+// El caret de cada cabecera dice siempre lo que se ve: ⌃ desplegado, ⌄ plegado.
+function syncFoldButtons() {
   document.querySelectorAll('[data-fold]').forEach(btn => {
-    const id = btn.dataset.fold;
-    const el = document.getElementById(id);
-    if (!el) return;
-    // el caret dice siempre lo que se ve: plegado ⌄, desplegado ⌃
-    const folded = localStorage.getItem('krk9_study_fold_' + id) === '1';
-    el.classList.toggle('gone', folded);
+    const el = document.getElementById(btn.dataset.fold);
+    const folded = !el || el.classList.contains('gone');
     btn.textContent = folded ? '⌄' : '⌃';
     btn.setAttribute('aria-expanded', String(!folded));
   });
+}
+
+function restoreFolds() {
+  syncFoldButtons();
 }
 
 function renderChat(room) {
