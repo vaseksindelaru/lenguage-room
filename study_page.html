@@ -516,8 +516,7 @@
           <button type="button" id="videoCCBtn" onclick="toggleVideoCC()" title="Mostrar u ocultar los subtítulos" aria-expanded="false">CC</button>
           <button type="button" class="cc-size" id="videoCCMinus" onclick="ccSize(-1)" title="Subtítulos más pequeños">A−</button>
           <button type="button" class="cc-size" id="videoCCPlus" onclick="ccSize(1)" title="Subtítulos más grandes">A+</button>
-          <button type="button" onclick="videoFullscreen(this)" id="videoFs" title="Expandir el vídeo">⛶</button>
-          <button type="button" class="video-reset" onclick="videoReset()" title="Volver a su tamaño y sitio">⟲</button>
+          <button type="button" onclick="videoReset()" id="videoResetBtn" class="video-reset" title="Volver a su tamaño y sitio">⟲</button>
           <button type="button" onclick="toggleView('video')" title="Ocultar el vídeo">✕</button>
         </span>
       </div>
@@ -1162,6 +1161,9 @@ async function openRoom(id) {
   renderCrumb(room);
   renderCourse(room);
   loadVideo(room);
+  // la ventana del vídeo vuelve a su tamaño y sitio aunque el curso esté vacío
+  videoApplyWin();
+  restoreVideoList();
   renderViewTools(room);
   renderBranchTabs(room);
   renderBranches(room);
@@ -1718,7 +1720,8 @@ function videoApplyWin() {
 function videoReset() {
   try { localStorage.removeItem('krk9_study_video_win'); } catch (e) {}
   const box = document.getElementById('videoBox');
-  if (box.classList.contains('fs-open')) videoFullscreen(document.getElementById('videoFs'));
+  box.classList.remove('fs-open');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   box.style.width = box.style.height = box.style.left = box.style.top = '';
   videoApplyWin();
 }
@@ -2005,7 +2008,8 @@ async function loadSubs(name) {
     const cues = track.track && track.track.cues;
     v._cues = cues ? [...cues].map(c => ({start: c.startTime, end: c.endTime, text: cleanCue(c.text)})).filter(c => c.text) : [];
     v._cueIdx = -1;
-    // si los subtítulos estaban puestos antes de recargar, se vuelven a poner
+    // pantalla completa: la capa de subtítulos solo se ve si se expande la ventana entera
+    v._canFs = true;
     if (ccOn()) setCCOff(true); else setCCOff(false);
   });
   v.appendChild(track);
@@ -2014,6 +2018,7 @@ async function loadSubs(name) {
 }
 
 function ccOn() { return localStorage.getItem('krk9_study_cc_on') === '1'; }
+function ccWanted() { return localStorage.getItem('krk9_study_cc_want') !== '0'; }
 
 function setCCOff(on) {
   const cc = document.getElementById('videoCC');
@@ -2023,6 +2028,7 @@ function setCCOff(on) {
   btn.title = on ? 'Ocultar los subtítulos' : 'Mostrar los subtítulos';
   document.getElementById('videoBox').classList.toggle('cc-on', on);
   try { localStorage.setItem('krk9_study_cc_on', on ? '1' : '0'); } catch (e) {}
+  try { localStorage.setItem('krk9_study_cc_want', on ? '1' : '0'); } catch (e) {}
   const v = document.getElementById('lessonVideo');
   v._cueIdx = -1;
   if (on) paintCC(); else cc.innerHTML = '';
@@ -2113,15 +2119,57 @@ function saveVideoPos() {
 
 let _pendingWinFs = false;
 (function watchFullscreen() {
-  // si el vídeo entra en pantalla completa (botón nativo, doble clic…), los subtítulos
-  // van en una capa encima y quedarían fuera: se sale y se expande la ventana entera
+  // el navegador puede poner el vídeo en pantalla completa por su cuenta (botón nativo,
+  // doble clic…): los subtítulos van en una capa encima y quedarían fuera, así que
+  // se sale y se expande la ventana entera. Si los subtítulos están apagados, se respeta.
   const v = document.getElementById('lessonVideo');
   const box = document.getElementById('videoBox');
-  const btn = document.getElementById('videoFs');
-  // sin imagen-en-imagen: se cierra si se activa de alguna forma
-  v.addEventListener('enterpictureinpicture', () => document.exitPictureInPicture().catch(() => {}));
-  v.addEventListener('dblclick', () => videoFullscreen(btn));
-  // clic sobre la imagen = empezar/parar (como YouTube); los controles nativos siguen funcionando
+  v.addEventListener('dblclick', () => { if (ccWanted()) videoWindowFullscreen(); });
+  document.addEventListener('fullscreenchange', () => {
+    if (document.fullscreenElement === v) {
+      if (ccWanted()) {
+        _pendingWinFs = true;
+        document.exitFullscreen().catch(() => {});
+      }
+      return;
+    }
+    if (document.fullscreenElement) return;
+    if (_pendingWinFs) {
+      _pendingWinFs = false;
+      videoWindowFullscreen();
+      return;
+    }
+    if (!box.classList.contains('fs-open')) { applyCCSize(); return; }
+    // se salió de la pantalla completa (Esc): la ventana vuelve a su sitio
+    box.classList.remove('fs-open');
+    videoApplyWin();
+  });
+  // Esc también cuando la ventana está expandida sin pantalla completa real
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (document.fullscreenElement) return;  // el navegador ya sale de la pantalla completa
+    if (box.classList.contains('fs-open')) videoExitFullscreen();
+  });
+})();
+
+function videoWindowFullscreen() {
+  const box = document.getElementById('videoBox');
+  if (box.classList.contains('fs-open')) return;
+  box.classList.add('fs-open');
+  if (box.requestFullscreen) box.requestFullscreen({navigationUI: 'hide'}).catch(() => {});
+}
+
+function videoExitFullscreen() {
+  const box = document.getElementById('videoBox');
+  box.classList.remove('fs-open');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  videoApplyWin();
+}
+
+// clic sobre la imagen = empezar/parar (como YouTube); los botones nativos siguen funcionando
+(function watchClick() {
+  const v = document.getElementById('lessonVideo');
+  if (!v) return;
   let clickTimer = null;
   v.addEventListener('click', (e) => {
     // la franja de los controles nativos abajo no cuenta: esos clics son de sus botones
@@ -2132,41 +2180,9 @@ let _pendingWinFs = false;
       if (v.paused) v.play().catch(() => {}); else v.pause();
     }, 250);
   });
-  document.addEventListener('fullscreenchange', () => {
-    if (document.fullscreenElement === v) {
-      _pendingWinFs = true;
-      document.exitFullscreen().catch(() => {});
-      return;
-    }
-    if (document.fullscreenElement) return;
-    if (_pendingWinFs) {
-      _pendingWinFs = false;
-      box.classList.add('fs-open');
-      if (btn) { btn.textContent = '✕'; btn.title = 'Volver a la ventana'; }
-      return;
-    }
-    if (box.classList.contains('fs-open') && btn && btn.textContent === '✕') {
-      // se salió (Esc) de la pantalla completa: la ventana vuelve a su sitio
-      box.classList.remove('fs-open');
-      btn.textContent = '⛶';
-      btn.title = 'Expandir el vídeo';
-      videoApplyWin();
-    }
-  });
+  // sin imagen-en-imagen: se cierra si se activa de alguna forma
+  v.addEventListener('enterpictureinpicture', () => document.exitPictureInPicture().catch(() => {}));
 })();
-
-function videoFullscreen(btn) {
-  const box = document.getElementById('videoBox');
-  const on = box.classList.toggle('fs-open');
-  btn.textContent = on ? '✕' : '⛶';
-  btn.title = on ? 'Volver a la ventana' : 'Expandir el vídeo';
-  if (!on) videoApplyWin();
-  const v = document.getElementById('lessonVideo');
-  // toda la ventana del vídeo (con la capa de subtítulos) a pantalla completa, no solo el vídeo:
-  // el navegador no muestra nada más que el vídeo y los subtítulos desaparecían
-  if (on && box.requestFullscreen) box.requestFullscreen({navigationUI: 'hide'}).catch(() => {});
-  else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
-}
 
 function openCourseChapter(id) {
   document.getElementById('courseChapterSel').value = id;
