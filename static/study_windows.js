@@ -105,6 +105,7 @@ function movableApply(id) {
   box.style.bottom = 'auto';
   box.style.maxHeight = 'none';
   box.style.overflow = 'auto';
+  fitPanelContent(id);
 }
 
 function movableReset(id) {
@@ -179,6 +180,7 @@ function movableDragSetup(id) {
         left: parseInt(box.style.left, 10), top: parseInt(box.style.top, 10),
         w: parseInt(box.style.width, 10), h: parseInt(box.style.height, 10),
       });
+      fitPanelContent(id);
     };
     document.addEventListener('pointermove', move);
     document.addEventListener('pointerup', up);
@@ -209,6 +211,28 @@ function movableBringFront(id) {
     const b = movableBox(x);
     if (b) b.style.zIndex = String(255 + i);
   });
+}
+
+// Al redimensionar, el contenido se adapta al alto de la ventana: el terminal
+// estira su editor (el resto de paneles solo se desplazan) y CodeMirror se recalcula
+// (si no, mide mal hasta el siguiente refresco).
+function fitPanelContent(id) {
+  const box = movableBox(id);
+  if (!box) return;
+  box.querySelectorAll('.term').forEach((term) => {
+    const edEl = term.querySelector('.CodeMirror');
+    const cm = edEl && edEl.CodeMirror;
+    if (!cm) return;
+    // el editor se queda con el alto que no usan la cabecera, la barra de archivos,
+    // la salida y los botones
+    const used = Array.from(term.children).filter((c) => c !== edEl)
+      .reduce((a, c) => a + c.getBoundingClientRect().height, 0);
+    const avail = Math.round(term.clientHeight - used - 2);
+    cm.setSize(null, Math.max(120, avail));
+    cm.refresh();
+  });
+  // la salida del terminal crece con lo que queda libre
+  box.querySelectorAll('.term-out').forEach((out) => { out.style.maxHeight = 'none'; out.style.flex = '1 1 auto'; });
 }
 
 function movableSetup(id) {

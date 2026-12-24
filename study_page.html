@@ -264,7 +264,7 @@
                  font:16px/1.68 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
                  color:#e8e8e8; scroll-behavior:smooth; }
   /* Expandir: ocupa la ventana para leer sin el resto de la sala estorbando */
-  .course-text.expanded { max-height:calc(100vh - 220px); padding:28px clamp(20px, 6vw, 90px) 44px;
+  .course-text.expanded { max-height:none; padding:28px clamp(20px, 6vw, 90px) 44px;
                           font-size:17px; line-height:1.7; }
   .course-text.expanded #courseTextBody { max-width:880px; margin:0 auto; }
   .course-text p { margin:0 0 15px; color:#d6d6d6; }
@@ -482,8 +482,13 @@
   .term-head .dot.err { background:var(--red); }
   .term textarea { width:100%; min-height:120px; resize:vertical; border:0; outline:0; background:#0b0e14;
                    color:#d7e2f0; font:13px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; padding:10px 12px; }
-  .term .CodeMirror { height: 180px; font:13px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace;
+  /* el editor y la salida crecen con la ventana del terminal, no se quedan en un alto fijo */
+  .term .CodeMirror { height:180px; font:13px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace;
                       background:#0b0e14; color:#d7e2f0; }
+  /* terminal como ventana: el editor se estira con la ventana (el bloque ocupa todo el alto) */
+  #term0, #term1, #term2 { padding:0; }
+  #term0 .term, #term1 .term, #term2 .term { display:flex; flex-direction:column; height:100%; min-height:0; margin:0; border-radius:0; }
+  #term0 .term .CodeMirror, #term1 .term .CodeMirror, #term2 .term .CodeMirror { flex:0 0 auto; min-height:120px; }
   .term .CodeMirror-gutters { background:#0b0e14; border-right:1px solid #1d2433; }
   .term .CodeMirror-linenumber { color:#4a5673; }
   .term .CodeMirror-cursor { border-left-color:#ffc83d; }
@@ -2691,6 +2696,8 @@ function toggleCourseText(btn) {
 }
 
 // Expandir el texto: ocupa la ventana (se recuerda por navegador y sala).
+// Expandir texto: además de agrandar el área de lectura, la ventana crece hasta
+// ocupar el hueco disponible para que el texto tenga sitio de verdad.
 function toggleTextExpand(btn) {
   const el = document.getElementById('courseText');
   const on = el.classList.toggle('expanded');
@@ -2698,6 +2705,20 @@ function toggleTextExpand(btn) {
   btn.classList.toggle('on', on);
   btn.title = on ? 'Volver al tamaño normal' : 'Expandir el texto a toda la ventana';
   try { winStore().setItem('krk9_study_text_expanded', on ? '1' : '0'); } catch (e) {}
+  const box = document.getElementById('courseBox');
+  if (box && box.classList.contains('movable')) {
+    if (on) {
+      // la ventana se agranda (la posición y el tamaño se restauran al contraer)
+      box.dataset.expandedFrom = JSON.stringify({w: box.style.width, h: box.style.height});
+      const minTop = movableMinTop();
+      box.style.width = Math.min(window.innerWidth - 40, 1100) + 'px';
+      box.style.height = (window.innerHeight - minTop - 20) + 'px';
+      movableBringFront('courseBox');
+    } else if (box.dataset.expandedFrom) {
+      try { const from = JSON.parse(box.dataset.expandedFrom); box.style.width = from.w; box.style.height = from.h; } catch (e) {}
+      delete box.dataset.expandedFrom;
+    }
+  }
   if (on) el.scrollIntoView({block: 'start'});
 }
 
