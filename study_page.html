@@ -165,7 +165,12 @@
   .video-list .vempty { color:var(--dim); font-size:.72rem; padding:8px; }
   .video-main { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; min-height:0; }
   .video-stage { background:#000; display:flex; align-items:center; justify-content:center;
-                 padding:0; flex:1 1 auto; min-height:0; }
+                 padding:0; flex:1 1 auto; min-height:0; position:relative; }
+  .video-cc { position:absolute; left:8px; right:8px; bottom:8px; text-align:center;
+              pointer-events:none; }
+  .video-cc span { display:inline-block; max-width:100%; background:rgba(0,0,0,.78); color:#fff;
+                   font-size:.86rem; line-height:1.35; padding:3px 9px; border-radius:6px;
+                   white-space:pre-wrap; }
   .video-stage video { width:100%; height:100%; max-height:100%; object-fit:contain;
                        display:block; background:#000; outline:none; }
   .video-note { padding:6px 10px; font-size:.74rem; border-top:1px solid var(--line); flex:0 0 auto; }
@@ -504,6 +509,7 @@
         <span class="muted" id="videoMeta" style="font-size:.78rem;"></span>
         <span class="page-tools">
           <button type="button" id="videoListBtn" onclick="toggleVideoList()" title="Mostrar u ocultar la lista de vídeos" aria-expanded="true">☰</button>
+          <button type="button" id="videoCCBtn" onclick="toggleVideoCC()" title="Mostrar u ocultar los subtítulos" aria-expanded="false">CC</button>
           <button type="button" onclick="videoFullscreen(this)" id="videoFs" title="Expandir el vídeo">⛶</button>
           <button type="button" class="video-reset" onclick="videoReset()" title="Volver a su tamaño y sitio">⟲</button>
           <button type="button" onclick="toggleView('video')" title="Ocultar el vídeo">✕</button>
@@ -532,7 +538,8 @@
         </aside>
         <div class="video-main">
           <div class="video-stage" id="videoStage">
-            <video id="lessonVideo" controls preload="metadata" playsinline></video>
+            <video id="lessonVideo" controls preload="metadata" playsinline crossorigin="anonymous"></video>
+            <div class="video-cc" id="videoCC" hidden></div>
           </div>
           <div class="video-note muted" id="videoNote"></div>
         </div>
@@ -1913,6 +1920,7 @@ function videoPlay(name, info, save) {
     v.src = url;
     v.load();
   }
+  loadSubs(name);
   const mb = info ? Math.round(info.size / 1024 / 1024) : null;
   meta.textContent = name + (mb ? ' · ' + mb + ' MB' : '') + ' · local';
   note.textContent = 'Se reproduce desde tu disco: calidad fija y sin cortes de YouTube.';
@@ -1940,12 +1948,92 @@ function restoreVideoList() {
   if (btn) { btn.setAttribute('aria-expanded', String(on)); btn.title = on ? 'Ocultar la lista de vídeos' : 'Mostrar la lista de vídeos'; }
 }
 
-function videoLabel(name) {
-  // el título original de YouTube si se conoce; si no, el nombre legible
+function videoLabel(name) {  // el título original de YouTube si se conoce; si no, el nombre legible
   const t = S.videoTitles && S.videoTitles[name];
   if (t) return t;
   return name.replace(/\.mp4$/i, '').replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 }
+
+// --- subtítulos del vídeo: se cargan como pistas y se pintan sobre la imagen ---
+const SUB_TRACK_LABEL = 'krk9_study_sub_lang';
+
+async function loadSubs(name) {
+  const v = document.getElementById('lessonVideo');
+  const cc = document.getElementById('videoCC');
+  const btn = document.getElementById('videoCCBtn');
+  [...v.querySelectorAll('track')].forEach(t => t.remove());
+  v._cues = [];
+  v._cueIdx = -1;
+  cc.hidden = true;
+  cc.innerHTML = '';
+  btn.setAttribute('aria-expanded', 'false');
+  S.subTracks = [];
+  try {
+    const j = await (await fetch('/api/study/video/' + encodeURIComponent(name) + '/subs')).json();
+    S.subTracks = j.ok ? j.tracks || [] : [];
+  } catch (e) { S.subTracks = []; }
+  if (!S.subTracks.length) {
+    btn.disabled = true;
+    btn.title = 'Este vídeo no tiene subtítulos';
+    return;
+  }
+  btn.disabled = false;
+  btn.title = 'Mostrar los subtítulos';
+  const want = localStorage.getItem(SUB_TRACK_LABEL) || '';
+  const tr = S.subTracks.find(t => t.lang === want) || S.subTracks[0];
+  const track = document.createElement('track');
+  track.kind = 'subtitles';
+  track.label = tr.label;
+  track.srclang = tr.lang.split('-')[0];
+  track.src = tr.src;
+  track.default = true;
+  // la pista se lee a mano: el navegador no pinta subtítulos de pistas "crossorigin"
+  track.addEventListener('load', () => {
+    const cues = track.track && track.track.cues;
+    v._cues = cues ? [...cues].map(c => ({start: c.startTime, end: c.endTime, text: cleanCue(c.text)})).filter(c => c.text) : [];
+    v._cueIdx = -1;
+  });
+  v.appendChild(track);
+}
+
+function toggleVideoCC() {
+  const v = document.getElementById('lessonVideo');
+  const cc = document.getElementById('videoCC');
+  const btn = document.getElementById('videoCCBtn');
+  if (!(v._cues || []).length) { cc.hidden = true; return; }
+  const on = cc.hidden;   // si estaba oculto, ahora se muestra
+  cc.hidden = !on;
+  btn.setAttribute('aria-expanded', String(on));
+  btn.title = on ? 'Ocultar los subtítulos' : 'Mostrar los subtítulos';
+  if (on) paintCC(); else cc.innerHTML = '';
+}
+
+function cleanCue(text) {
+  // los subtítulos automáticos traen marcas de karaoke (<c>) y la línea repetida
+  const plain = String(text || '').replace(/<[^>]*>/g, '');
+  const lines = plain.split(/\n+/).map(l => l.trim()).filter(Boolean);
+  const uniq = lines.filter((l, i) => i === 0 || l !== lines[i - 1]);
+  return uniq.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+function paintCC() {
+  const v = document.getElementById('lessonVideo');
+  const cc = document.getElementById('videoCC');
+  const cues = v._cues || [];
+  if (!cues.length || cc.hidden) return;
+  const t = v.currentTime;
+  const i = cues.findIndex(c => t >= c.start && t < c.end);
+  if (i === v._cueIdx) return;
+  v._cueIdx = i;
+  cc.innerHTML = i >= 0 ? `<span>${esc(cues[i].text)}</span>` : '';
+}
+
+(function watchCC() {
+  const v = document.getElementById('lessonVideo');
+  if (!v) return;
+  v.addEventListener('timeupdate', paintCC);
+  v.addEventListener('seeked', () => { v._cueIdx = -1; paintCC(); });
+})();
 
 function videoFullscreen(btn) {
   const box = document.getElementById('videoBox');

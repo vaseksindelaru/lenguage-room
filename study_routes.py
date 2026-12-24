@@ -603,6 +603,44 @@ async def study_video_upload_handler(request):
     return web.json_response({"ok": True, **saved})
 
 
+async def study_video_subs_handler(request):
+    """GET /api/study/video/{name}/subs → {ok, tracks:[{lang,label,src}]} de ese vídeo.
+
+    Los subtítulos se descargan de YouTube como archivos junto al vídeo
+    (jenny-010-<id>.en.vtt…) y aquí se sirven como pistas para el reproductor.
+    """
+    name = request.match_info.get("name") or ""
+    if not _VIDEO_RE.match(name):
+        raise web.HTTPNotFound()
+    stem = name[:-4]
+    tracks = []
+    for f in sorted(VIDEOS_DIR.glob(stem + ".*.vtt")):
+        lang = f.name[len(stem) + 1:-4]
+        tracks.append({"lang": lang, "label": _sub_label(lang),
+                       "src": f"/api/study/video/{name}/subs/{lang}"})
+    return web.json_response({"ok": True, "tracks": tracks})
+
+
+async def study_video_sub_file_handler(request):
+    """GET /api/study/video/{name}/subs/{lang} → el .vtt de ese idioma."""
+    name = request.match_info.get("name") or ""
+    lang = request.match_info.get("lang") or ""
+    if not _VIDEO_RE.match(name) or not re.match(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$", lang):
+        raise web.HTTPNotFound()
+    target = VIDEOS_DIR / f"{name[:-4]}.{lang}.vtt"
+    if not target.is_file():
+        raise web.HTTPNotFound()
+    return web.FileResponse(str(target), headers={"Content-Type": "text/vtt; charset=utf-8",
+                                                 "Cache-Control": "public, max-age=86400"})
+
+
+def _sub_label(lang: str) -> str:
+    base = lang.split("-")[0].lower()
+    names = {"en": "English", "es": "Español", "de": "Deutsch", "fr": "Français", "pt": "Português"}
+    label = names.get(base, base.upper())
+    return label + (" (auto)" if lang != base else "")
+
+
 async def study_material_handler(request):
     """GET /api/study/material?chapter=NN.N&kind=cg|py → {ok, title, sections}
 
@@ -1446,6 +1484,8 @@ def register_study_routes(app):
     app.router.add_get("/api/study/material", study_material_handler)
     app.router.add_get("/api/study/videos", study_videos_handler)
     app.router.add_get("/api/study/video/{name}", study_video_handler)
+    app.router.add_get("/api/study/video/{name}/subs", study_video_subs_handler)
+    app.router.add_get("/api/study/video/{name}/subs/{lang}", study_video_sub_file_handler)
     app.router.add_get("/api/study/rooms/{room_id}/videos", study_room_videos_handler)
     app.router.add_post("/api/study/rooms/{room_id}/videos", study_room_video_handler)
     app.router.add_post("/api/study/video-import", study_video_import_handler)
