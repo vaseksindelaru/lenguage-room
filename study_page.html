@@ -606,7 +606,7 @@
               <div class="vp-row">
                 <div class="vp-group left">
                   <button type="button" id="vpPlayBtn" onclick="vpToggle()" title="Empezar o parar">▶</button>
-                  <button type="button" id="vpMuteBtn" onclick="vpMute()" title="Silenciar">🔊</button>
+                  <button type="button" id="videoListBtn" onclick="toggleVideoList()" title="Mostrar u ocultar la lista de vídeos" aria-expanded="true">🎬</button>
                   <span class="vp-time" id="vpTime">0:00 / 0:00</span>
                 </div>
                 <div class="vp-group right">
@@ -633,7 +633,7 @@
                     </div>
                   </span>
                   <button type="button" id="vpFsBtn" onclick="vpFullscreen()" title="Pantalla completa">⛶</button>
-                  <button type="button" id="videoListBtn" onclick="toggleVideoList()" title="Mostrar u ocultar la lista de vídeos" aria-expanded="true">🎬</button>
+                  <button type="button" id="vpMuteBtn" onclick="vpMute()" title="Silenciar">🔊</button>
                   <button type="button" id="videoDragHint" onclick="videoReset()" title="Arrastra la imagen para mover la ventana; aquí vuelve a su sitio">⟲</button>
                   <button type="button" onclick="videoClose()" id="videoHideBtn" title="Cerrar el vídeo">✕</button>
                 </div>
