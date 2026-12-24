@@ -218,6 +218,9 @@
                                transition:opacity .15s ease, transform .15s ease; }
   .video-player-tools .vp-group > button:hover, .video-player-tools .more-wrap > button:hover { opacity:.7; transform:scale(1.12); }
   .video-player-tools .more-wrap { position:relative; display:inline-flex; }
+  /* el glifo de pausa (❚❚) sale más grande que el de play: se iguala a ojo */
+  #vpPlayBtn { font-size:1rem; }
+  #vpPlayBtn.is-pause { font-size:.72rem; letter-spacing:-1px; }
   .more-menu.up { top:auto; bottom:calc(100% + 6px); }
   .video-stage { background:#000; display:flex; align-items:center; justify-content:center;
                  padding:0; flex:1 1 auto; min-height:0; position:relative; }
@@ -2329,7 +2332,13 @@ function syncPlayerBar() {
   const v = document.getElementById('lessonVideo');
   const play = document.getElementById('vpPlayBtn');
   const mute = document.getElementById('vpMuteBtn');
-  if (play) { play.textContent = v.paused ? '▶' : '❚❚'; play.title = v.paused ? 'Empezar' : 'Parar'; }
+  if (play) {
+    const paused = v.paused;
+    play.textContent = paused ? '▶' : '❚❚';
+    play.title = paused ? 'Empezar' : 'Parar';
+    // el icono de pausa se dibuja más alto que el de play: se reduce para que midan igual
+    play.classList.toggle('is-pause', !paused);
+  }
   if (mute) { mute.textContent = v.muted || v.volume === 0 ? '🔇' : '🔊'; mute.title = v.muted ? 'Quitar el silencio' : 'Silenciar'; }
   // al reproducir se esconden los botones; al parar vuelven
   const box = document.getElementById('videoBox');
