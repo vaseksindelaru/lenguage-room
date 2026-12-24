@@ -178,11 +178,14 @@
   .video-list .vdel:hover { color:#f2a5b0; }
   .video-list .vempty { color:var(--dim); font-size:.72rem; padding:8px; }
   .video-main { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; min-height:0; }
-  /* barra propia del reproductor: sustituye la nativa, cuyo menu no se puede ampliar */
-  .video-player-tools { display:flex; align-items:center; gap:4px; padding:4px 6px; background:#0b0e14; border-bottom:1px solid #1c2331; flex:0 0 auto; }
-  .video-player-tools button { width:26px; height:24px; display:inline-flex; align-items:center; justify-content:center;
-                                background:#141a24; color:var(--text); border:1px solid #263042; border-radius:5px;
-                                font-size:.8rem; cursor:pointer; padding:0; }
+  /* barra del vídeo: una sola fila de botones; desaparece al reproducir */
+  .video-player-tools { display:flex; align-items:center; gap:5px; padding:6px 8px; background:#0b0e14;
+                        border-top:1px solid #1c2331; flex:0 0 auto; transition:opacity .25s ease; }
+  .video-panel.playing .video-player-tools { opacity:0; pointer-events:none; }
+  .video-panel.playing .video-player-tools .more-menu { display:none; }
+  .video-player-tools button { width:28px; height:26px; display:inline-flex; align-items:center; justify-content:center;
+                               background:#141a24; color:var(--text); border:1px solid #263042; border-radius:5px;
+                               font-size:.82rem; cursor:pointer; padding:0; }
   .video-player-tools button:hover { background:#1c2431; }
   .video-player-tools .more-wrap { margin-left:auto; }
   .more-menu.up { top:auto; bottom:calc(100% + 6px); }
@@ -527,14 +530,6 @@
     <!-- el vídeo de la lección, descargado una vez y reproducido desde la sala;
          la ventana se arrastra por su cabecera y se redimensiona por la esquina -->
     <div class="page-panel video-panel hidden" id="videoBox">
-      <div class="page-head video-head" id="videoHead">
-        <strong class="video-title" id="videoTitle">🎬 Vídeo de la lección</strong>
-        <span class="muted" id="videoMeta" style="font-size:.78rem;"></span>
-        <span class="page-tools">
-          <button type="button" id="videoListBtn" onclick="toggleVideoList()" title="Mostrar u ocultar la lista de vídeos" aria-expanded="true">🎬</button>
-          <button type="button" onclick="toggleView('video')" title="Ocultar el vídeo">✕</button>
-        </span>
-      </div>
       <div class="video-body">
         <aside class="video-list" id="videoList" aria-label="Vídeos de esta sala">
           <div class="vlist-head"><span>Vídeos de la sala</span>
@@ -557,7 +552,14 @@
           </div>
         </aside>
         <div class="video-main">
-          <span class="video-player-tools">
+          <div class="video-stage" id="videoStage">
+            <video id="lessonVideo" controlsList="nodownload noremoteplayback nopictureinpicture" disablepictureinpicture preload="metadata" playsinline crossorigin="anonymous"></video>
+            <style id="videoCCStyle"></style>
+            <style id="videoCCFs"></style>
+            <div class="video-cc" id="videoCC" hidden></div>
+          </div>
+          <!-- una sola fila de botones, como la barra del reproductor; se esconde al reproducir -->
+          <div class="video-player-tools" id="videoPlayerTools">
             <button type="button" id="vpPlayBtn" onclick="vpToggle()" title="Empezar o parar">▶</button>
             <button type="button" id="vpMuteBtn" onclick="vpMute()" title="Silenciar">🔊</button>
             <span class="more-wrap">
@@ -579,14 +581,10 @@
               </div>
             </span>
             <button type="button" id="vpFsBtn" onclick="vpFullscreen()" title="Pantalla completa">⛶</button>
-          </span>
-          <div class="video-stage" id="videoStage">
-            <video id="lessonVideo" controlsList="nodownload noremoteplayback nopictureinpicture" disablepictureinpicture preload="metadata" playsinline crossorigin="anonymous"></video>
-            <style id="videoCCStyle"></style>
-            <style id="videoCCFs"></style>
-            <div class="video-cc" id="videoCC" hidden></div>
+            <button type="button" id="videoListBtn" onclick="toggleVideoList()" title="Mostrar u ocultar la lista de vídeos" aria-expanded="true">🎬</button>
+            <button type="button" id="videoDragHint" onclick="videoReset()" title="Arrastra la barra superior para mover la ventana; aquí vuelve a su sitio">⟲</button>
+            <button type="button" onclick="toggleView('video')" title="Ocultar el vídeo">✕</button>
           </div>
-          <div class="video-note muted" id="videoNote"></div>
         </div>
       </div>
       <span class="video-grip" id="videoGrip" title="Redimensionar"></span>
@@ -1766,10 +1764,10 @@ function videoReset() {
   videoApplyWin();
 }
 
-// arrastrar por la cabecera y redimensionar por la esquina, con el puntero
+// arrastrar la ventana por la zona del vídeo (menos botones y controles) y redimensionar por la esquina
 function videoDragSetup() {
   const box = document.getElementById('videoBox');
-  const head = document.getElementById('videoHead');
+  const head = document.getElementById('videoStage');
   const grip = document.getElementById('videoGrip');
   let raf = 0, pending = null;
 
@@ -1825,16 +1823,12 @@ function videoDragSetup() {
 
 async function loadVideo(room) {
   const v = document.getElementById('lessonVideo');
-  const note = document.getElementById('videoNote');
-  const meta = document.getElementById('videoMeta');
-  const title = document.getElementById('videoTitle');
   const items = document.getElementById('videoItems');
   if (!room) return;
   S.videoRoom = room.id;
   // al cambiar de sala el vídeo anterior ya no vale: su posición tampoco
   if (v._videoRoom && v._videoRoom !== room.id) v._seek = 0;
   v._videoRoom = room.id;
-  title.textContent = '🎬 ' + (room.name || 'Vídeo de la lección');
   let j = null;
   try {
     j = await (await fetch('/api/study/rooms/' + encodeURIComponent(room.id) + '/videos')).json();
@@ -1965,8 +1959,6 @@ function toggleVideoPicker() {
 function videoPlay(name, info, save) {
   const v = document.getElementById('lessonVideo');
   const items = document.getElementById('videoItems');
-  const note = document.getElementById('videoNote');
-  const meta = document.getElementById('videoMeta');
   const url = '/api/study/video/' + encodeURIComponent(name);
   if (v.getAttribute('src') !== url) {
     // dónde iba el vídeo que se deja (por vídeo y sala) y dónde iba este
@@ -1976,9 +1968,6 @@ function videoPlay(name, info, save) {
     v.load();
   }
   loadSubs(name);
-  const mb = info ? Math.round(info.size / 1024 / 1024) : null;
-  meta.textContent = name + (mb ? ' · ' + mb + ' MB' : '') + ' · local';
-  note.textContent = 'Se reproduce desde tu disco: calidad fija y sin cortes de YouTube.';
   items.querySelectorAll('.vitem').forEach(b => b.classList.toggle('on', b.dataset.name === name));
   try { localStorage.setItem('krk9_study_video_last', name); } catch (e) {}
   // el vídeo actual queda guardado en la sala (al cargar no hace falta: ya lo está)
@@ -2283,6 +2272,15 @@ function syncPlayerBar() {
   const mute = document.getElementById('vpMuteBtn');
   if (play) { play.textContent = v.paused ? '▶' : '❚❚'; play.title = v.paused ? 'Empezar' : 'Parar'; }
   if (mute) { mute.textContent = v.muted || v.volume === 0 ? '🔇' : '🔊'; mute.title = v.muted ? 'Quitar el silencio' : 'Silenciar'; }
+  // al reproducir desaparece la fila de botones; al parar vuelve
+  const box = document.getElementById('videoBox');
+  if (box) box.classList.toggle('playing', !v.paused);
+  if (v.paused) syncPlayerBar_showMenu();
+}
+
+function syncPlayerBar_showMenu() {
+  const menu = document.getElementById('videoMoreMenu');
+  if (menu && !menu.hidden) { menu.hidden = true; document.getElementById('videoMoreBtn').setAttribute('aria-expanded', 'false'); }
 }
 
 function vpFullscreen() {
