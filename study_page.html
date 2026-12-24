@@ -178,6 +178,14 @@
   .video-list .vdel:hover { color:#f2a5b0; }
   .video-list .vempty { color:var(--dim); font-size:.72rem; padding:8px; }
   .video-main { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; min-height:0; }
+  /* barra propia del reproductor: sustituye la nativa, cuyo menu no se puede ampliar */
+  .video-player-tools { display:flex; align-items:center; gap:4px; padding:4px 6px; background:#0b0e14; border-bottom:1px solid #1c2331; flex:0 0 auto; }
+  .video-player-tools button { width:26px; height:24px; display:inline-flex; align-items:center; justify-content:center;
+                                background:#141a24; color:var(--text); border:1px solid #263042; border-radius:5px;
+                                font-size:.8rem; cursor:pointer; padding:0; }
+  .video-player-tools button:hover { background:#1c2431; }
+  .video-player-tools .more-wrap { margin-left:auto; }
+  .more-menu.up { top:auto; bottom:calc(100% + 6px); }
   .video-stage { background:#000; display:flex; align-items:center; justify-content:center;
                  padding:0; flex:1 1 auto; min-height:0; position:relative; }
   .video-stage:fullscreen { width:100vw; height:100vh; }
@@ -562,8 +570,27 @@
           </div>
         </aside>
         <div class="video-main">
+          <span class="video-player-tools">
+            <button type="button" id="vpPlayBtn" onclick="vpToggle()" title="Empezar o parar">▶</button>
+            <button type="button" id="vpMuteBtn" onclick="vpMute()" title="Silenciar">🔊</button>
+            <span class="more-wrap">
+              <button type="button" id="videoMoreBtn" onclick="toggleVideoMore(event)" title="Más opciones del vídeo" aria-expanded="false" aria-haspopup="true">⋮</button>
+              <div class="more-menu up" id="videoMoreMenu" hidden>
+                <button type="button" id="videoCCBtn" onclick="toggleVideoCC()" title="Mostrar u ocultar los subtítulos" aria-expanded="false">Subtítulos · <b>CC</b></button>
+                <div class="more-row" id="videoCCSizeRow">
+                  <span>Texto de subtítulos</span>
+                  <button type="button" id="videoCCMinus" onclick="ccSize(-1)" title="Subtítulos más pequeños">A−</button>
+                  <span class="cc-val" id="videoCCVal">20</span>
+                  <button type="button" id="videoCCPlus" onclick="ccSize(1)" title="Subtítulos más grandes">A+</button>
+                </div>
+              </div>
+            </span>
+            <button type="button" id="vpFsBtn" onclick="vpFullscreen()" title="Pantalla completa">⛶</button>
+          </span>
           <div class="video-stage" id="videoStage">
-            <video id="lessonVideo" controls controlsList="nopictureinpicture" disablepictureinpicture preload="metadata" playsinline crossorigin="anonymous"></video>
+            <video id="lessonVideo" controlsList="nodownload noremoteplayback nopictureinpicture" disablepictureinpicture preload="metadata" playsinline crossorigin="anonymous"></video>
+            <style id="videoCCStyle"></style>
+            <style id="videoCCFs"></style>
             <div class="video-cc" id="videoCC" hidden></div>
           </div>
           <div class="video-note muted" id="videoNote"></div>
@@ -2109,6 +2136,10 @@ function applyCCSize() {
   document.querySelectorAll('#videoCC span').forEach(s => { s.style.fontSize = px + 'px'; });
   const st = document.getElementById('videoCCStyle');
   if (st) st.textContent = `.video-cc span { font-size:${px}px; }`;
+  // en pantalla completa la capa necesita más sitio abajo
+  const fs = document.getElementById('videoCCFs');
+  if (fs) fs.textContent = document.fullscreenElement
+    ? `.video-cc { bottom:${px + 22}px; }` : '';
 }
 
 function cleanCue(text) {
@@ -2207,6 +2238,44 @@ function videoWindowFullscreen() {
   if (box.requestFullscreen) box.requestFullscreen({navigationUI: 'hide'}).catch(() => {});
 }
 
+// barra propia del reproductor: play/parar, silencio y pantalla completa (con los subtítulos dentro)
+function vpToggle() {
+  const v = document.getElementById('lessonVideo');
+  if (v.paused) v.play().catch(() => {}); else v.pause();
+}
+
+function vpMute() {
+  const v = document.getElementById('lessonVideo');
+  v.muted = !v.muted;
+  syncPlayerBar();
+}
+
+function syncPlayerBar() {
+  const v = document.getElementById('lessonVideo');
+  const play = document.getElementById('vpPlayBtn');
+  const mute = document.getElementById('vpMuteBtn');
+  if (play) { play.textContent = v.paused ? '▶' : '❚❚'; play.title = v.paused ? 'Empezar' : 'Parar'; }
+  if (mute) { mute.textContent = v.muted || v.volume === 0 ? '🔇' : '🔊'; mute.title = v.muted ? 'Quitar el silencio' : 'Silenciar'; }
+}
+
+function vpFullscreen() {
+  const stage = document.getElementById('videoStage');
+  if (!stage) return;
+  if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+  if (stage.requestFullscreen) stage.requestFullscreen({navigationUI: 'hide'}).catch(() => {});
+  else if (document.getElementById('videoBox').requestFullscreen) {
+    document.getElementById('videoBox').requestFullscreen({navigationUI: 'hide'}).catch(() => {});
+  }
+}
+
+document.addEventListener('fullscreenchange', () => {
+  const btn = document.getElementById('vpFsBtn');
+  if (btn) {
+    btn.textContent = document.fullscreenElement ? '✕' : '⛶';
+    btn.title = document.fullscreenElement ? 'Salir de pantalla completa' : 'Pantalla completa';
+  }
+});
+
 function videoExitFullscreen() {
   const box = document.getElementById('videoBox');
   box.classList.remove('fs-open');
@@ -2230,6 +2299,10 @@ function videoExitFullscreen() {
   });
   // sin imagen-en-imagen: se cierra si se activa de alguna forma
   v.addEventListener('enterpictureinpicture', () => document.exitPictureInPicture().catch(() => {}));
+  v.addEventListener('play', syncPlayerBar);
+  v.addEventListener('pause', syncPlayerBar);
+  v.addEventListener('volumechange', syncPlayerBar);
+  syncPlayerBar();
 })();
 
 function openCourseChapter(id) {
