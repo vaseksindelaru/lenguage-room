@@ -103,15 +103,38 @@
   .course-page iframe { width:100%; height:100%; border:0; display:block; background:#000; }
   .page-panel.fs-open { position:fixed; inset:12px; z-index:300; display:flex; flex-direction:column; }
   .page-panel.fs-open .course-page { flex:1 1 auto; height:auto; }
-  /* vídeo de la lección (se reproduce desde el disco, no de YouTube) */
-  .video-title { font-size:.86rem; color:#fff; }
+  /* vídeo de la lección: ventana flotante, arrastrable y redimensionable,
+     con la lista de vídeos disponibles de la sala */
+  .video-panel { position:fixed; z-index:260; display:flex; flex-direction:column;
+                 overflow:hidden; background:var(--panel, #0f1420); border:1px solid var(--line);
+                 border-radius:12px; box-shadow:0 12px 34px rgba(0,0,0,.55);
+                 width:min(760px, 94vw); height:min(520px, 70vh); }
+  .video-panel.hidden { display:none; }
+  .video-head { cursor:grab; user-select:none; touch-action:none; flex:0 0 auto; }
+  .video-head:active { cursor:grabbing; }
+  .video-panel.dragging { transition:none; box-shadow:0 18px 44px rgba(0,0,0,.7); }
+  .video-title { font-size:.86rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .video-body { flex:1 1 auto; display:flex; min-height:0; }
+  .video-list { flex:0 0 196px; overflow:auto; border-right:1px solid var(--line);
+                padding:6px; background:#0b0e14; }
+  .video-list .vitem { display:block; width:100%; text-align:left; background:none;
+                       border:1px solid transparent; border-radius:8px; color:var(--txt);
+                       padding:6px 8px; font-size:.76rem; cursor:pointer; line-height:1.25; }
+  .video-list .vitem:hover { background:#151a2b; }
+  .video-list .vitem.on { border-color:#5865f2; background:#161c33; }
+  .video-list .vitem small { display:block; color:var(--dim); font-size:.66rem; margin-top:2px; }
+  .video-list .vempty { color:var(--dim); font-size:.72rem; padding:8px; }
+  .video-main { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; min-height:0; }
   .video-stage { background:#000; display:flex; align-items:center; justify-content:center;
-                 padding:0; }
-  .video-stage video { width:100%; max-height:min(58vh, 560px); display:block; background:#000; outline:none; }
-  .video-note { padding:7px 12px; font-size:.76rem; border-top:1px solid var(--line); }
+                 padding:0; flex:1 1 auto; min-height:0; }
+  .video-stage video { width:100%; height:100%; max-height:100%; object-fit:contain;
+                       display:block; background:#000; outline:none; }
+  .video-note { padding:6px 10px; font-size:.74rem; border-top:1px solid var(--line); flex:0 0 auto; }
   .video-note:empty { display:none; }
-  #videoBox.fs-open .video-stage { flex:1 1 auto; }
-  #videoBox.fs-open .video-stage video { max-height:none; height:100%; }
+  .video-grip { position:absolute; right:0; bottom:0; width:18px; height:18px;
+                cursor:nwse-resize; touch-action:none;
+                background:linear-gradient(135deg, transparent 50%, var(--dim) 50%, var(--dim) 62%, transparent 62%, transparent 74%, var(--dim) 74%, var(--dim) 86%, transparent 86%); }
+  #videoBox.fs-open { inset:12px; width:auto; height:auto; }
   /* lectura agradable del texto del curso: la paleta de estudio-cgalpha
      (azul para secciones, verde para conceptos, código con colores reales) */
   .course-text { margin-top:10px; max-height:40vh; overflow:auto; background:#0a0a0a;
@@ -434,20 +457,28 @@
       <div class="course-page" id="coursePage"><iframe id="courseFrame" title="estudio-cgalpha"></iframe></div>
     </div>
 
-    <!-- el vídeo de la lección, descargado una vez y reproducido desde la sala -->
-    <div class="page-panel hidden" id="videoBox">
-      <div class="page-head">
+    <!-- el vídeo de la lección, descargado una vez y reproducido desde la sala;
+         la ventana se arrastra por su cabecera y se redimensiona por la esquina -->
+    <div class="page-panel video-panel hidden" id="videoBox">
+      <div class="page-head video-head" id="videoHead">
         <strong class="video-title" id="videoTitle">🎬 Vídeo de la lección</strong>
         <span class="muted" id="videoMeta" style="font-size:.78rem;"></span>
         <span class="page-tools">
           <button type="button" onclick="videoFullscreen(this)" id="videoFs" title="Expandir el vídeo">⛶</button>
+          <button type="button" class="video-reset" onclick="videoReset()" title="Volver a su tamaño y sitio">⟲</button>
           <button type="button" onclick="toggleView('video')" title="Ocultar el vídeo">✕</button>
         </span>
       </div>
-      <div class="video-stage" id="videoStage">
-        <video id="lessonVideo" controls preload="metadata" playsinline></video>
+      <div class="video-body">
+        <aside class="video-list" id="videoList" aria-label="Vídeos disponibles"></aside>
+        <div class="video-main">
+          <div class="video-stage" id="videoStage">
+            <video id="lessonVideo" controls preload="metadata" playsinline></video>
+          </div>
+          <div class="video-note muted" id="videoNote"></div>
+        </div>
       </div>
-      <div class="video-note muted" id="videoNote"></div>
+      <span class="video-grip" id="videoGrip" title="Redimensionar"></span>
     </div>
 
       <div class="room-actions" hidden></div>
@@ -1585,40 +1616,158 @@ function applyAllPanelZooms() {
   applyPageZoom();
 }
 
-// --- vídeo de la lección: se descarga una vez y se reproduce desde la sala ---
+// --- vídeo de la lección: ventana flotante con la lista de vídeos de la sala ---
+const VIDEO_DEFAULT = {w: 760, h: 520};
+
+function videoState() {
+  try { return JSON.parse(localStorage.getItem('krk9_study_video_win') || 'null') || {}; } catch (e) { return {}; }
+}
+
+function videoSaveWin(patch) {
+  const s = Object.assign(videoState(), patch);
+  try { localStorage.setItem('krk9_study_video_win', JSON.stringify(s)); } catch (e) {}
+}
+
+function videoApplyWin() {
+  const box = document.getElementById('videoBox');
+  const s = videoState();
+  if (box.classList.contains('fs-open')) return;
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const w = Math.min(Math.max(Number(s.w) || Math.min(VIDEO_DEFAULT.w, vw - 40), 360), vw - 20);
+  const h = Math.min(Math.max(Number(s.h) || Math.min(VIDEO_DEFAULT.h, vh - 80), 220), vh - 20);
+  const left = Math.min(Math.max(Number(s.left) || Math.round((vw - w) / 2), 0), vw - w);
+  const top = Math.min(Math.max(Number(s.top) || 80, 0), vh - h);
+  box.style.width = w + 'px';
+  box.style.height = h + 'px';
+  box.style.left = left + 'px';
+  box.style.top = top + 'px';
+}
+
+function videoReset() {
+  try { localStorage.removeItem('krk9_study_video_win'); } catch (e) {}
+  const box = document.getElementById('videoBox');
+  if (box.classList.contains('fs-open')) videoFullscreen(document.getElementById('videoFs'));
+  box.style.width = box.style.height = box.style.left = box.style.top = '';
+  videoApplyWin();
+}
+
+// arrastrar por la cabecera y redimensionar por la esquina, con el puntero
+function videoDragSetup() {
+  const box = document.getElementById('videoBox');
+  const head = document.getElementById('videoHead');
+  const grip = document.getElementById('videoGrip');
+  let raf = 0, pending = null;
+
+  const startDrag = (e, mode) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (mode === 'drag' && e.target.closest('button')) return;  // los botones no arrastran
+    if (box.classList.contains('fs-open')) return;
+    e.preventDefault();
+    const r = box.getBoundingClientRect();
+    const sx = e.clientX, sy = e.clientY;
+    const start = {left: r.left, top: r.top, w: r.width, h: r.height};
+    box.classList.add('dragging');
+    const move = (ev) => {
+      pending = ev;
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const ev2 = pending; if (!ev2) return;
+        const dx = ev2.clientX - sx, dy = ev2.clientY - sy;
+        const vw = window.innerWidth, vh = window.innerHeight;
+        if (mode === 'drag') {
+          const left = Math.min(Math.max(start.left + dx, 0), vw - 80);
+          const top = Math.min(Math.max(start.top + dy, 0), vh - 40);
+          box.style.left = left + 'px';
+          box.style.top = top + 'px';
+        } else {
+          const w = Math.min(Math.max(start.w + dx, 360), vw - start.left - 4);
+          const h = Math.min(Math.max(start.h + dy, 220), vh - start.top - 4);
+          box.style.width = w + 'px';
+          box.style.height = h + 'px';
+        }
+      });
+    };
+    const up = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', up);
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      box.classList.remove('dragging');
+      videoSaveWin({
+        left: parseInt(box.style.left, 10), top: parseInt(box.style.top, 10),
+        w: parseInt(box.style.width, 10), h: parseInt(box.style.height, 10),
+      });
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
+  };
+
+  head.addEventListener('pointerdown', (e) => startDrag(e, 'drag'));
+  grip.addEventListener('pointerdown', (e) => { e.stopPropagation(); startDrag(e, 'resize'); });
+}
+
 async function loadVideo(room) {
   const v = document.getElementById('lessonVideo');
   const note = document.getElementById('videoNote');
   const meta = document.getElementById('videoMeta');
   const title = document.getElementById('videoTitle');
+  const list = document.getElementById('videoList');
   if (!room) return;
+  title.textContent = '🎬 ' + (room.name || 'Vídeo de la lección');
+  let videos = [];
   try {
     const j = await (await fetch('/api/study/videos')).json();
-    const list = j.ok ? j.videos || [] : [];
-    // el vídeo de la sala: el de su nombre si existe; si no, el único descargado
-    const wanted = (room.video || '').trim();
-    const pick = list.find(x => x.name === wanted) || (list.length === 1 ? list[0] : list.find(x => wanted && x.name.includes(wanted)));
-    title.textContent = '🎬 ' + (room.name || 'Vídeo de la lección');
-    if (!pick) {
-      v.removeAttribute('src');
-      meta.textContent = '';
-      note.textContent = 'Aún no hay vídeo descargado para esta sala.';
-      return;
-    }
-    if (v.getAttribute('src') !== pick.url) v.src = pick.url;
-    const mb = Math.round(pick.size / 1024 / 1024);
-    meta.textContent = pick.name + ' · ' + mb + ' MB · local';
-    note.textContent = 'Se reproduce desde tu disco: calidad fija y sin cortes de YouTube.';
-  } catch (e) {
-    note.textContent = 'No se pudo cargar el vídeo.';
+    videos = j.ok ? j.videos || [] : [];
+  } catch (e) { videos = []; }
+  // la lista es de la sala: los vídeos asignados a ella (o todos, si no tiene)
+  const mine = (room.videos || []).filter(Boolean);
+  const listForRoom = mine.length ? videos.filter(x => mine.includes(x.name)) : videos;
+  const wanted = (room.video || '').trim();
+  const pick = listForRoom.find(x => x.name === wanted) || listForRoom[0] || null;
+  list.innerHTML = listForRoom.length
+    ? listForRoom.map(x => `<button type="button" class="vitem${pick && x.name === pick.name ? ' on' : ''}"
+        data-name="${esc(x.name)}" title="${esc(x.name)}">
+        ${esc(videoLabel(x.name))}<small>${Math.round(x.size / 1024 / 1024)} MB · local</small></button>`).join('')
+    : '<div class="vempty">Aún no hay vídeos descargados para esta sala.</div>';
+  list.querySelectorAll('.vitem').forEach(b => b.addEventListener('click', () => videoPlay(b.dataset.name)));
+  if (!pick) {
+    v.removeAttribute('src');
+    meta.textContent = '';
+    note.textContent = mine.length ? 'Los vídeos de esta sala no están descargados.' : 'Aún no hay vídeo descargado para esta sala.';
+    return;
   }
+  videoPlay(pick.name, pick);
+}
+
+function videoPlay(name, info) {
+  const v = document.getElementById('lessonVideo');
+  const list = document.getElementById('videoList');
+  const note = document.getElementById('videoNote');
+  const meta = document.getElementById('videoMeta');
+  const url = '/api/study/video/' + encodeURIComponent(name);
+  if (v.getAttribute('src') !== url) {
+    v.src = url;
+    v.load();
+  }
+  const mb = info ? Math.round(info.size / 1024 / 1024) : null;
+  meta.textContent = name + (mb ? ' · ' + mb + ' MB' : '') + ' · local';
+  note.textContent = 'Se reproduce desde tu disco: calidad fija y sin cortes de YouTube.';
+  list.querySelectorAll('.vitem').forEach(b => b.classList.toggle('on', b.dataset.name === name));
+  try { localStorage.setItem('krk9_study_video_last', name); } catch (e) {}
+}
+
+function videoLabel(name) {
+  return name.replace(/\.mp4$/i, '').replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 }
 
 function videoFullscreen(btn) {
   const box = document.getElementById('videoBox');
   const on = box.classList.toggle('fs-open');
   btn.textContent = on ? '✕' : '⛶';
-  if (!on) btn.title = 'Expandir el vídeo';
+  btn.title = on ? 'Volver a la ventana' : 'Expandir el vídeo';
+  if (!on) videoApplyWin();
   const v = document.getElementById('lessonVideo');
   if (on && v.requestFullscreen) v.requestFullscreen().catch(() => {});
   else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -1657,6 +1806,9 @@ function renderCourse(room) {
   restoreCourseState();
   restoreTextExpand();
   applyAllPanelZooms();
+  videoApplyWin();
+  videoDragSetup();
+  window.addEventListener('resize', () => { videoApplyWin(); });
 }
 
 function toggleCourse() {
