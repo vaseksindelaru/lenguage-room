@@ -2,11 +2,13 @@
 // Cada panel (curso, página, vídeo, terminal, asistente) se puede mover y redimensionar.
 // La posición y el tamaño se guardan en localStorage y sobreviven al reinicio.
 // El vídeo conserva su lógica propia (videoApplyWin / videoDragSetup).
+// Posiciones de partida en cascada: cada ventana asoma su cabecera sobre la anterior.
+// (top 0 = se coloca bajo la fila de botones; left null = pegado a la derecha)
 const MOVABLE_DEFAULT = {
-  courseBox: {w: 860, h: 440, top: 70, left: 40},
-  pageBox: {w: 900, h: 540, top: 110, left: 110},
-  chatBox: {w: 430, h: 520, top: 70, left: null},   // null = pegado a la derecha
-  term: {w: 700, h: 380, top: 150, left: 60},
+  courseBox: {w: 640, h: 300, top: 0, left: 24},
+  pageBox: {w: 700, h: 340, top: 52, left: 60},
+  term: {w: 620, h: 260, top: 104, left: 96},
+  chatBox: {w: 400, h: 380, top: 0, left: null},   // null = pegado a la derecha
 };
 
 const MOVABLE_MIN = {w: 320, h: 160};
@@ -61,7 +63,7 @@ function movableApply(id) {
   const h = Math.min(Math.max(Number(s.h) || Math.min(d.h, vh - minTop - 40), MOVABLE_MIN.h), vh - minTop - 10);
   const defLeft = d.left === null ? vw - w - 24 : d.left;
   const left = Math.min(Math.max(Number(s.left) || defLeft, 0), vw - w);
-  const top = Math.min(Math.max(Number(s.top) || d.top || 80, minTop), vh - h);
+  const top = Math.min(Math.max(Number(s.top) || minTop + (d.top || 0), minTop), vh - h);
   box.style.width = w + 'px';
   box.style.height = h + 'px';
   box.style.left = left + 'px';
@@ -154,6 +156,22 @@ function movableDragSetup(id) {
   if (grip) grip.addEventListener('pointerdown', (e) => { e.stopPropagation(); startDrag(e, 'resize'); });
 }
 
+// traer una ventana al frente: la última que abres o tocas queda arriba.
+// Se lleva la cuenta del orden para que no dependa de z-index sueltos.
+let MOVABLE_STACK = [];
+function movableBringFront(id) {
+  const box = movableBox(id);
+  if (!box) return;
+  MOVABLE_STACK = MOVABLE_STACK.filter(x => x !== id);
+  MOVABLE_STACK.push(id);
+  // las demás ventanas de la sala, aunque no se hayan tocado aún, entran en el orden
+  document.querySelectorAll('.movable').forEach(b => { if (b.id && !MOVABLE_STACK.includes(b.id)) MOVABLE_STACK.unshift(b.id); });
+  MOVABLE_STACK.forEach((x, i) => {
+    const b = movableBox(x);
+    if (b) b.style.zIndex = String(255 + i);
+  });
+}
+
 function movableSetup(id) {
   const box = movableBox(id);
   if (!box) return;
@@ -168,10 +186,7 @@ function movableSetup(id) {
   const head = box.querySelector('.movable-head');
   if (head) movableAddReset(id, head);
   // traer al frente al tocarla
-  box.addEventListener('pointerdown', () => {
-    document.querySelectorAll('.movable').forEach(b => { if (b !== box) b.style.zIndex = '255'; });
-    box.style.zIndex = '270';
-  }, true);
+  box.addEventListener('pointerdown', () => movableBringFront(id), true);
 }
 
 // prepara todos los paneles movibles de la sala (el vídeo ya tiene lo suyo)

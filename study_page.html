@@ -447,7 +447,8 @@
                        100% { box-shadow:0 0 0 10px rgba(217,72,95,0); } }
   .movable { position:fixed !important; z-index:255; border-radius:12px;
              box-shadow:0 14px 38px rgba(0,0,0,.6); background:var(--panel); }
-  .movable-head { cursor:move; user-select:none; touch-action:none; }
+  .movable-head { cursor:move; user-select:none; touch-action:none;
+                  position:sticky; top:0; z-index:5; background:var(--panel); }
   .movable-head:active { cursor:grabbing; }
   .movable.dragging { transition:none; box-shadow:0 18px 44px rgba(0,0,0,.72); }
   .movable-grip { position:absolute; right:0; bottom:0; width:18px; height:18px;
@@ -1312,16 +1313,7 @@ const VIEW_PARTS = [
 
 function viewState(key) {
   const v = localStorage.getItem('krk9_study_view_' + key);
-  if (v !== null) {
-    // Curso y Página no comparten pantalla: si ambos quedaron abiertos de antes,
-    // manda el último que se usó.
-    if ((key === 'course' || key === 'page') && v === '1') {
-      const other = key === 'course' ? 'page' : 'course';
-      const last = localStorage.getItem('krk9_study_cp_last');
-      if (localStorage.getItem('krk9_study_view_' + other) === '1' && last !== key) return false;
-    }
-    return v === '1';
-  }
+  if (v !== null) return v === '1';
   // la ventana del vídeo se abre con su botón, no de entrada
   if (key === 'video') return false;
   // Curso y Página solo de entrada si esa sala tiene algo que enseñar ahí.
@@ -1361,12 +1353,7 @@ function syncRoomActions() {
 function toggleView(key) {
   const on = !viewState(key);
   localStorage.setItem('krk9_study_view_' + key, on ? '1' : '0');
-  // Curso y Página son la misma material en dos formas: nunca a la vez,
-  // así tocar Página jamás trae el texto del curso ni se solapan.
-  if (on && (key === 'course' || key === 'page')) {
-    localStorage.setItem('krk9_study_view_' + (key === 'course' ? 'page' : 'course'), '0');
-    localStorage.setItem('krk9_study_cp_last', key);
-  }
+  // Curso y Página pueden estar abiertos a la vez: se apilan y el que tocas pasa al frente.
   if (on && key === 'terminal') {
     // Terminal muestra SOLO el terminal: la tarjeta de contenido se pliega (su caret queda ⌄)
     localStorage.setItem('krk9_study_view_branches', '1');
@@ -1393,7 +1380,11 @@ function toggleView(key) {
   // aunque la sala no tenga curso ni texto
   if (on && key === 'page') renderCoursePage();
   // al mostrarse, la ventana recupera su tamaño y sitio (pudo medirse estando oculta)
-  if (on && typeof movableSetup === 'function' && (key === 'course' || key === 'page')) movableSetup(key + 'Box');
+  // y pasa al frente: su cabecera nunca queda debajo de otra
+  if (on && typeof movableSetup === 'function' && (key === 'course' || key === 'page')) {
+    movableSetup(key + 'Box');
+    movableBringFront(key + 'Box');
+  }
 }
 
 function applyView() {
