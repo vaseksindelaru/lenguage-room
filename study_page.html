@@ -1385,6 +1385,13 @@ const COURSE_SECS = [
   ['enlaces', 'Enlaces'], ['diagrama', 'Diagrama'], ['dossier', 'Dossier'], ['metodo', 'Método'],
 ];
 
+// En la sala de Python el curso enseña el registro de conceptos de la misma
+// página estudio-cgalpha, no el capítulo entero del libro.
+function courseSecs() {
+  const b = S.room && S.room.branches && S.room.branches[S.branch];
+  return b && b.kind === 'py' ? [['pyconceptos', 'Conceptos de Python']] : COURSE_SECS;
+}
+
 function courseChapters() {
   return (S.data && S.data.chapters || []).map(c => c.id);
 }
@@ -1402,9 +1409,9 @@ function renderCoursePage() {
   const b = S.room && S.room.branches && S.room.branches[S.branch];
   const want = (b && b.chapter) || sel.value || ids[0] || '';
   sel.value = ids.includes(want) ? want : (ids[0] || '');
-  document.getElementById('courseSecs').innerHTML = COURSE_SECS.map(([id, label]) =>
+  document.getElementById('courseSecs').innerHTML = courseSecs().map(([id, label]) =>
     `<button type="button" data-sec="${id}" onclick="courseGo('${id}')">${label}</button>`).join('');
-  courseGo(S.courseSec || 'guia');
+  courseGo(S.courseSec && courseSecs().some(([id]) => id === S.courseSec) ? S.courseSec : courseSecs()[0][0]);
 }
 
 function courseGo(sec) {
