@@ -2095,9 +2095,20 @@ function toggleVideoMore(ev) {
   const menu = document.getElementById('videoMoreMenu');
   const btn = document.getElementById('videoMoreBtn');
   const open = menu.hidden;
-  menu.hidden = !open;
-  btn.setAttribute('aria-expanded', String(open));
-  if (open) { renderCCMenu(); applySpeed(); }
+  if (open) {
+    // se abre hacia donde quepa: arriba si hay sitio, si no hacia abajo
+    const r = btn.getBoundingClientRect();
+    menu.classList.remove('up');
+    menu.hidden = false;
+    const mh = menu.getBoundingClientRect().height;
+    menu.classList.toggle('up', r.top >= mh + 8);
+    renderCCMenu();
+    applySpeed();
+    btn.setAttribute('aria-expanded', 'true');
+    return;
+  }
+  menu.hidden = true;
+  btn.setAttribute('aria-expanded', 'false');
 }
 
 function renderCCMenu() {
