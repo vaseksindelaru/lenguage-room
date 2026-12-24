@@ -10,6 +10,7 @@ Estado en ~/.english-bot/radio.json. Nunca descarga el audio de las canciones.
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -47,6 +48,13 @@ def load() -> Dict[str, Any]:
 
 def save(state: Dict[str, Any]) -> None:
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    # Antes de sobrescribir se guarda copia de lo anterior: si algo sale mal
+    # (una prueba, un error) siempre hay de dónde recuperar.
+    if STATE_FILE.exists():
+        try:
+            shutil.copyfile(STATE_FILE, STATE_FILE.with_suffix(".json.bak"))
+        except OSError:
+            pass
     tmp = STATE_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(STATE_FILE)
