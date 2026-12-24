@@ -190,21 +190,34 @@
   .video-list .vdel:hover { color:#f2a5b0; }
   .video-list .vempty { color:var(--dim); font-size:.72rem; padding:8px; }
   .video-main { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; min-height:0; }
-  /* barra del vídeo: dentro de la imagen, con botones redondos; se esconde al reproducir */
-  .video-player-tools { position:absolute; left:0; right:0; bottom:44px; z-index:3;
-                        display:flex; align-items:center; justify-content:center; gap:10px;
-                        padding:8px 10px; background:linear-gradient(transparent, rgba(0,0,0,.66) 35%, rgba(0,0,0,.8));
+  /* barra del vídeo dentro de la imagen: progreso arriba y botones agrupados; se esconde al reproducir */
+  .video-player-tools { position:absolute; left:0; right:0; bottom:0; z-index:3;
+                        display:flex; flex-direction:column; gap:4px;
+                        padding:0 10px 8px; background:linear-gradient(transparent, rgba(0,0,0,.55) 28%, rgba(0,0,0,.85));
                         transition:opacity .25s ease; }
   .video-panel.playing .video-player-tools { opacity:0; pointer-events:none; }
   .video-panel.playing .video-player-tools .more-menu { display:none; }
-  .video-player-tools > button, .video-player-tools .more-wrap > button {
+  /* progreso: se puede pulsar y arrastrar */
+  .vp-progress { position:relative; height:14px; display:flex; align-items:center; cursor:pointer; }
+  .vp-progress::before { content:''; position:absolute; left:0; right:0; height:4px; border-radius:2px; background:rgba(255,255,255,.22); }
+  .vp-buffer, .vp-played { position:absolute; left:0; height:4px; border-radius:2px; }
+  .vp-buffer { background:rgba(255,255,255,.34); }
+  .vp-played { background:#5865f2; }
+  .vp-knob { position:absolute; width:11px; height:11px; border-radius:50%; background:#fff;
+             box-shadow:0 1px 4px rgba(0,0,0,.6); transform:translateX(-50%); left:0; opacity:0; transition:opacity .15s; }
+  .vp-progress:hover .vp-knob, .vp-progress.dragging .vp-knob { opacity:1; }
+  .vp-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .vp-group { display:flex; align-items:center; gap:2px; }
+  .vp-time { font-size:.72rem; color:rgba(255,255,255,.85); font-variant-numeric:tabular-nums;
+             margin-left:6px; text-shadow:0 1px 2px rgba(0,0,0,.8); }
+  .video-player-tools .vp-group > button, .video-player-tools .more-wrap > button {
                                width:30px; height:30px; border-radius:0; display:inline-flex; align-items:center; justify-content:center;
                                background:none; color:#fff; border:0;
                                font-size:1.05rem; cursor:pointer; padding:0;
                                text-shadow:0 1px 3px rgba(0,0,0,.85);
                                transition:opacity .15s ease, transform .15s ease; }
-  .video-player-tools > button:hover, .video-player-tools .more-wrap > button:hover { opacity:.7; transform:scale(1.12); }
-  .video-player-tools .more-wrap { position:relative; }
+  .video-player-tools .vp-group > button:hover, .video-player-tools .more-wrap > button:hover { opacity:.7; transform:scale(1.12); }
+  .video-player-tools .more-wrap { position:relative; display:inline-flex; }
   .more-menu.up { top:auto; bottom:calc(100% + 6px); }
   .video-stage { background:#000; display:flex; align-items:center; justify-content:center;
                  padding:0; flex:1 1 auto; min-height:0; position:relative; }
@@ -574,36 +587,49 @@
             <style id="videoCCStyle"></style>
             <style id="videoCCFs"></style>
             <div class="video-cc" id="videoCC" hidden></div>
-            <!-- los botones van dentro de la imagen; se esconden al reproducir y vuelven al parar o al mover el ratón -->
+            <!-- barra del reproductor: progreso arriba, tiempos y botones agrupados; se esconde al reproducir -->
             <div class="video-player-tools" id="videoPlayerTools">
-              <button type="button" id="vpPlayBtn" onclick="vpToggle()" title="Empezar o parar">▶</button>
-              <button type="button" id="vpMuteBtn" onclick="vpMute()" title="Silenciar">🔊</button>
-              <span class="more-wrap">
-                <button type="button" id="videoMoreBtn" onclick="toggleVideoMore(event)" title="Más opciones del vídeo" aria-expanded="false" aria-haspopup="true">⋮</button>
-                <div class="more-menu up" id="videoMoreMenu" hidden>
-                  <button type="button" class="mrow" id="videoCCBtn" onclick="toggleVideoCC()" title="Mostrar u ocultar los subtítulos" aria-expanded="false"><span class="micon">💬</span><span class="mlabel">Subtítulos</span><span class="mcc">CC</span></button>
-                  <div class="more-row" id="videoCCSizeRow">
-                    <span class="mlabel">Tamaño del texto</span>
-                    <span class="stepper">
-                      <button type="button" id="videoCCMinus" onclick="ccSize(-1)" title="Subtítulos más pequeños">A−</button>
-                      <span class="cc-val" id="videoCCVal">20</span>
-                      <button type="button" id="videoCCPlus" onclick="ccSize(1)" title="Subtítulos más grandes">A+</button>
-                    </span>
-                  </div>
-                  <div class="more-row" id="videoSpeedRow">
-                    <span class="mlabel">Velocidad</span>
-                    <span class="stepper">
-                      <button type="button" onclick="videoSpeed(-1)" title="Más lento">‹</button>
-                      <span class="cc-val" id="videoSpeedVal">1×</span>
-                      <button type="button" onclick="videoSpeed(1)" title="Más rápido">›</button>
-                    </span>
-                  </div>
+              <div class="vp-progress" id="vpProgress" role="slider" tabindex="0" aria-label="Progreso del vídeo"
+                   aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <span class="vp-buffer" id="vpBuffer"></span>
+                <span class="vp-played" id="vpPlayed"></span>
+                <span class="vp-knob" id="vpKnob"></span>
+              </div>
+              <div class="vp-row">
+                <div class="vp-group left">
+                  <button type="button" id="vpPlayBtn" onclick="vpToggle()" title="Empezar o parar">▶</button>
+                  <button type="button" id="vpMuteBtn" onclick="vpMute()" title="Silenciar">🔊</button>
+                  <span class="vp-time" id="vpTime">0:00 / 0:00</span>
                 </div>
-              </span>
-              <button type="button" id="vpFsBtn" onclick="vpFullscreen()" title="Pantalla completa">⛶</button>
-              <button type="button" id="videoListBtn" onclick="toggleVideoList()" title="Mostrar u ocultar la lista de vídeos" aria-expanded="true">🎬</button>
-              <button type="button" id="videoDragHint" onclick="videoReset()" title="Arrastra la imagen para mover la ventana; aquí vuelve a su sitio">⟲</button>
-              <button type="button" onclick="videoClose()" id="videoHideBtn" title="Cerrar el vídeo">✕</button>
+                <div class="vp-group right">
+                  <span class="more-wrap">
+                    <button type="button" id="videoMoreBtn" onclick="toggleVideoMore(event)" title="Más opciones del vídeo" aria-expanded="false" aria-haspopup="true">⋮</button>
+                    <div class="more-menu up" id="videoMoreMenu" hidden>
+                      <button type="button" class="mrow" id="videoCCBtn" onclick="toggleVideoCC()" title="Mostrar u ocultar los subtítulos" aria-expanded="false"><span class="micon">💬</span><span class="mlabel">Subtítulos</span><span class="mcc">CC</span></button>
+                      <div class="more-row" id="videoCCSizeRow">
+                        <span class="mlabel">Tamaño del texto</span>
+                        <span class="stepper">
+                          <button type="button" id="videoCCMinus" onclick="ccSize(-1)" title="Subtítulos más pequeños">A−</button>
+                          <span class="cc-val" id="videoCCVal">20</span>
+                          <button type="button" id="videoCCPlus" onclick="ccSize(1)" title="Subtítulos más grandes">A+</button>
+                        </span>
+                      </div>
+                      <div class="more-row" id="videoSpeedRow">
+                        <span class="mlabel">Velocidad</span>
+                        <span class="stepper">
+                          <button type="button" onclick="videoSpeed(-1)" title="Más lento">‹</button>
+                          <span class="cc-val" id="videoSpeedVal">1×</span>
+                          <button type="button" onclick="videoSpeed(1)" title="Más rápido">›</button>
+                        </span>
+                      </div>
+                    </div>
+                  </span>
+                  <button type="button" id="vpFsBtn" onclick="vpFullscreen()" title="Pantalla completa">⛶</button>
+                  <button type="button" id="videoListBtn" onclick="toggleVideoList()" title="Mostrar u ocultar la lista de vídeos" aria-expanded="true">🎬</button>
+                  <button type="button" id="videoDragHint" onclick="videoReset()" title="Arrastra la imagen para mover la ventana; aquí vuelve a su sitio">⟲</button>
+                  <button type="button" onclick="videoClose()" id="videoHideBtn" title="Cerrar el vídeo">✕</button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -2375,6 +2401,64 @@ function videoExitFullscreen() {
   v.addEventListener('pause', syncPlayerBar);
   v.addEventListener('volumechange', syncPlayerBar);
   syncPlayerBar();
+})();
+
+// --- progreso del vídeo: barra propia con tiempo, zona cargada y salto al pulsar o arrastrar ---
+function fmtTime(s) {
+  s = Math.max(0, Math.floor(Number(s) || 0));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  const pad = n => String(n).padStart(2, '0');
+  return (h ? h + ':' + pad(m) : m) + ':' + pad(sec);
+}
+
+function paintProgress() {
+  const v = document.getElementById('lessonVideo');
+  const bar = document.getElementById('vpProgress');
+  if (!v || !bar) return;
+  const dur = isFinite(v.duration) ? v.duration : 0;
+  const pct = dur ? Math.min(100, (v.currentTime / dur) * 100) : 0;
+  const played = document.getElementById('vpPlayed');
+  const knob = document.getElementById('vpKnob');
+  const buf = document.getElementById('vpBuffer');
+  if (played) played.style.width = pct + '%';
+  if (knob) knob.style.left = pct + '%';
+  if (buf) {
+    let end = 0;
+    try { if (v.buffered.length) end = v.buffered.end(v.buffered.length - 1); } catch (e) {}
+    buf.style.width = dur ? Math.min(100, (end / dur) * 100) + '%' : '0%';
+  }
+  const time = document.getElementById('vpTime');
+  if (time) time.textContent = fmtTime(v.currentTime) + ' / ' + fmtTime(dur);
+  bar.setAttribute('aria-valuenow', String(Math.round(pct)));
+}
+
+(function watchProgress() {
+  const v = document.getElementById('lessonVideo');
+  const bar = document.getElementById('vpProgress');
+  if (!v || !bar) return;
+  ['timeupdate', 'loadedmetadata', 'durationchange', 'progress', 'seeked', 'play', 'pause'].forEach(ev =>
+    v.addEventListener(ev, paintProgress));
+  const seekTo = (e) => {
+    const r = bar.getBoundingClientRect();
+    const x = Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1);
+    if (isFinite(v.duration) && v.duration) v.currentTime = x * v.duration;
+    paintProgress();
+  };
+  bar.addEventListener('pointerdown', (e) => {
+    bar.classList.add('dragging');
+    bar.setPointerCapture(e.pointerId);
+    seekTo(e);
+  });
+  bar.addEventListener('pointermove', (e) => { if (bar.classList.contains('dragging')) seekTo(e); });
+  bar.addEventListener('pointerup', (e) => { bar.classList.remove('dragging'); try { bar.releasePointerCapture(e.pointerId); } catch (err) {} });
+  // teclado: flechas 5 s, Inicio y Fin
+  bar.addEventListener('keydown', (e) => {
+    const step = e.key === 'ArrowRight' ? 5 : e.key === 'ArrowLeft' ? -5 : 0;
+    if (step) { e.preventDefault(); v.currentTime = Math.max(0, Math.min((v.duration || 0), v.currentTime + step)); paintProgress(); }
+    if (e.key === 'Home') { e.preventDefault(); v.currentTime = 0; paintProgress(); }
+    if (e.key === 'End' && isFinite(v.duration)) { e.preventDefault(); v.currentTime = v.duration - 1; paintProgress(); }
+  });
+  paintProgress();
 })();
 
 function openCourseChapter(id) {
