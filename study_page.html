@@ -544,7 +544,7 @@
         </aside>
         <div class="video-main">
           <div class="video-stage" id="videoStage">
-            <video id="lessonVideo" controls preload="metadata" playsinline crossorigin="anonymous"></video>
+            <video id="lessonVideo" controls controlsList="nofullscreen" preload="metadata" playsinline crossorigin="anonymous"></video>
             <div class="video-cc" id="videoCC" hidden></div>
           </div>
           <div class="video-note muted" id="videoNote"></div>
@@ -2110,6 +2110,37 @@ function saveVideoPos() {
   if (!v || !v.getAttribute('src') || !isFinite(v.currentTime) || v.currentTime < 2) return;
   try { localStorage.setItem(videoPosKey(), String(Math.floor(v.currentTime))); } catch (e) {}
 }
+
+let _pendingWinFs = false;
+(function watchFullscreen() {
+  // si el vídeo entra en pantalla completa (botón nativo, doble clic…), los subtítulos
+  // van en una capa encima y quedarían fuera: se sale y se expande la ventana entera
+  const v = document.getElementById('lessonVideo');
+  const box = document.getElementById('videoBox');
+  const btn = document.getElementById('videoFs');
+  v.addEventListener('dblclick', () => videoFullscreen(btn));
+  document.addEventListener('fullscreenchange', () => {
+    if (document.fullscreenElement === v) {
+      _pendingWinFs = true;
+      document.exitFullscreen().catch(() => {});
+      return;
+    }
+    if (document.fullscreenElement) return;
+    if (_pendingWinFs) {
+      _pendingWinFs = false;
+      box.classList.add('fs-open');
+      if (btn) { btn.textContent = '✕'; btn.title = 'Volver a la ventana'; }
+      return;
+    }
+    if (box.classList.contains('fs-open') && btn && btn.textContent === '✕') {
+      // se salió (Esc) de la pantalla completa: la ventana vuelve a su sitio
+      box.classList.remove('fs-open');
+      btn.textContent = '⛶';
+      btn.title = 'Expandir el vídeo';
+      videoApplyWin();
+    }
+  });
+})();
 
 function videoFullscreen(btn) {
   const box = document.getElementById('videoBox');
