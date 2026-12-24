@@ -571,6 +571,12 @@
                   <span class="cc-val" id="videoCCVal">20</span>
                   <button type="button" id="videoCCPlus" onclick="ccSize(1)" title="Subtítulos más grandes">A+</button>
                 </div>
+                <div class="more-row" id="videoSpeedRow">
+                  <span>Velocidad</span>
+                  <button type="button" onclick="videoSpeed(-1)" title="Más lento">‹</button>
+                  <span class="cc-val" id="videoSpeedVal">1×</span>
+                  <button type="button" onclick="videoSpeed(1)" title="Más rápido">›</button>
+                </div>
               </div>
             </span>
             <button type="button" id="vpFsBtn" onclick="vpFullscreen()" title="Pantalla completa">⛶</button>
@@ -2091,7 +2097,7 @@ function toggleVideoMore(ev) {
   const open = menu.hidden;
   menu.hidden = !open;
   btn.setAttribute('aria-expanded', String(open));
-  if (open) renderCCMenu();
+  if (open) { renderCCMenu(); applySpeed(); }
 }
 
 function renderCCMenu() {
@@ -2111,6 +2117,28 @@ document.addEventListener('click', (e) => {
 });
 
 function ccSizeState() { return Number(localStorage.getItem('krk9_study_cc_size')) || 20; }
+
+// velocidad de reproducción (0,5× a 2×), se recuerda
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+
+function speedState() {
+  const s = Number(localStorage.getItem('krk9_study_vspeed')) || 1;
+  return SPEEDS.includes(s) ? s : 1;
+}
+
+function videoSpeed(dir) {
+  const i = SPEEDS.indexOf(speedState());
+  const next = SPEEDS[Math.min(Math.max(i + dir, 0), SPEEDS.length - 1)];
+  try { localStorage.setItem('krk9_study_vspeed', String(next)); } catch (e) {}
+  applySpeed();
+}
+
+function applySpeed() {
+  const v = document.getElementById('lessonVideo');
+  if (v) v.playbackRate = speedState();
+  const val = document.getElementById('videoSpeedVal');
+  if (val) val.textContent = speedState() + '×';
+}
 
 function ccSize(dir) {
   const next = Math.min(Math.max(ccSizeState() + dir * 3, 12), 44);
@@ -2160,6 +2188,7 @@ function paintCC() {
   v.addEventListener('loadedmetadata', () => {
     if (v._seek > 0 && v._seek < v.duration - 3) v.currentTime = v._seek;
     v._seek = 0;
+    v.playbackRate = speedState();
     paintCC();
   });
   v.addEventListener('timeupdate', saveVideoPos);
