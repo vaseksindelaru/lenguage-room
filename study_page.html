@@ -112,6 +112,8 @@
   .video-panel.hidden { display:none; }
   .video-head { cursor:grab; user-select:none; touch-action:none; flex:0 0 auto; }
   .video-head:active { cursor:grabbing; }
+  #videoCCBtn[aria-expanded="true"] { background:#5865f2; border-color:#5865f2; color:#fff; }
+  #videoCCBtn:disabled { opacity:.4; cursor:default; }
   .video-panel.dragging { transition:none; box-shadow:0 18px 44px rgba(0,0,0,.7); }
   .video-panel.list-off .video-list { display:none; }
   .video-title { font-size:.86rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -2000,12 +2002,18 @@ function toggleVideoCC() {
   const v = document.getElementById('lessonVideo');
   const cc = document.getElementById('videoCC');
   const btn = document.getElementById('videoCCBtn');
-  if (!(v._cues || []).length) { cc.hidden = true; return; }
+  if (btn.disabled) return;
+  if (!(v._cues || []).length) {
+    // aún no llegó la pista (o el vídeo no tiene): avisa en vez de no hacer nada
+    cc.hidden = true;
+    btn.title = v.error ? 'No se pudo cargar el vídeo' : 'Cargando subtítulos… espera a que cargue el vídeo';
+    return;
+  }
   const on = cc.hidden;   // si estaba oculto, ahora se muestra
   cc.hidden = !on;
   btn.setAttribute('aria-expanded', String(on));
   btn.title = on ? 'Ocultar los subtítulos' : 'Mostrar los subtítulos';
-  if (on) paintCC(); else cc.innerHTML = '';
+  if (on) { v._cueIdx = -1; paintCC(); } else cc.innerHTML = '';
 }
 
 function cleanCue(text) {
