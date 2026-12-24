@@ -331,6 +331,54 @@ async def study_prompt_default_handler(request):
     return web.json_response({"ok": True, "prompt": _SYSTEM})
 
 
+def _chapter_text(chapter: str, kind: str) -> str:
+    """El material real del capítulo, en texto: el capítulo del libro y, para
+    Python, también el registro de conceptos que está dentro de estudio.html."""
+    if not _CHAPTER.match(chapter or ""):
+        return ""
+    out = []
+    dossier = DOSSIERS / chapter
+    guia = dossier / "GUIA.md"
+    if guia.exists():
+        out.append(f"# Capítulo {chapter}\n\n" + guia.read_text(errors="ignore").strip())
+    if kind == "py":
+        py = dossier / "python.md"
+        if py.exists():
+            out.append("\n\n# Python del capítulo\n\n" + py.read_text(errors="ignore").strip())
+        if CONCEPTOS.exists():
+            out.append("\n\n# Registro de conceptos de Python\n\n" + CONCEPTOS.read_text(errors="ignore").strip())
+    else:
+        notas = dossier / "notas.md"
+        if notas.exists():
+            out.append("\n\n# Notas\n\n" + notas.read_text(errors="ignore").strip())
+    return "\n".join(out)
+
+
+async def study_material_handler(request):
+    """GET /api/study/material?chapter=NN.N&kind=cg|py → {ok, material, title}
+
+    El material de cgalpha y python es estudio-cgalpha: el estudio.html de cada
+    capítulo (que trae el curso de Python dentro). Aquí se ofrece como texto para
+    leerlo, escucharlo y expandirlo en el panel del curso de la sala.
+    """
+    chapter = (request.query.get("chapter") or "").strip()
+    kind = (request.query.get("kind") or "cg").strip()
+    if not chapter:
+        return web.json_response({"ok": False, "error": "chapter requerido"}, status=400)
+    if not (DOSSIERS / chapter / "estudio.html").exists():
+        return web.json_response({"ok": False, "error": f"No hay estudio.html del capítulo {chapter}"}, status=404)
+    material = _chapter_text(chapter, kind)
+    title = f"Capítulo {chapter}"
+    try:
+        head = (DOSSIERS / chapter / "estudio.html").read_text(errors="ignore")[:4000]
+        m = re.search(r"<title>(.*?)</title>", head, re.S)
+        if m and m.group(1).strip():
+            title = html_lib.unescape(m.group(1).strip())
+    except OSError:
+        pass
+    return web.json_response({"ok": True, "chapter": chapter, "title": title, "material": material})
+
+
 async def study_chat_handler(request):
     """POST → respuesta del asistente, con memoria: la conversación se guarda en la sala.
 
@@ -1063,6 +1111,7 @@ def register_study_routes(app):
     app.router.add_get("/studying-room/new", study_create_page_handler)
     app.router.add_get("/api/study/data", study_data_handler)
     app.router.add_get("/api/study/prompt", study_prompt_default_handler)
+    app.router.add_get("/api/study/material", study_material_handler)
     app.router.add_get("/api/study/rooms", study_rooms_get_handler)
     app.router.add_get("/api/study/rooms/{room_id}", study_room_handler)
     app.router.add_post("/api/study/rooms", study_rooms_create_handler)

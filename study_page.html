@@ -783,7 +783,10 @@ function roomMaterial(room) {
   if (!room) return '';
   if (room.material) return room.material;
   const c = (room.branches || []).find(b => b.kind === 'custom' && b.material);
-  return c ? c.material : '';
+  if (c) return c.material;
+  // Capítulo abierto en esta sala: el material de estudio-cgalpha de ese capítulo.
+  if (S.chapterMaterial && S.chapterMaterial.id === S.chapter) return S.chapterMaterial.material;
+  return '';
 }
 
 // ---------------------------------------------------------------- INICIO
@@ -1534,6 +1537,23 @@ function openChapter(i, id) {
   box.classList.remove('hidden');
   document.getElementById('frame' + i).src = `/studying-room/chapter/${encodeURIComponent(id)}/estudio.html#capitulo`;
   updateCtx();
+  // El material del capítulo también se lee en el panel del curso (texto, voz y
+  // Expandir): es estudio-cgalpha, con el curso de Python dentro.
+  loadChapterMaterial(i, id);
+}
+
+async function loadChapterMaterial(i, id) {
+  const kind = S.room && S.room.branches && S.room.branches[i] ? S.room.branches[i].kind : 'cg';
+  try {
+    const j = await (await fetch(`/api/study/material?chapter=${encodeURIComponent(id)}&kind=${kind}`)).json();
+    if (!j.ok || !j.material) return;
+    S.chapterMaterial = {id, title: j.title, material: j.material};
+    renderCourse(S.room);
+    const box = document.getElementById('courseBox');
+    box.classList.remove('hidden', 'hide-box');
+    if (document.getElementById('courseBody').classList.contains('hidden')) toggleCourse();
+    if (document.getElementById('courseText').hidden) toggleCourseText(document.getElementById('materialToggle'));
+  } catch (e) { /* sin material: la sala sigue funcionando */ }
 }
 
 // --- Python: conceptos
