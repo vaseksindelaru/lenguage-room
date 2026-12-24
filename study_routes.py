@@ -332,8 +332,7 @@ async def study_prompt_default_handler(request):
 
 
 def _chapter_text(chapter: str, kind: str) -> str:
-    """El material real del capítulo, en texto: el capítulo del libro y, para
-    Python, también el registro de conceptos que está dentro de estudio.html."""
+    """Texto de un capítulo para el asistente: la GUÍA y, para Python, python.md."""
     if not _CHAPTER.match(chapter or ""):
         return ""
     out = []
@@ -345,8 +344,6 @@ def _chapter_text(chapter: str, kind: str) -> str:
         py = dossier / "python.md"
         if py.exists():
             out.append("\n\n# Python del capítulo\n\n" + py.read_text(errors="ignore").strip())
-        if CONCEPTOS.exists():
-            out.append("\n\n# Registro de conceptos de Python\n\n" + CONCEPTOS.read_text(errors="ignore").strip())
     else:
         notas = dossier / "notas.md"
         if notas.exists():
@@ -355,28 +352,79 @@ def _chapter_text(chapter: str, kind: str) -> str:
 
 
 async def study_material_handler(request):
-    """GET /api/study/material?chapter=NN.N&kind=cg|py → {ok, material, title}
+    """GET /api/study/material?chapter=NN.N&kind=cg|py → {ok, title, sections}
 
     El material de cgalpha y python es estudio-cgalpha: el estudio.html de cada
-    capítulo (que trae el curso de Python dentro). Aquí se ofrece como texto para
-    leerlo, escucharlo y expandirlo en el panel del curso de la sala.
+    capítulo (que trae el curso de Python dentro). Aquí se ofrecen sus secciones
+    como texto para leerlas, escucharlas y expandirlas en el panel del curso.
     """
     chapter = (request.query.get("chapter") or "").strip()
     kind = (request.query.get("kind") or "cg").strip()
     if not chapter:
         return web.json_response({"ok": False, "error": "chapter requerido"}, status=400)
-    if not (DOSSIERS / chapter / "estudio.html").exists():
+    src = DOSSIERS / chapter / "estudio.html"
+    if not src.exists():
         return web.json_response({"ok": False, "error": f"No hay estudio.html del capítulo {chapter}"}, status=404)
-    material = _chapter_text(chapter, kind)
-    title = f"Capítulo {chapter}"
     try:
-        head = (DOSSIERS / chapter / "estudio.html").read_text(errors="ignore")[:4000]
-        m = re.search(r"<title>(.*?)</title>", head, re.S)
-        if m and m.group(1).strip():
-            title = html_lib.unescape(m.group(1).strip())
+        page = src.read_text(errors="ignore")
     except OSError:
-        pass
-    return web.json_response({"ok": True, "chapter": chapter, "title": title, "material": material})
+        return web.json_response({"ok": False, "error": "No se pudo leer estudio.html"}, status=500)
+    sections = _page_sections(page)
+    title = chapter
+    m = re.search(r"<title>(.*?)</title>", page[:4000], re.S)
+    if m and m.group(1).strip():
+        title = html_lib.unescape(m.group(1).strip())
+    return web.json_response({"ok": True, "chapter": chapter, "title": title, "sections": sections})
+
+
+def _page_sections(page: str) -> List[Dict[str, str]]:
+    """Las secciones de estudio.html como texto, con su título (sin navegación ni botones).
+
+    Python es la sección pyconceptos: el registro de conceptos entero, tal como lo
+    escribió el libro, no una ficha resumida.
+    """
+    out = []
+    for m in re.finditer(r'<section id="(\w+)">(.*?)</section>', page, re.S):
+        sid, body = m.group(1), m.group(2)
+        body = re.sub(r"<button\b.*?</button>", "", body, flags=re.S)
+        h = re.search(r"<h2[^>]*>(.*?)</h2>", body, re.S)
+        label = _html_text(h.group(1)) if h else sid
+        if sid == "pyconceptos":
+            label = "Python · registro de conceptos"
+        text = _html_text(body)
+        if text.strip():
+            out.append({"id": sid, "label": label, "text": text})
+    return out
+
+
+def _html_text(fragment: str) -> str:
+    """HTML → texto de lectura: conserva párrafos, títulos, listas y bloques de código."""
+    s = fragment
+    s = re.sub(r"<style\b.*?</style>", "", s, flags=re.S)
+    s = re.sub(r"<script\b.*?</script>", "", s, flags=re.S)
+    # código: el bloque entero como fence, con su lenguaje si se conoce
+    s = re.sub(r'<div class="sourceCode"[^>]*>(.*?)</div>\s*</div>',
+               lambda m: "\n```python\n" + html_lib.unescape(re.sub(r"<[^>]+>", "", m.group(1))) + "\n```\n",
+               s, flags=re.S)
+    s = re.sub(r"<pre[^>]*>(.*?)</pre>",
+               lambda m: "\n```\n" + html_lib.unescape(re.sub(r"<[^>]+>", "", m.group(1))) + "\n```\n",
+               s, flags=re.S)
+    s = re.sub(r"<h1[^>]*>", "\n# ", s)
+    s = re.sub(r"<h2[^>]*>", "\n## ", s)
+    s = re.sub(r"<h3[^>]*>", "\n### ", s)
+    s = re.sub(r"<h4[^>]*>", "\n#### ", s)
+    s = re.sub(r"</h[1-4]>", "\n", s)
+    s = re.sub(r"<li[^>]*>", "\n- ", s)
+    s = re.sub(r"<tr[^>]*>", "\n| ", s)
+    s = re.sub(r"</t[dh]>", " | ", s)
+    s = re.sub(r"<p[^>]*>", "\n\n", s)
+    s = re.sub(r"<br\s*/?>", "\n", s)
+    s = re.sub(r"<(blockquote|details|summary)[^>]*>", "\n", s)
+    s = re.sub(r"<[^>]+>", "", s)
+    s = html_lib.unescape(s)
+    s = re.sub(r"[ \t]+\n", "\n", s)
+    s = re.sub(r"\n{3,}", "\n\n", s)
+    return s.strip()
 
 
 async def study_chat_handler(request):

@@ -73,7 +73,19 @@
   .course-head .bar { flex:1; min-width:120px; height:7px; border-radius:99px; background:var(--panel2); overflow:hidden; }
   .course-head .bar i { display:block; height:100%; background:var(--green); width:0; }
   .course-body { margin-top:10px; }
-  .course-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .course-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  /* el curso es la propia página estudio-cgalpha dentro de la sala */
+  .course-page-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0 0 8px; }
+  .course-chapter { background:#0b0e14; color:var(--txt); border:1px solid var(--line);
+                    border-radius:8px; padding:6px 10px; font-size:.85rem; max-width:290px; }
+  .course-secs { display:flex; gap:6px; flex-wrap:wrap; }
+  .course-secs button { background:#0b0e14; color:var(--dim); border:1px solid var(--line);
+                        border-radius:999px; padding:4px 11px; font-size:.78rem; cursor:pointer; }
+  .course-secs button:hover { color:#fff; border-color:#3a4358; }
+  .course-secs button.on { color:#fff; background:#1c2333; border-color:#5865f2; }
+  .course-page { border:1px solid var(--line); border-radius:10px; overflow:hidden;
+                 background:#000; height:min(62vh, 620px); }
+  .course-page iframe { width:100%; height:100%; border:0; display:block; background:#000; }
   /* lectura agradable del texto del curso: la paleta de estudio-cgalpha
      (azul para secciones, verde para conceptos, código con colores reales) */
   .course-text { margin-top:10px; max-height:40vh; overflow:auto; background:#0a0a0a;
@@ -359,6 +371,11 @@
         <button class="fold" data-fold="courseBox" onclick="foldBox('courseBox', this)" aria-expanded="true" title="Ocultar el curso">⌃</button>
       </div>
       <div class="course-body hidden" id="courseBody">
+        <div class="course-page-bar">
+          <select id="courseChapterSel" class="course-chapter" onchange="openCourseChapter(this.value)" title="Capítulo del libro"></select>
+          <div class="course-secs" id="courseSecs"></div>
+        </div>
+        <div class="course-page" id="coursePage"><iframe id="courseFrame" title="estudio-cgalpha"></iframe></div>
         <div class="course-actions">
           <button class="bar-btn" onclick="toggleCourseText(this)" id="materialToggle">📖 Texto original</button>
           <button class="bar-btn" onclick="toggleCourseTasks(this)" id="tasksToggle">📝 Tareas</button>
@@ -802,8 +819,14 @@ function roomMaterial(room) {
   if (room.material) return room.material;
   const c = (room.branches || []).find(b => b.kind === 'custom' && b.material);
   if (c) return c.material;
-  // Capítulo abierto en esta sala: el material de estudio-cgalpha de ese capítulo.
-  if (S.chapterMaterial && S.chapterMaterial.id === S.chapter) return S.chapterMaterial.material;
+  // estudio-cgalpha del capítulo abierto: en cgalpha el curso (todo menos
+  // Python); en python, el registro de conceptos de Python.
+  if (S.chapterMaterial && S.chapterMaterial.id === S.chapter) {
+    const kind = (room.branches || [])[S.branch] ? room.branches[S.branch].kind : 'cg';
+    const secs = S.chapterMaterial.sections || [];
+    const chosen = secs.filter(s => kind === 'py' ? s.id === 'pyconceptos' : s.id !== 'pyconceptos');
+    return chosen.map(s => `## ${s.label}\n\n${s.text}`).join('\n\n');
+  }
   return '';
 }
 
@@ -1354,6 +1377,63 @@ function mdToHtml(src) {
   return out.join('\n');
 }
 
+// El curso ES la página estudio-cgalpha: se incrusta tal cual dentro de la sala,
+// con un selector de capítulo y accesos a sus secciones. Python va aparte, en su
+// propia rama (el registro de conceptos que vive dentro de estudio.html).
+const COURSE_SECS = [
+  ['guia', 'Guía'], ['capitulo', 'Capítulo'], ['extractos', 'Extractos'],
+  ['enlaces', 'Enlaces'], ['diagrama', 'Diagrama'], ['dossier', 'Dossier'], ['metodo', 'Método'],
+];
+
+function courseChapters() {
+  return (S.data && S.data.chapters || []).map(c => c.id);
+}
+
+function courseChapter() {
+  const sel = document.getElementById('courseChapterSel');
+  return sel && sel.value || (courseChapters()[0] || '');
+}
+
+function renderCoursePage() {
+  const sel = document.getElementById('courseChapterSel');
+  const ids = courseChapters();
+  sel.innerHTML = ids.map(id => `<option value="${esc(id)}">${esc(id)}</option>`).join('');
+  // El capítulo de la rama manda; si no hay, el último que se estaba viendo.
+  const b = S.room && S.room.branches && S.room.branches[S.branch];
+  const want = (b && b.chapter) || sel.value || ids[0] || '';
+  sel.value = ids.includes(want) ? want : (ids[0] || '');
+  document.getElementById('courseSecs').innerHTML = COURSE_SECS.map(([id, label]) =>
+    `<button type="button" data-sec="${id}" onclick="courseGo('${id}')">${label}</button>`).join('');
+  courseGo(S.courseSec || 'guia');
+}
+
+function courseGo(sec) {
+  const ch = courseChapter();
+  if (!ch) return;
+  S.courseSec = sec;
+  const frame = document.getElementById('courseFrame');
+  const base = `/studying-room/chapter/${encodeURIComponent(ch)}/estudio.html`;
+  const cur = (frame.getAttribute('src') || '').split('#')[0];
+  if (cur !== base) {
+    frame.src = base + '#' + sec;
+  } else {
+    // mismo capítulo: solo salta a la sección, sin recargar la página
+    try {
+      const el = frame.contentDocument.getElementById(sec);
+      if (el) el.scrollIntoView({block: 'start'}); else frame.contentWindow.location.hash = sec;
+    } catch (e) { frame.src = base + '#' + sec; }
+  }
+  document.querySelectorAll('#courseSecs button').forEach(b => b.classList.toggle('on', b.dataset.sec === sec));
+  S.chapter = ch;
+  updateCtx();
+}
+
+function openCourseChapter(id) {
+  document.getElementById('courseChapterSel').value = id;
+  courseGo('guia');
+  loadChapterMaterial(0, id);
+}
+
 function renderCourse(room) {
   const box = document.getElementById('courseBox');
   const steps = room.steps || [];
@@ -1361,6 +1441,7 @@ function renderCourse(room) {
   // La tarjeta también existe sin pasos si hay material: el texto es parte del curso.
   box.classList.toggle('hidden', !steps.length && !material.trim());
   if (!steps.length && !material.trim()) return;
+  renderCoursePage();
   const done = steps.filter(s => (room.done || []).includes(s));
   document.getElementById('courseProg').textContent = `${done.length}/${steps.length}`;
   document.getElementById('courseProgInline').textContent = `${done.length}/${steps.length} pasos`;
@@ -1522,8 +1603,8 @@ function branchHtml(b, i) {
     return `<div class="card" id="card${i}">
       <div class="card-head"><h2>Capítulo del libro</h2>
         <span style="display:flex;gap:6px;align-items:center;">${listen}${fold('card' + i)}</span></div>
+      <p class="muted" style="margin:0 0 8px;">Al abrir un capítulo se muestra entero en el curso de arriba, con su página original.</p>
       <div id="chList${i}"></div>
-      <div class="frame-box hidden" id="frameBox${i}"><iframe id="frame${i}" title="estudio del capítulo"></iframe></div>
     </div>`;
   }
   if (b.kind === 'py') {
@@ -1602,9 +1683,10 @@ function selectBranch(i) {
     if (b.kind === 'py') renderConcepts(i);
   }
   refreshEditors();
-  if (b.chapter && !S.chapter) {
-    if (b.kind === 'cg') openChapter(i, b.chapter);
-    else { S.chapter = b.chapter; loadChapterMaterial(i, b.chapter); }
+  if (b.chapter) {
+    // El capítulo de la rama: el curso lo enseña y aquí se prepara su material.
+    S.chapter = b.chapter;
+    loadChapterMaterial(i, b.chapter);   // no repite si ya está cargado
   }
   updateCtx();
 }
@@ -1621,14 +1703,10 @@ function renderChapters(i) {
 }
 
 function openChapter(i, id) {
-  S.chapter = id;
-  const box = document.getElementById('frameBox' + i);
-  box.classList.remove('hidden');
-  document.getElementById('frame' + i).src = `/studying-room/chapter/${encodeURIComponent(id)}/estudio.html#capitulo`;
-  updateCtx();
-  // El material del capítulo también se lee en el panel del curso (texto, voz y
-  // Expandir): es estudio-cgalpha, con el curso de Python dentro.
-  loadChapterMaterial(i, id);
+  // El capítulo se abre en la página del curso (una sola página, sin duplicarla).
+  openCourseChapter(id);
+  const body = document.getElementById('courseBody');
+  if (body.classList.contains('hidden')) toggleCourse();
 }
 
 async function loadChapterMaterial(i, id) {
@@ -1638,8 +1716,8 @@ async function loadChapterMaterial(i, id) {
   S.chapterMaterial = null;   // otro capítulo: no mostrar el material anterior
   try {
     const j = await (await fetch(`/api/study/material?chapter=${encodeURIComponent(id)}&kind=${kind}`)).json();
-    if (!j.ok || !j.material) return;
-    S.chapterMaterial = {key, id, title: j.title, material: j.material};
+    if (!j.ok || !(j.sections || []).length) return;
+    S.chapterMaterial = {key, id, title: j.title, sections: j.sections};
     renderCourse(S.room);
     const box = document.getElementById('courseBox');
     box.classList.remove('hidden', 'hide-box');
