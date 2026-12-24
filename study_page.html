@@ -2686,7 +2686,7 @@ function terminalHtml(i, placeholder) {
         <button type="button" class="zoom-val" id="zoom-term${i}" onclick="panelZoom('term${i}', 0)" title="Volver al 100%">100%</button>
         <button type="button" onclick="panelZoom('term${i}', 1)" title="Ampliar el código y la salida">+</button>
       </span>
-      <button class="fold" id="fbToggle${i}" onclick="toggleFileBar(${i})" aria-expanded="true" title="Mostrar u ocultar la barra de archivos (más espacio para el código)">⌃</button>
+      <button class="fold" id="fbToggle${i}" onclick="toggleFileBar(${i})" aria-expanded="true" title="Mostrar u ocultar la barra de archivos (más espacio para el código)">🗂</button>
       <button class="fold" data-fold="term${i}" onclick="foldBox('term${i}', this)" aria-expanded="true" title="Ocultar este terminal">⌃</button></span></div>
     <div class="file-bar" id="fileBar${i}">
       <input class="file-name" id="fileName${i}" value="programa.py" spellcheck="false" title="Nombre del programa">
@@ -2695,7 +2695,7 @@ function terminalHtml(i, placeholder) {
       <select id="fileSel${i}" onchange="openCode(${i}, this.value)" title="Abrir un programa guardado (Ctrl+O)"></select>
       <button class="fb" onclick="newCode(${i})" title="Empezar un programa nuevo">＋ Nuevo</button>
       <button class="fb" onclick="deleteCode(${i})" title="Borrar el programa del disco">🗑</button>
-      <button class="fb" onclick="toggleFileBar(${i})" title="Ocultar la barra de archivos">⌃</button>
+      <button class="fb" onclick="toggleFileBar(${i})" title="Ocultar la barra de archivos">🗂</button>
       <span class="fb-status" id="fileStatus${i}"></span>
     </div>
     <textarea id="t${i}Code" spellcheck="false" placeholder="${placeholder}"></textarea>
@@ -3034,7 +3034,7 @@ function applyFileBar(i) {
   if (!bar) return;
   const hidden = fileBarHidden();
   bar.classList.toggle('gone', hidden);
-  if (tog) { tog.textContent = hidden ? '⌄' : '⌃'; tog.setAttribute('aria-expanded', String(!hidden)); }
+  if (tog) { tog.textContent = '🗂'; tog.setAttribute('aria-expanded', String(!hidden)); }
 }
 
 function toggleFileBar(i) {
