@@ -2118,7 +2118,9 @@ function videoFullscreen(btn) {
   btn.title = on ? 'Volver a la ventana' : 'Expandir el vídeo';
   if (!on) videoApplyWin();
   const v = document.getElementById('lessonVideo');
-  if (on && v.requestFullscreen) v.requestFullscreen().catch(() => {});
+  // toda la ventana del vídeo (con la capa de subtítulos) a pantalla completa, no solo el vídeo:
+  // el navegador no muestra nada más que el vídeo y los subtítulos desaparecían
+  if (on && box.requestFullscreen) box.requestFullscreen({navigationUI: 'hide'}).catch(() => {});
   else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
 
