@@ -544,7 +544,7 @@
         </aside>
         <div class="video-main">
           <div class="video-stage" id="videoStage">
-            <video id="lessonVideo" controls controlsList="nofullscreen" preload="metadata" playsinline crossorigin="anonymous"></video>
+            <video id="lessonVideo" controls controlsList="nofullscreen nopictureinpicture" disablepictureinpicture preload="metadata" playsinline crossorigin="anonymous"></video>
             <div class="video-cc" id="videoCC" hidden></div>
           </div>
           <div class="video-note muted" id="videoNote"></div>
@@ -2118,6 +2118,8 @@ let _pendingWinFs = false;
   const v = document.getElementById('lessonVideo');
   const box = document.getElementById('videoBox');
   const btn = document.getElementById('videoFs');
+  // sin imagen-en-imagen: se cierra si se activa de alguna forma
+  v.addEventListener('enterpictureinpicture', () => document.exitPictureInPicture().catch(() => {}));
   v.addEventListener('dblclick', () => videoFullscreen(btn));
   document.addEventListener('fullscreenchange', () => {
     if (document.fullscreenElement === v) {
