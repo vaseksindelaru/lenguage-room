@@ -222,6 +222,12 @@
   .video-stage { background:#000; display:flex; align-items:center; justify-content:center;
                  padding:0; flex:1 1 auto; min-height:0; position:relative; }
   .video-stage:fullscreen { width:100vw; height:100vh; }
+  /* nombre del vídeo arriba a la izquierda; se oculta al reproducir igual que la barra */
+  .video-titlebar { position:absolute; top:0; left:0; right:0; z-index:3; padding:8px 12px;
+                    background:linear-gradient(rgba(0,0,0,.6), transparent);
+                    color:#fff; font-size:.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+                    pointer-events:none; transition:opacity .25s ease; }
+  .video-panel.playing .video-titlebar { opacity:0; }
   .video-cc { position:absolute; left:8px; right:8px; bottom:8px; text-align:center;
               pointer-events:none; }
   .video-cc span { display:inline-block; max-width:100%; background:rgba(0,0,0,.78); color:#fff;
@@ -587,6 +593,8 @@
             <style id="videoCCStyle"></style>
             <style id="videoCCFs"></style>
             <div class="video-cc" id="videoCC" hidden></div>
+            <!-- nombre del vídeo arriba a la izquierda; se oculta al reproducir, como la barra -->
+            <div class="video-titlebar" id="videoTitleBar"><span id="videoNowTitle"></span></div>
             <!-- barra del reproductor: progreso arriba, tiempos y botones agrupados; se esconde al reproducir -->
             <div class="video-player-tools" id="videoPlayerTools">
               <div class="vp-progress" id="vpProgress" role="slider" tabindex="0" aria-label="Progreso del vídeo"
@@ -1907,8 +1915,8 @@ async function loadVideo(room) {
   if (document.getElementById('videoPick').hidden === false) renderVideoPicker();
   if (!pick) {
     v.removeAttribute('src');
-    meta.textContent = '';
-    note.textContent = 'Aún no hay vídeo en esta sala.';
+    const nowTitle = document.getElementById('videoNowTitle');
+    if (nowTitle) { nowTitle.textContent = ''; nowTitle.title = ''; }
     return;
   }
   videoPlay(pick.name, pick, false);
@@ -2007,6 +2015,8 @@ function videoPlay(name, info, save) {
   const v = document.getElementById('lessonVideo');
   const items = document.getElementById('videoItems');
   const url = '/api/study/video/' + encodeURIComponent(name);
+  const nowTitle = document.getElementById('videoNowTitle');
+  if (nowTitle) { nowTitle.textContent = videoLabel(name); nowTitle.title = videoLabel(name); }
   if (v.getAttribute('src') !== url) {
     // dónde iba el vídeo que se deja (por vídeo y sala) y dónde iba este
     if (v.currentSrc || v.getAttribute('src')) saveVideoPos();
