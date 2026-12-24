@@ -73,9 +73,12 @@
   .course-head .bar { flex:1; min-width:120px; height:7px; border-radius:99px; background:var(--panel2); overflow:hidden; }
   .course-head .bar i { display:block; height:100%; background:var(--green); width:0; }
   .course-body { margin-top:10px; }
-  .course-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
-  /* el curso es la propia página estudio-cgalpha dentro de la sala */
-  .course-page-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0 0 8px; }
+  .course-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  /* la página estudio-cgalpha va en su propia ventana (botón 📖 Página) */
+  .page-panel { margin:0 0 14px; border:1px solid var(--line); border-radius:12px;
+                background:var(--panel); overflow:hidden; }
+  .page-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:8px 10px;
+               border-bottom:1px solid var(--line); background:var(--panel2); }
   .course-chapter { background:#0b0e14; color:var(--txt); border:1px solid var(--line);
                     border-radius:8px; padding:6px 10px; font-size:.85rem; max-width:290px; }
   .course-secs { display:flex; gap:6px; flex-wrap:wrap; }
@@ -83,9 +86,16 @@
                         border-radius:999px; padding:4px 11px; font-size:.78rem; cursor:pointer; }
   .course-secs button:hover { color:#fff; border-color:#3a4358; }
   .course-secs button.on { color:#fff; background:#1c2333; border-color:#5865f2; }
-  .course-page { border:1px solid var(--line); border-radius:10px; overflow:hidden;
-                 background:#000; height:min(62vh, 620px); }
+  .page-tools { display:flex; gap:4px; margin-left:auto; }
+  .page-tools button { background:#0b0e14; color:var(--txt); border:1px solid var(--line);
+                       border-radius:7px; min-width:28px; height:28px; padding:0 8px;
+                       font-size:.85rem; cursor:pointer; }
+  .page-tools button:hover { border-color:#5865f2; color:#fff; }
+  .page-tools .zoom-val { min-width:48px; font-size:.75rem; color:var(--dim); }
+  .course-page { background:#000; height:min(62vh, 620px); }
   .course-page iframe { width:100%; height:100%; border:0; display:block; background:#000; }
+  .page-panel.fs-open { position:fixed; inset:12px; z-index:300; display:flex; flex-direction:column; }
+  .page-panel.fs-open .course-page { flex:1 1 auto; height:auto; }
   /* lectura agradable del texto del curso: la paleta de estudio-cgalpha
      (azul para secciones, verde para conceptos, código con colores reales) */
   .course-text { margin-top:10px; max-height:40vh; overflow:auto; background:#0a0a0a;
@@ -371,11 +381,6 @@
         <button class="fold" data-fold="courseBox" onclick="foldBox('courseBox', this)" aria-expanded="true" title="Ocultar el curso">⌃</button>
       </div>
       <div class="course-body hidden" id="courseBody">
-        <div class="course-page-bar">
-          <select id="courseChapterSel" class="course-chapter" onchange="openCourseChapter(this.value)" title="Capítulo del libro"></select>
-          <div class="course-secs" id="courseSecs"></div>
-        </div>
-        <div class="course-page" id="coursePage"><iframe id="courseFrame" title="estudio-cgalpha"></iframe></div>
         <div class="course-actions">
           <button class="bar-btn" onclick="toggleCourseText(this)" id="materialToggle">📖 Texto original</button>
           <button class="bar-btn" onclick="toggleCourseTasks(this)" id="tasksToggle">📝 Tareas</button>
@@ -390,6 +395,22 @@
         </div>
         <ul class="steps" id="courseTasks" hidden></ul>
       </div>
+    </div>
+
+    <!-- la página estudio-cgalpha, en su propia ventana con capítulo, secciones y controles -->
+    <div class="page-panel hidden" id="pageBox">
+      <div class="page-head">
+        <select id="courseChapterSel" class="course-chapter" onchange="openCourseChapter(this.value)" title="Capítulo del libro"></select>
+        <div class="course-secs" id="courseSecs"></div>
+        <span class="page-tools">
+          <button type="button" onclick="pageZoom(-1)" title="Reducir el zoom">−</button>
+          <button type="button" class="zoom-val" id="pageZoomVal" onclick="pageZoom(0)" title="Volver al 100%">100%</button>
+          <button type="button" onclick="pageZoom(1)" title="Ampliar el zoom">+</button>
+          <button type="button" onclick="pageFullscreen(this)" id="pageFs" title="Expandir a pantalla completa">⛶</button>
+          <button type="button" onclick="toggleView('page')" title="Ocultar la página">✕</button>
+        </span>
+      </div>
+      <div class="course-page" id="coursePage"><iframe id="courseFrame" title="estudio-cgalpha"></iframe></div>
     </div>
 
       <div class="room-actions" hidden></div>
@@ -1028,6 +1049,7 @@ function renderCrumb(room) {
 // --- ocultar/abrir cada bloque grande con botones en fila (se recuerda por navegador) ---
 const VIEW_PARTS = [
   {key: 'course', icon: '🗺', label: 'Curso'},
+  {key: 'page', icon: '📖', label: 'Página'},
   {key: 'terminal', icon: '🐍', label: 'Terminal'},
   {key: 'chat', icon: '💬', label: 'Asistente'},
   {key: 'progress', icon: '📈', label: 'Progreso'},
@@ -1095,6 +1117,7 @@ function toggleView(key) {
 function applyView() {
   const course = viewState('course');
   document.getElementById('courseBox').classList.toggle('hide-box', !course);
+  document.getElementById('pageBox').classList.toggle('hidden', !viewState('page'));
   document.getElementById('courseBarWrap').classList.toggle('hide-box', !viewState('progress'));
   document.getElementById('roomView').classList.toggle('no-branches', !viewState('branches'));
   document.getElementById('roomView').classList.toggle('hide-term', !viewState('terminal'));
@@ -1421,23 +1444,60 @@ function courseGo(sec) {
   const frame = document.getElementById('courseFrame');
   const base = `/studying-room/chapter/${encodeURIComponent(ch)}/estudio.html`;
   const cur = (frame.getAttribute('src') || '').split('#')[0];
-  if (cur !== base) {
-    frame.src = base + '#' + sec;
-  } else {
-    // mismo capítulo: solo salta a la sección, sin recargar la página
+  const go = () => {
     try {
       const el = frame.contentDocument.getElementById(sec);
       if (el) el.scrollIntoView({block: 'start'}); else frame.contentWindow.location.hash = sec;
+      applyPageZoom();   // el documento nuevo vuelve a su zoom
     } catch (e) { frame.src = base + '#' + sec; }
-  }
+  };
+  if (cur !== base) {
+    frame.onload = () => { frame.onload = null; go(); };
+    frame.src = base + '#' + sec;
+  } else go();
   document.querySelectorAll('#courseSecs button').forEach(b => b.classList.toggle('on', b.dataset.sec === sec));
   S.chapter = ch;
   updateCtx();
 }
 
+// --- zoom, pantalla completa y ocultar de la página estudio-cgalpha ---
+const PAGE_ZOOMS = [70, 85, 100, 120, 140, 170, 200];
+
+function pageZoomState() {
+  return Number(localStorage.getItem('krk9_study_page_zoom')) || 100;
+}
+
+function pageZoom(dir) {
+  const cur = pageZoomState();
+  let next;
+  if (dir === 0) next = 100;
+  else if (dir > 0) next = PAGE_ZOOMS.find(z => z > cur) || PAGE_ZOOMS[PAGE_ZOOMS.length - 1];
+  else next = [...PAGE_ZOOMS].reverse().find(z => z < cur) || PAGE_ZOOMS[0];
+  try { localStorage.setItem('krk9_study_page_zoom', String(next)); } catch (e) {}
+  applyPageZoom();
+}
+
+function applyPageZoom() {
+  const z = pageZoomState();
+  const doc = document.getElementById('courseFrame').contentDocument;
+  // zoom sobre el documento del iframe: el texto y los diagramas crecen juntos
+  if (doc && doc.documentElement) doc.documentElement.style.zoom = (z / 100);
+  const val = document.getElementById('pageZoomVal');
+  if (val) val.textContent = z + '%';
+}
+
+function pageFullscreen(btn) {
+  const box = document.getElementById('pageBox');
+  const on = box.classList.toggle('fs-open');
+  btn.textContent = on ? '✕' : '⛶';
+  btn.title = on ? 'Salir de pantalla completa' : 'Expandir a pantalla completa';
+  document.body.classList.toggle('page-fs', on);
+  if (on) box.scrollIntoView({block: 'start'});
+}
+
 function openCourseChapter(id) {
   document.getElementById('courseChapterSel').value = id;
-  courseGo('guia');
+  courseGo(courseSecs()[0][0]);
   loadChapterMaterial(0, id);
 }
 
@@ -1710,8 +1770,10 @@ function renderChapters(i) {
 }
 
 function openChapter(i, id) {
-  // El capítulo se abre en la página del curso (una sola página, sin duplicarla).
+  // El capítulo se abre en la ventana de la página (una sola, sin duplicarla).
+  document.getElementById('courseChapterSel').value = id;
   openCourseChapter(id);
+  if (!viewState('page')) toggleView('page');
   const body = document.getElementById('courseBody');
   if (body.classList.contains('hidden')) toggleCourse();
 }
