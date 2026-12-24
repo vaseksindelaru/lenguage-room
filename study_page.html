@@ -178,16 +178,19 @@
   .video-list .vdel:hover { color:#f2a5b0; }
   .video-list .vempty { color:var(--dim); font-size:.72rem; padding:8px; }
   .video-main { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; min-height:0; }
-  /* barra del vídeo: una sola fila de botones; desaparece al reproducir */
-  .video-player-tools { display:flex; align-items:center; gap:5px; padding:6px 8px; background:#0b0e14;
-                        border-top:1px solid #1c2331; flex:0 0 auto; transition:opacity .25s ease; }
+  /* barra del vídeo: dentro de la imagen, con botones redondos; se esconde al reproducir */
+  .video-player-tools { position:absolute; left:0; right:0; bottom:44px; z-index:3;
+                        display:flex; align-items:center; justify-content:center; gap:10px;
+                        padding:8px 10px; background:linear-gradient(transparent, rgba(0,0,0,.66) 35%, rgba(0,0,0,.8));
+                        transition:opacity .25s ease; }
   .video-panel.playing .video-player-tools { opacity:0; pointer-events:none; }
   .video-panel.playing .video-player-tools .more-menu { display:none; }
-  .video-player-tools button { width:28px; height:26px; display:inline-flex; align-items:center; justify-content:center;
-                               background:#141a24; color:var(--text); border:1px solid #263042; border-radius:5px;
-                               font-size:.82rem; cursor:pointer; padding:0; }
-  .video-player-tools button:hover { background:#1c2431; }
-  .video-player-tools .more-wrap { margin-left:auto; }
+  .video-player-tools button { width:38px; height:38px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;
+                               background:rgba(18,24,34,.78); color:#fff; border:1px solid rgba(255,255,255,.22);
+                               font-size:1rem; cursor:pointer; padding:0; backdrop-filter:blur(4px);
+                               transition:background .15s ease, transform .15s ease; }
+  .video-player-tools button:hover { background:rgba(88,101,242,.85); transform:scale(1.06); }
+  .video-player-tools .more-wrap { position:relative; }
   .more-menu.up { top:auto; bottom:calc(100% + 6px); }
   .video-stage { background:#000; display:flex; align-items:center; justify-content:center;
                  padding:0; flex:1 1 auto; min-height:0; position:relative; }
@@ -557,33 +560,33 @@
             <style id="videoCCStyle"></style>
             <style id="videoCCFs"></style>
             <div class="video-cc" id="videoCC" hidden></div>
-          </div>
-          <!-- una sola fila de botones, como la barra del reproductor; se esconde al reproducir -->
-          <div class="video-player-tools" id="videoPlayerTools">
-            <button type="button" id="vpPlayBtn" onclick="vpToggle()" title="Empezar o parar">▶</button>
-            <button type="button" id="vpMuteBtn" onclick="vpMute()" title="Silenciar">🔊</button>
-            <span class="more-wrap">
-              <button type="button" id="videoMoreBtn" onclick="toggleVideoMore(event)" title="Más opciones del vídeo" aria-expanded="false" aria-haspopup="true">⋮</button>
-              <div class="more-menu up" id="videoMoreMenu" hidden>
-                <button type="button" id="videoCCBtn" onclick="toggleVideoCC()" title="Mostrar u ocultar los subtítulos" aria-expanded="false">Subtítulos · <b>CC</b></button>
-                <div class="more-row" id="videoCCSizeRow">
-                  <span>Texto de subtítulos</span>
-                  <button type="button" id="videoCCMinus" onclick="ccSize(-1)" title="Subtítulos más pequeños">A−</button>
-                  <span class="cc-val" id="videoCCVal">20</span>
-                  <button type="button" id="videoCCPlus" onclick="ccSize(1)" title="Subtítulos más grandes">A+</button>
+            <!-- los botones van dentro de la imagen; se esconden al reproducir y vuelven al parar o al mover el ratón -->
+            <div class="video-player-tools" id="videoPlayerTools">
+              <button type="button" id="vpPlayBtn" onclick="vpToggle()" title="Empezar o parar">▶</button>
+              <button type="button" id="vpMuteBtn" onclick="vpMute()" title="Silenciar">🔊</button>
+              <span class="more-wrap">
+                <button type="button" id="videoMoreBtn" onclick="toggleVideoMore(event)" title="Más opciones del vídeo" aria-expanded="false" aria-haspopup="true">⋮</button>
+                <div class="more-menu up" id="videoMoreMenu" hidden>
+                  <button type="button" id="videoCCBtn" onclick="toggleVideoCC()" title="Mostrar u ocultar los subtítulos" aria-expanded="false">Subtítulos · <b>CC</b></button>
+                  <div class="more-row" id="videoCCSizeRow">
+                    <span>Texto de subtítulos</span>
+                    <button type="button" id="videoCCMinus" onclick="ccSize(-1)" title="Subtítulos más pequeños">A−</button>
+                    <span class="cc-val" id="videoCCVal">20</span>
+                    <button type="button" id="videoCCPlus" onclick="ccSize(1)" title="Subtítulos más grandes">A+</button>
+                  </div>
+                  <div class="more-row" id="videoSpeedRow">
+                    <span>Velocidad</span>
+                    <button type="button" onclick="videoSpeed(-1)" title="Más lento">‹</button>
+                    <span class="cc-val" id="videoSpeedVal">1×</span>
+                    <button type="button" onclick="videoSpeed(1)" title="Más rápido">›</button>
+                  </div>
                 </div>
-                <div class="more-row" id="videoSpeedRow">
-                  <span>Velocidad</span>
-                  <button type="button" onclick="videoSpeed(-1)" title="Más lento">‹</button>
-                  <span class="cc-val" id="videoSpeedVal">1×</span>
-                  <button type="button" onclick="videoSpeed(1)" title="Más rápido">›</button>
-                </div>
-              </div>
-            </span>
-            <button type="button" id="vpFsBtn" onclick="vpFullscreen()" title="Pantalla completa">⛶</button>
-            <button type="button" id="videoListBtn" onclick="toggleVideoList()" title="Mostrar u ocultar la lista de vídeos" aria-expanded="true">🎬</button>
-            <button type="button" id="videoDragHint" onclick="videoReset()" title="Arrastra la barra superior para mover la ventana; aquí vuelve a su sitio">⟲</button>
-            <button type="button" onclick="toggleView('video')" title="Ocultar el vídeo">✕</button>
+              </span>
+              <button type="button" id="vpFsBtn" onclick="vpFullscreen()" title="Pantalla completa">⛶</button>
+              <button type="button" id="videoListBtn" onclick="toggleVideoList()" title="Mostrar u ocultar la lista de vídeos" aria-expanded="true">🎬</button>
+              <button type="button" id="videoDragHint" onclick="videoReset()" title="Arrastra la imagen para mover la ventana; aquí vuelve a su sitio">⟲</button>
+              <button type="button" onclick="toggleView('video')" title="Ocultar el vídeo">✕</button>
+            </div>
           </div>
         </div>
       </div>
@@ -2272,16 +2275,33 @@ function syncPlayerBar() {
   const mute = document.getElementById('vpMuteBtn');
   if (play) { play.textContent = v.paused ? '▶' : '❚❚'; play.title = v.paused ? 'Empezar' : 'Parar'; }
   if (mute) { mute.textContent = v.muted || v.volume === 0 ? '🔇' : '🔊'; mute.title = v.muted ? 'Quitar el silencio' : 'Silenciar'; }
-  // al reproducir desaparece la fila de botones; al parar vuelve
+  // al reproducir se esconden los botones; al parar vuelven
   const box = document.getElementById('videoBox');
   if (box) box.classList.toggle('playing', !v.paused);
-  if (v.paused) syncPlayerBar_showMenu();
+  if (!v.paused) hidePlayerToolsMenu();
 }
 
-function syncPlayerBar_showMenu() {
+function hidePlayerToolsMenu() {
   const menu = document.getElementById('videoMoreMenu');
   if (menu && !menu.hidden) { menu.hidden = true; document.getElementById('videoMoreBtn').setAttribute('aria-expanded', 'false'); }
 }
+
+// con el vídeo en marcha, mover el ratón sobre la imagen muestra los botones un momento
+(function showToolsOnMove() {
+  const box = document.getElementById('videoBox');
+  const stage = document.getElementById('videoStage');
+  if (!box || !stage) return;
+  let t = 0;
+  stage.addEventListener('pointermove', () => {
+    if (!box.classList.contains('playing')) return;
+    box.classList.remove('playing');
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const v = document.getElementById('lessonVideo');
+      if (v && !v.paused) box.classList.add('playing');
+    }, 2500);
+  });
+})();
 
 function vpFullscreen() {
   const stage = document.getElementById('videoStage');
