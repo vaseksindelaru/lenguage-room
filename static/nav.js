@@ -426,12 +426,16 @@
                 mail = (d.messages || []).filter(m => m.unread).length;
             } catch (e) {}
             const total = mail + krk9 + yt;
-            bell.textContent = total > 99 ? '99+' : String(total);
+            // La lista de correo solo trae la primera página (30): si está llena de
+            // no leídos, hay más, así que se marca con «+» en vez de dar un número falso.
+            const more = mail >= 30;
+            const label = total > 99 ? '99+' : String(total) + (more ? '+' : '');
+            bell.textContent = label;
             bell.hidden = total === 0;
             const b = document.getElementById('krk9-bell');
             if (b) {
                 const parts = [];
-                if (mail) parts.push(`${mail} correo(s) sin leer`);
+                if (mail) parts.push(`${mail}${more ? '+' : ''} correo(s) sin leer`);
                 if (krk9) parts.push(`${krk9} aviso(s) del canal cgAlpha`);
                 if (yt) parts.push(`${yt} vídeo(s) nuevo(s) de YouTube`);
                 b.title = parts.length ? parts.join(' · ') : 'Notificaciones';
