@@ -74,36 +74,54 @@
   .course-head .bar i { display:block; height:100%; background:var(--green); width:0; }
   .course-body { margin-top:10px; }
   .course-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  /* lectura agradable del texto del curso: prosa legible, sin marcas de markdown */
-  .course-text { margin-top:10px; max-height:40vh; overflow:auto; background:linear-gradient(180deg,#161b2a,#12161f);
-                 border:1px solid var(--line); border-radius:12px; padding:18px 24px 22px;
-                 font-size:.94rem; line-height:1.75; color:#dbe3f0;
-                 box-shadow:inset 0 1px 0 rgba(255,255,255,.04); scroll-behavior:smooth; }
+  /* lectura agradable del texto del curso: la paleta de estudio-cgalpha
+     (azul para secciones, verde para conceptos, código con colores reales) */
+  .course-text { margin-top:10px; max-height:40vh; overflow:auto; background:#0a0a0a;
+                 border:1px solid #1e1e1e; border-radius:12px; padding:20px 26px 26px;
+                 font:16px/1.68 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+                 color:#e8e8e8; scroll-behavior:smooth; }
   /* Expandir: ocupa la ventana para leer sin el resto de la sala estorbando */
-  .course-text.expanded { max-height:calc(100vh - 220px); padding:26px clamp(20px, 6vw, 90px) 40px;
-                          font-size:1.02rem; line-height:1.85; background:#12161f; }
-  .course-text.expanded #courseTextBody { max-width:860px; margin:0 auto; }
-  .course-text p { margin:0 0 14px; color:#cdd6e6; }
-  .course-text p.lead { font-size:1.04em; color:#e8edf7; }
-  .course-text h3 { margin:26px 0 10px; font-size:1.06rem; color:#9fb4ff; letter-spacing:.01em;
-                    display:flex; align-items:center; gap:8px; }
-  .course-text h3::before { content:''; width:3px; height:1em; border-radius:2px; background:#5865f2; flex:none; }
-  .course-text h3:first-child { margin-top:0; }
-  .course-text ul { margin:0 0 14px; padding-left:22px; }
-  .course-text li { margin:5px 0; color:#cdd6e6; }
-  .course-text li::marker { color:#5865f2; }
-  .course-text code { background:#0b0e14; border:1px solid #232a3a; border-radius:5px;
-                      padding:1px 5px; font:0.86em ui-monospace, Consolas, monospace; color:#ffcb6b; }
-  .course-text pre { background:#0b0e14; border:1px solid #232a3a; border-left:3px solid #5865f2;
-                     border-radius:8px; padding:12px 14px; overflow:auto; margin:0 0 14px;
-                     font:12.8px/1.6 ui-monospace, "Cascadia Code", Consolas, monospace; color:#d7e2f0; }
-  .course-text pre code { background:none; border:0; padding:0; color:inherit; font:inherit; }
-  .course-text blockquote { margin:0 0 14px; padding:6px 14px; border-left:3px solid #5865f2;
-                            background:rgba(88,101,242,.08); border-radius:0 8px 8px 0; color:#aeb8cc; }
+  .course-text.expanded { max-height:calc(100vh - 220px); padding:28px clamp(20px, 6vw, 90px) 44px;
+                          font-size:17px; line-height:1.7; }
+  .course-text.expanded #courseTextBody { max-width:880px; margin:0 auto; }
+  .course-text p { margin:0 0 15px; color:#d6d6d6; }
+  .course-text h2 { font-size:15px; text-transform:uppercase; letter-spacing:1.4px; color:#7fb8f0;
+                    border-bottom:1px solid #1e1e1e; padding-bottom:8px; margin:34px 0 16px;
+                    font-weight:600; }
+  .course-text h3 { font-size:18px; color:#fff; line-height:1.28; margin:28px 0 10px; }
+  .course-text h4 { font-size:13px; letter-spacing:1px; text-transform:uppercase; color:#7fd8a0;
+                    margin:20px 0 6px; }
+  .course-text h5 { font-size:15.5px; color:#9fe0b0; margin:18px 0 6px; }
+  .course-text h2:first-child, .course-text h3:first-child { margin-top:0; }
+  .course-text ul, .course-text ol { margin:0 0 15px; padding-left:24px; }
+  .course-text li { margin:5px 0; color:#d6d6d6; }
+  .course-text li::marker { color:#7fd8a0; }
+  .course-text a { color:#9ac8ff; }
   .course-text strong { color:#fff; font-weight:600; }
-  .course-text em { color:#c7d0e4; }
-  .course-text a { color:#8ea2ff; }
-  .course-text hr { border:0; border-top:1px solid var(--line); margin:20px 0; }
+  .course-text em { color:#e5c07b; font-style:italic; }
+  .course-text hr { border:0; border-top:1px solid #1e1e1e; margin:24px 0; }
+  .course-text blockquote { border-left:3px solid #333; margin:18px 0; padding:4px 0 4px 16px;
+                            color:#c8c8c8; background:none; border-radius:0; }
+  .course-text code { background:#111; color:#c0f0c0; padding:1px 5px; border-radius:4px;
+                      font:14px ui-monospace, "DejaVu Sans Mono", Menlo, monospace; }
+  .course-text pre.code { background:#0b0b0b; border:1px solid #1e1e1e; border-radius:8px;
+                          padding:14px 16px; overflow-x:auto; margin:0 0 16px; }
+  .course-text pre.code code { background:none; color:#d8d8d8; padding:0; border-radius:0;
+                               font:13px/1.55 ui-monospace, "DejaVu Sans Mono", "Ubuntu Mono", Menlo, Consolas, monospace;
+                               display:block; tab-size:4; }
+  /* colores del código, los mismos de estudio-cgalpha */
+  .course-text .tok-kw { color:#c678dd; }
+  .course-text .tok-s  { color:#98c379; }
+  .course-text .tok-c  { color:#7f848e; font-style:italic; }
+  .course-text .tok-n  { color:#d19a66; }
+  .course-text .tok-d  { color:#e5c07b; }
+  /* tablas del material */
+  .course-text .tbl { overflow-x:auto; margin:0 0 16px; }
+  .course-text table { border-collapse:collapse; width:100%; font-size:.92em; }
+  .course-text th, .course-text td { border:1px solid #1e1e1e; padding:7px 10px; text-align:left;
+                                     vertical-align:top; }
+  .course-text th { background:#141414; color:#7fb8f0; font-weight:600; }
+  .course-text tr:nth-child(even) td { background:#0d0d0d; }
   .course-text-tools { display:flex; justify-content:flex-end; gap:8px; margin:-2px 0 12px;
                        padding-bottom:10px; border-bottom:1px solid var(--line); }
   .course-text-tools .speak.on { color:#fff; background:#5865f2; border-color:#5865f2; }
@@ -949,6 +967,7 @@ async function openRoom(id) {
   S.room = room;
   S.branch = 0;
   S.chapter = null;
+  S.chapterMaterial = null;
   S.anchor = null;
   S.concept = null;
   S.inited = {};
@@ -1233,38 +1252,105 @@ async function saveRoomSettings(extra) {
 }
 
 // --- curso (pasos con avance guardado) ---
-// convierte el markdown del curso en prosa legible (sin marcas #, **, ``` a la vista)
+// convierte el markdown del curso en prosa legible con el estilo de estudio-cgalpha:
+// títulos por nivel, tablas, listas, citas y código real con resaltado.
 function mdToHtml(src) {
   const inline = s => esc(s)
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+
+  // Código con colores de verdad (paleta de estudio-cgalpha) en vez de texto plano.
+  const hlCode = (raw, lang) => {
+    if (lang && !/^(py|python)$/i.test(lang)) return esc(raw);
+    const re = /(#[^\n]*)|("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\b(\d+(?:\.\d+)?)\b|\b(def|class|return|if|elif|else|for|while|in|not|and|or|is|import|from|as|with|try|except|finally|raise|lambda|yield|pass|break|continue|global|assert|del|None|True|False|self)\b|(@[\w.]+)/g;
+    let out = '', last = 0, m;
+    while ((m = re.exec(raw))) {
+      out += esc(raw.slice(last, m.index));
+      const cls = m[1] ? 'tok-c' : m[2] ? 'tok-s' : m[3] ? 'tok-n' : m[5] ? 'tok-d' : 'tok-kw';
+      out += `<span class="${cls}">${esc(m[0])}</span>`;
+      last = m.index + m[0].length;
+    }
+    return out + esc(raw.slice(last));
+  };
+  const codeBlock = (raw, lang) =>
+    `<pre class="code"><code>${hlCode(raw, lang)}</code></pre>`;
+
   const out = [];
-  let list = false, para = [], code = null, quote = false;
+  const lines = String(src || '').split('\n');
+  let para = [], code = null, codeLang = '', list = null, quote = false, table = null;
   const flushP = () => { if (para.length) { out.push('<p>' + inline(para.join(' ')) + '</p>'); para = []; } };
-  const flushL = () => { if (list) { out.push('</ul>'); list = false; } };
+  const flushL = () => { if (list) { out.push(list === 'ol' ? '</ol>' : '</ul>'); list = null; } };
   const flushQ = () => { if (quote) { out.push('</blockquote>'); quote = false; } };
-  for (const raw of String(src || '').split('\n')) {
-    let line = raw;
+  const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+  const flushT = () => {
+    if (!table) return;
+    const rows = table;
+    table = null;
+    const sep = rows[1] && /^\s*\|?[\s:|-]+\|?\s*$/.test(rows[1]);
+    const head = cells(rows[0]);
+    const body = rows.slice(sep ? 2 : 1);
+    out.push('<div class="tbl"><table><thead><tr>' + head.map(c => `<th>${inline(c)}</th>`).join('') +
+      '</tr></thead><tbody>' + body.map(r => '<tr>' + cells(r).map(c => `<td>${inline(c)}</td>`).join('') + '</tr>').join('') +
+      '</tbody></table></div>');
+  };
+  const flushAll = () => { flushP(); flushL(); flushQ(); flushT(); };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     if (code !== null) {
-      if (/^```/.test(line.trim())) { out.push('<pre><code>' + esc(code.join('\n')) + '</code></pre>'); code = null; }
+      if (/^\s*```/.test(line)) { out.push(codeBlock(code.join('\n'), codeLang)); code = null; }
       else code.push(line);
       continue;
     }
-    if (/^```/.test(line.trim())) { flushP(); flushL(); flushQ(); code = []; continue; }
+    if (/^\s*```/.test(line)) { flushAll(); code = []; codeLang = line.trim().replace(/^`+/, '').trim(); continue; }
+    if (/^\s*\|/.test(line)) { flushP(); flushL(); flushQ(); (table = table || []).push(line); continue; }
+    flushT();
     if (!line.trim()) { flushP(); flushL(); flushQ(); continue; }
     const h = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
-    if (h) { flushP(); flushL(); flushQ(); out.push('<h3>' + inline(h[2].replace(/[*_`#]/g, '')) + '</h3>'); continue; }
-    const li = line.match(/^\s*(?:[-*+]|\d+[.)])\s+(.*)$/);
-    if (li) { flushP(); flushQ(); if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(li[1]) + '</li>'); continue; }
+    if (h) {
+      flushAll();
+      const lvl = Math.min(4, h[1].length + 1);
+      out.push(`<h${lvl}>` + inline(h[2].replace(/[*_`#]/g, '')) + `</h${lvl}>`);
+      continue;
+    }
+    const li = line.match(/^\s*([-*+]|\d+[.)])\s+(.*)$/);
+    if (li) {
+      flushP(); flushQ(); flushT();
+      const kind = /^\d/.test(li[1]) ? 'ol' : 'ul';
+      if (list && list !== kind) flushL();
+      if (!list) { out.push(kind === 'ol' ? '<ol>' : '<ul>'); list = kind; }
+      out.push('<li>' + inline(li[2]) + '</li>');
+      continue;
+    }
     const q = line.match(/^\s*>\s?(.*)$/);
-    if (q) { flushP(); flushL(); if (!quote) { out.push('<blockquote>'); quote = true; } out.push(inline(q[1])); continue; }
-    if (/^\s*(---|\*\*\*)\s*$/.test(line)) { flushP(); flushL(); flushQ(); continue; }
+    if (q) {
+      flushP(); flushL(); flushT();
+      if (!quote) { out.push('<blockquote>'); quote = true; }
+      out.push(inline(q[1]));
+      continue;
+    }
+    if (/^\s*(---+|\*\*\*+|___+)\s*$/.test(line)) { flushAll(); out.push('<hr>'); continue; }
+    // En estos .md (GUÍA, python.md) los comandos van con 6+ espacios y el texto
+    // seguido de una lista con 4: solo lo primero es código de verdad.
+    if (/^ {6,}(?![-*+]\s|\d+[.)]\s)\S/.test(line)) {
+      flushAll();
+      const block = [];
+      while (i < lines.length && (/^ {6,}/.test(lines[i]) || !lines[i].trim())) {
+        if (!lines[i].trim() && !(i + 1 < lines.length && /^ {6,}/.test(lines[i + 1]))) break;
+        block.push(lines[i].replace(/^ {6,}/, ''));
+        i++;
+      }
+      i--;
+      out.push(codeBlock(block.join('\n'), ''));
+      continue;
+    }
+    if (/^ {4}\S/.test(line)) { flushL(); flushQ(); para.push(line.trim()); continue; }
     flushL(); flushQ(); para.push(line.trim());
   }
-  if (code !== null) out.push('<pre><code>' + esc(code.join('\n')) + '</code></pre>');
-  flushP(); flushL(); flushQ();
+  if (code !== null) out.push(codeBlock(code.join('\n'), codeLang));
+  flushAll();
   return out.join('\n');
 }
 
@@ -1516,7 +1602,10 @@ function selectBranch(i) {
     if (b.kind === 'py') renderConcepts(i);
   }
   refreshEditors();
-  if (b.kind === 'cg' && b.chapter && !S.chapter) openChapter(i, b.chapter);
+  if (b.chapter && !S.chapter) {
+    if (b.kind === 'cg') openChapter(i, b.chapter);
+    else { S.chapter = b.chapter; loadChapterMaterial(i, b.chapter); }
+  }
   updateCtx();
 }
 
@@ -1544,10 +1633,13 @@ function openChapter(i, id) {
 
 async function loadChapterMaterial(i, id) {
   const kind = S.room && S.room.branches && S.room.branches[i] ? S.room.branches[i].kind : 'cg';
+  const key = id + ':' + kind;
+  if (S.chapterMaterial && S.chapterMaterial.key === key) { renderCourse(S.room); return; }
+  S.chapterMaterial = null;   // otro capítulo: no mostrar el material anterior
   try {
     const j = await (await fetch(`/api/study/material?chapter=${encodeURIComponent(id)}&kind=${kind}`)).json();
     if (!j.ok || !j.material) return;
-    S.chapterMaterial = {id, title: j.title, material: j.material};
+    S.chapterMaterial = {key, id, title: j.title, material: j.material};
     renderCourse(S.room);
     const box = document.getElementById('courseBox');
     box.classList.remove('hidden', 'hide-box');

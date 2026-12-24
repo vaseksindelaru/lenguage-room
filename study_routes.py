@@ -858,10 +858,11 @@ def _validate_draft(prop: Dict[str, Any]):
 
 
 async def study_room_progress_handler(request):
-    """POST /api/study/rooms/{room_id}/progress {step, done} → guarda el avance de la sala.
+    """POST /api/study/rooms/{room_id}/progress {step, done, steps?} → guarda el avance.
 
-    Cada paso completado se escribe también en wiki-llm (Library) como un documento
-    del curso, para que nada se pierda.
+    - {step, done} marca un paso (y se apunta en wiki-llm al completarlo).
+    - {steps: [...], title?} fija el curso entero de la sala (lo usa el arquitecto
+      cuando diseña el curso de una sala fija).
     """
     from library_store import create_item
 
@@ -870,6 +871,18 @@ async def study_room_progress_handler(request):
         body = await request.json()
     except json.JSONDecodeError:
         return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    if isinstance(body.get("steps"), list):
+        room = next((r for r in _all_rooms() if r["id"] == room_id), None)
+        if room is None:
+            return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+        room = _session_room(room)
+        steps = [str(s).strip()[:300] for s in body["steps"] if str(s).strip()][:40]
+        room["steps"] = steps
+        room["done"] = [s for s in room.get("done") or [] if s in steps]
+        if body.get("title"):
+            room["course_title"] = str(body["title"])[:120]
+        _save_room(room)
+        return web.json_response({"ok": True, "room": room})
     step = (body.get("step") or "").strip()
     done = bool(body.get("done"))
     if not step:
@@ -877,7 +890,23 @@ async def study_room_progress_handler(request):
     data = _load_rooms()
     room = next((r for r in data["rooms"] if r["id"] == room_id), None)
     if room is None:
-        return web.json_response({"ok": False, "error": "Sala no encontrada (las fijas no guardan avance)"}, status=404)
+        # Sala fija: su avance vive en la misma memoria/disco que sus chats.
+        base = next((r for r in _all_rooms() if r["id"] == room_id), None)
+        if base is None or not base.get("builtin"):
+            return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+        room = _session_room(base)
+        steps = room.setdefault("steps", [])
+        if step not in steps:
+            steps.append(step)
+        done_steps = room.setdefault("done", [])
+        if done and step not in done_steps:
+            done_steps.append(step)
+        if not done and step in done_steps:
+            done_steps.remove(step)
+        import datetime as _dt
+        room["updated"] = _dt.datetime.now().isoformat(timespec="seconds")
+        _save_room(room)
+        return web.json_response({"ok": True, "room": room, "library_item": ""})
     steps = room.setdefault("steps", [])
     if step not in steps:
         steps.append(step)
