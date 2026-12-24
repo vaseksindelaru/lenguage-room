@@ -48,14 +48,6 @@
   .view-tools { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 14px; }
   .view-tools button { background:var(--panel); border:1px solid var(--line); color:var(--txt);
                        border-radius:999px; padding:6px 13px; cursor:pointer; font:inherit; font-size:.85rem; }
-  /* botón doble: el nombre abre/cierra y el caret ⌃/⌄ solo trae la ventana al frente */
-  .view-tools .vt-split { display:inline-flex; align-items:center; padding:0; overflow:hidden; }
-  .view-tools .vt-split .vt-name { background:none; border:0; color:inherit; font:inherit; font-size:.85rem;
-                                  padding:6px 4px 6px 13px; cursor:pointer; }
-  .view-tools .vt-split .vt-front { background:none; border:0; border-left:1px solid var(--line);
-                                   color:inherit; font:inherit; font-size:.8rem; padding:6px 10px 6px 9px;
-                                   cursor:pointer; }
-  .view-tools .vt-split .vt-front:hover { background:rgba(88,101,242,.25); color:#fff; }
   .view-tools button:hover { border-color:var(--blue); }
   .view-tools button[aria-expanded="false"] { color:var(--dim); }
   .view-tools .caret { font-size:.75rem; margin-left:4px; }
@@ -1334,11 +1326,9 @@ function viewState(key) {
 function renderViewTools(room) {
   document.getElementById('viewTools').innerHTML = VIEW_PARTS.map(p => {
     const on = viewState(p.key);
-    return `<span class="vt-split" id="vt-${p.key}" data-key="${p.key}" aria-expanded="${on}">
-      <button type="button" class="vt-name" onclick="toggleView('${p.key}')" title="Mostrar u ocultar ${p.label}">${p.icon} ${p.label}</button>
-      <button type="button" class="vt-front caret" onclick="bringPanelFront('${p.key}')"
-        title="Traer ${p.label} al frente (por encima del resto de ventanas)">${on ? '⌃' : '⌄'}</button>
-    </span>`;
+    return `<button id="vt-${p.key}" data-key="${p.key}" onclick="toggleView('${p.key}')" aria-expanded="${on}"
+      title="${p.label}: un toque lo muestra, otro lo oculta">
+      ${p.icon} ${p.label}<span class="caret">${on ? '⌃' : '⌄'}</span></button>`;
   }).join('') +
   `<span class="vt-sep" aria-hidden="true"></span>
    <button id="vt-arch" class="vt-action" onclick="toggleArchitect()"
@@ -1395,6 +1385,8 @@ function toggleView(key) {
       b.textContent = '⌃'; b.setAttribute('aria-expanded', 'true');
     });
   }
+  // al abrirlo, la ventana pasa al frente (para no quedar oculta bajo otra)
+  if (on) bringPanelFront(key);
   applyView();
   if (on) refreshEditors();
   // la página estudio-cgalpha tiene su propio juego de secciones: se prepara al abrirla,
@@ -1408,9 +1400,9 @@ function toggleView(key) {
   }
 }
 
-// El caret ⌃/⌄ de la fila solo trae la ventana al frente; no la abre ni la cierra.
+// Un solo botón por panel: el nombre muestra u oculta y el caret ⌃/⌄ solo dice
+// si está abierto. Al abrirlo, la ventana pasa al frente.
 function bringPanelFront(key) {
-  if (!viewState(key)) toggleView(key);   // si estaba oculta, primero se muestra
   if (key === 'terminal') {
     document.querySelectorAll('.term-block').forEach(t => { t.classList.remove('gone'); localStorage.setItem('krk9_study_fold_' + t.id, '0'); });
     syncFoldButtons();
