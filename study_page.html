@@ -532,18 +532,6 @@
         <span class="muted" id="videoMeta" style="font-size:.78rem;"></span>
         <span class="page-tools">
           <button type="button" id="videoListBtn" onclick="toggleVideoList()" title="Mostrar u ocultar la lista de vídeos" aria-expanded="true">🎬</button>
-          <span class="more-wrap">
-            <button type="button" id="videoMoreBtn" onclick="toggleVideoMore(event)" title="Más opciones del vídeo" aria-expanded="false" aria-haspopup="true">⋮</button>
-            <div class="more-menu" id="videoMoreMenu" hidden>
-              <button type="button" id="videoCCBtn" onclick="toggleVideoCC()" title="Mostrar u ocultar los subtítulos" aria-expanded="false">Subtítulos · <b>CC</b></button>
-              <div class="more-row" id="videoCCSizeRow">
-                <span>Texto de subtítulos</span>
-                <button type="button" id="videoCCMinus" onclick="ccSize(-1)" title="Subtítulos más pequeños">A−</button>
-                <span class="cc-val" id="videoCCVal">20</span>
-                <button type="button" id="videoCCPlus" onclick="ccSize(1)" title="Subtítulos más grandes">A+</button>
-              </div>
-            </div>
-          </span>
           <button type="button" onclick="videoReset()" id="videoResetBtn" class="video-reset" title="Volver a su tamaño y sitio">⟲</button>
           <button type="button" onclick="toggleView('video')" title="Ocultar el vídeo">✕</button>
         </span>
