@@ -223,7 +223,7 @@
   #vpPlayBtn.is-pause { font-size:.72rem; letter-spacing:-1px; }
   .more-menu.up { top:auto; bottom:calc(100% + 6px); }
   .video-stage { background:#000; display:flex; align-items:center; justify-content:center;
-                 padding:0; flex:1 1 auto; min-height:0; position:relative; }
+                 padding:0 0 58px; flex:1 1 auto; min-height:0; position:relative; }
   .video-stage:fullscreen { width:100vw; height:100vh; }
   /* nombre del vídeo arriba a la izquierda; se oculta al reproducir igual que la barra */
   .video-titlebar { position:absolute; top:0; left:0; right:0; z-index:3; padding:8px 12px;
@@ -231,7 +231,7 @@
                     color:#fff; font-size:.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
                     pointer-events:none; transition:opacity .25s ease; }
   .video-panel.playing .video-titlebar { opacity:0; }
-  .video-cc { position:absolute; left:8px; right:8px; bottom:8px; text-align:center;
+  .video-cc { position:absolute; left:8px; right:8px; bottom:58px; text-align:center;
               pointer-events:none; }
   .video-cc span { display:inline-block; max-width:100%; background:rgba(0,0,0,.78); color:#fff;
                    font-size:20px; line-height:1.35; padding:4px 11px; border-radius:6px;
@@ -2213,7 +2213,7 @@ function applyCCSize() {
   document.querySelectorAll('#videoCC span').forEach(s => { s.style.fontSize = px + 'px'; });
   const st = document.getElementById('videoCCStyle');
   if (st) st.textContent = `.video-cc span { font-size:${px}px; }`;
-  // en pantalla completa la capa necesita más sitio abajo
+  // con la barra de controles abajo, la capa necesita más sitio para no quedar debajo
   const fs = document.getElementById('videoCCFs');
   if (fs) fs.textContent = document.fullscreenElement
     ? `.video-cc { bottom:${px + 22}px; }` : '';
