@@ -2121,6 +2121,17 @@ let _pendingWinFs = false;
   // sin imagen-en-imagen: se cierra si se activa de alguna forma
   v.addEventListener('enterpictureinpicture', () => document.exitPictureInPicture().catch(() => {}));
   v.addEventListener('dblclick', () => videoFullscreen(btn));
+  // clic sobre la imagen = empezar/parar (como YouTube); los controles nativos siguen funcionando
+  let clickTimer = null;
+  v.addEventListener('click', (e) => {
+    // la franja de los controles nativos abajo no cuenta: esos clics son de sus botones
+    if (e.offsetY > v.clientHeight - 48) return;
+    if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; return; }  // fue doble clic
+    clickTimer = setTimeout(() => {
+      clickTimer = null;
+      if (v.paused) v.play().catch(() => {}); else v.pause();
+    }, 250);
+  });
   document.addEventListener('fullscreenchange', () => {
     if (document.fullscreenElement === v) {
       _pendingWinFs = true;
