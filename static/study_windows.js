@@ -157,6 +157,12 @@ function movableDragSetup(id) {
 function movableSetup(id) {
   const box = movableBox(id);
   if (!box) return;
+  if (box.classList.contains('hidden') || box.classList.contains('hide-box') || box.classList.contains('gone')) {
+    // una ventana oculta mide 0: se coloca cuando la muestren
+    movableEnable(box, id); movableDragSetup(id);
+    const h = box.querySelector('.movable-head'); if (h) movableAddReset(id, h);
+    return;
+  }
   movableApply(id);
   movableDragSetup(id);
   const head = box.querySelector('.movable-head');

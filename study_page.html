@@ -1312,12 +1312,22 @@ const VIEW_PARTS = [
 
 function viewState(key) {
   const v = localStorage.getItem('krk9_study_view_' + key);
-  if (v !== null) return v === '1';
+  if (v !== null) {
+    // Curso y Página no comparten pantalla: si ambos quedaron abiertos de antes,
+    // manda el último que se usó.
+    if ((key === 'course' || key === 'page') && v === '1') {
+      const other = key === 'course' ? 'page' : 'course';
+      const last = localStorage.getItem('krk9_study_cp_last');
+      if (localStorage.getItem('krk9_study_view_' + other) === '1' && last !== key) return false;
+    }
+    return v === '1';
+  }
   // la ventana del vídeo se abre con su botón, no de entrada
   if (key === 'video') return false;
-  // Curso y Página solo de entrada si esa sala tiene algo que enseñar ahí
+  // Curso y Página solo de entrada si esa sala tiene algo que enseñar ahí.
+  // La página se abre siempre con su botón: nunca sola encima del curso.
   if (key === 'course') return !!(S.room && ((S.room.steps || []).length || roomMaterial(S.room).trim()));
-  if (key === 'page') return !!(S.room && S.room.branches && S.room.branches.length);
+  if (key === 'page') return false;
   return true;
 }
 
@@ -1351,6 +1361,12 @@ function syncRoomActions() {
 function toggleView(key) {
   const on = !viewState(key);
   localStorage.setItem('krk9_study_view_' + key, on ? '1' : '0');
+  // Curso y Página son la misma material en dos formas: nunca a la vez,
+  // así tocar Página jamás trae el texto del curso ni se solapan.
+  if (on && (key === 'course' || key === 'page')) {
+    localStorage.setItem('krk9_study_view_' + (key === 'course' ? 'page' : 'course'), '0');
+    localStorage.setItem('krk9_study_cp_last', key);
+  }
   if (on && key === 'terminal') {
     // Terminal muestra SOLO el terminal: la tarjeta de contenido se pliega (su caret queda ⌄)
     localStorage.setItem('krk9_study_view_branches', '1');
@@ -1376,6 +1392,8 @@ function toggleView(key) {
   // la página estudio-cgalpha tiene su propio juego de secciones: se prepara al abrirla,
   // aunque la sala no tenga curso ni texto
   if (on && key === 'page') renderCoursePage();
+  // al mostrarse, la ventana recupera su tamaño y sitio (pudo medirse estando oculta)
+  if (on && typeof movableSetup === 'function' && (key === 'course' || key === 'page')) movableSetup(key + 'Box');
 }
 
 function applyView() {
@@ -2816,10 +2834,12 @@ async function loadChapterMaterial(i, id) {
     if (!j.ok) return;
     S.chapterMaterial = {key, id, title: j.title, sections: j.sections || [], text: j.text || ''};
     renderCourse(S.room);
-    const box = document.getElementById('courseBox');
-    box.classList.remove('hidden', 'hide-box');
-    if (document.getElementById('courseBody').classList.contains('hidden')) toggleCourse();
-    if (document.getElementById('courseText').hidden) toggleCourseText(document.getElementById('materialToggle'));
+    // no se fuerza la ventana: si el usuario la cerró, sigue cerrada (se abre con su botón)
+    if (viewState('course')) {
+      document.getElementById('courseBox').classList.remove('hidden', 'hide-box');
+      if (document.getElementById('courseBody').classList.contains('hidden')) toggleCourse();
+      if (document.getElementById('courseText').hidden) toggleCourseText(document.getElementById('materialToggle'));
+    }
   } catch (e) { /* sin material: la sala sigue funcionando */ }
 }
 
