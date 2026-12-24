@@ -1,0 +1,171 @@
+// --- ventanas movibles de la Sala de estudio ---
+// Cada panel (curso, página, vídeo, terminal, asistente) se puede mover y redimensionar.
+// La posición y el tamaño se guardan en localStorage y sobreviven al reinicio.
+// El vídeo conserva su lógica propia (videoApplyWin / videoDragSetup).
+const MOVABLE_DEFAULT = {
+  courseBox: {w: 860, h: 440, top: 70, left: 40},
+  pageBox: {w: 900, h: 540, top: 110, left: 110},
+  chatBox: {w: 430, h: 520, top: 70, left: null},   // null = pegado a la derecha
+  term: {w: 700, h: 380, top: 150, left: 60},
+};
+
+const MOVABLE_MIN = {w: 320, h: 160};
+
+function movableKey(id) { return 'krk9_study_win_' + id; }
+
+function movableState(id) {
+  try { return JSON.parse(localStorage.getItem(movableKey(id)) || 'null') || {}; } catch (e) { return {}; }
+}
+
+function movableSave(id, patch) {
+  const s = Object.assign(movableState(id), patch);
+  try { localStorage.setItem(movableKey(id), JSON.stringify(s)); } catch (e) {}
+}
+
+function movableBox(id) { return document.getElementById(id); }
+
+// el panel pasa a ventana flotante
+function movableEnable(box, id) {
+  if (!box || box.classList.contains('movable')) return;
+  box.classList.add('movable');
+  box.style.position = 'fixed';
+  box.style.zIndex = '255';
+  const head = box.querySelector('.course-head, .page-head, .chat-head, .term-head') || box;
+  head.classList.add('movable-head');
+  if (!head.title) head.title = 'Arrastra para mover la ventana';
+  if (!box.querySelector(':scope > .movable-grip')) {
+    const grip = document.createElement('span');
+    grip.className = 'movable-grip';
+    grip.title = 'Redimensionar';
+    box.appendChild(grip);
+  }
+}
+
+function movableApply(id) {
+  const box = movableBox(id);
+  if (!box) return;
+  movableEnable(box, id);
+  if (box.classList.contains('fs-open')) return;
+  const s = movableState(id);
+  const d = Object.assign({}, MOVABLE_DEFAULT[id.startsWith('term') ? 'term' : id] || {w: 640, h: 420, top: 100, left: null});
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const w = Math.min(Math.max(Number(s.w) || Math.min(d.w, vw - 40), MOVABLE_MIN.w), vw - 20);
+  const h = Math.min(Math.max(Number(s.h) || Math.min(d.h, vh - 120), MOVABLE_MIN.h), vh - 20);
+  const defLeft = d.left === null ? vw - w - 24 : d.left;
+  const left = Math.min(Math.max(Number(s.left) || defLeft, 0), vw - w);
+  const top = Math.min(Math.max(Number(s.top) || d.top || 80, 0), vh - h);
+  box.style.width = w + 'px';
+  box.style.height = h + 'px';
+  box.style.left = left + 'px';
+  box.style.top = top + 'px';
+  box.style.right = 'auto';
+  box.style.bottom = 'auto';
+  box.style.maxHeight = 'none';
+  box.style.overflow = 'auto';
+}
+
+function movableReset(id) {
+  try { localStorage.removeItem(movableKey(id)); } catch (e) {}
+  const box = movableBox(id);
+  if (box) {
+    box.classList.remove('fs-open');
+    box.style.width = box.style.height = box.style.left = box.style.top = '';
+  }
+  movableApply(id);
+}
+
+// botón ⟲ en la cabecera: vuelve al tamaño y sitio originales
+function movableAddReset(id, head) {
+  if (!head || head.querySelector('.movable-reset')) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'movable-reset';
+  btn.textContent = '⟲';
+  btn.title = 'Volver a su tamaño y sitio';
+  btn.addEventListener('click', (e) => { e.stopPropagation(); movableReset(id); });
+  head.appendChild(btn);
+}
+
+function movableDragSetup(id) {
+  const box = movableBox(id);
+  if (!box || box.dataset.dragReady) return;
+  box.dataset.dragReady = '1';
+  movableEnable(box, id);
+  const head = box.querySelector('.movable-head') || box;
+  const grip = box.querySelector(':scope > .movable-grip');
+  let raf = 0, pending = null;
+
+  const startDrag = (e, mode) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (mode === 'drag' && e.target.closest('button, a, input, textarea, select, .more-menu')) return;
+    if (box.classList.contains('fs-open')) return;
+    e.preventDefault();
+    const r = box.getBoundingClientRect();
+    const sx = e.clientX, sy = e.clientY;
+    const start = {left: r.left, top: r.top, w: r.width, h: r.height};
+    box.classList.add('dragging');
+    const move = (ev) => {
+      pending = ev;
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const ev2 = pending; if (!ev2) return;
+        const dx = ev2.clientX - sx, dy = ev2.clientY - sy;
+        const vw = window.innerWidth, vh = window.innerHeight;
+        if (mode === 'drag') {
+          const left = Math.min(Math.max(start.left + dx, 0), vw - 80);
+          const top = Math.min(Math.max(start.top + dy, 0), vh - 40);
+          box.style.left = left + 'px';
+          box.style.top = top + 'px';
+        } else {
+          const w = Math.min(Math.max(start.w + dx, MOVABLE_MIN.w), vw - start.left - 4);
+          const h = Math.min(Math.max(start.h + dy, MOVABLE_MIN.h), vh - start.top - 4);
+          box.style.width = w + 'px';
+          box.style.height = h + 'px';
+        }
+      });
+    };
+    const up = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', up);
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      box.classList.remove('dragging');
+      movableSave(id, {
+        left: parseInt(box.style.left, 10), top: parseInt(box.style.top, 10),
+        w: parseInt(box.style.width, 10), h: parseInt(box.style.height, 10),
+      });
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
+  };
+
+  head.addEventListener('pointerdown', (e) => startDrag(e, 'drag'));
+  if (grip) grip.addEventListener('pointerdown', (e) => { e.stopPropagation(); startDrag(e, 'resize'); });
+}
+
+function movableSetup(id) {
+  const box = movableBox(id);
+  if (!box) return;
+  movableApply(id);
+  movableDragSetup(id);
+  const head = box.querySelector('.movable-head');
+  if (head) movableAddReset(id, head);
+  // traer al frente al tocarla
+  box.addEventListener('pointerdown', () => {
+    document.querySelectorAll('.movable').forEach(b => { if (b !== box) b.style.zIndex = '255'; });
+    box.style.zIndex = '270';
+  }, true);
+}
+
+// prepara todos los paneles movibles de la sala (el vídeo ya tiene lo suyo)
+function movableSetupAll() {
+  const ids = ['courseBox', 'pageBox', 'chatBox'];
+  document.querySelectorAll('.term-block').forEach((el) => { if (el.id) ids.push(el.id); });
+  ids.forEach(movableSetup);
+  window.addEventListener('resize', () => ids.forEach((id) => {
+    const box = movableBox(id);
+    if (box && !box.classList.contains('hidden')) movableApply(id);
+  }));
+}

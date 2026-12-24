@@ -445,6 +445,19 @@
   .chat-form #chatMic.busy { color:var(--blue); border-color:var(--blue); }
   @keyframes micPulse { 0% { box-shadow:0 0 0 0 rgba(217,72,95,.5); }
                        100% { box-shadow:0 0 0 10px rgba(217,72,95,0); } }
+  .movable { position:fixed !important; z-index:255; border-radius:12px;
+             box-shadow:0 14px 38px rgba(0,0,0,.6); background:var(--panel); }
+  .movable-head { cursor:move; user-select:none; touch-action:none; }
+  .movable-head:active { cursor:grabbing; }
+  .movable.dragging { transition:none; box-shadow:0 18px 44px rgba(0,0,0,.72); }
+  .movable-grip { position:absolute; right:0; bottom:0; width:18px; height:18px;
+                  cursor:nwse-resize; touch-action:none;
+                  background:linear-gradient(135deg, transparent 50%, var(--dim) 50%, var(--dim) 62%, transparent 62%, transparent 74%, var(--dim) 74%, var(--dim) 86%, transparent 86%); }
+  .movable-reset { background:#0b0e14; color:var(--txt); border:1px solid var(--line);
+                   border-radius:7px; min-width:28px; height:28px; padding:0 8px;
+                   font-size:.85rem; cursor:pointer; }
+  .movable-reset:hover { border-color:#5865f2; color:#fff; }
+
   .hidden { display:none !important; }
   /* terminal estilo Colab */
   .term { margin-top:14px; background:#0b0e14; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
@@ -713,6 +726,7 @@
 </div>
 
 <script src="/static/nav_submenu.js"></script>
+<script src="/static/study_windows.js"></script>
 <script src="/static/nav.js"></script>
 <script src="/static/codemirror/codemirror.min.js"></script>
 <script src="/static/codemirror/mode/python.min.js"></script>
@@ -1267,6 +1281,7 @@ async function openRoom(id) {
   const b = parseInt(new URLSearchParams(location.search).get('b') || '0', 10);
   selectBranch(Number.isFinite(b) && b < room.branches.length ? b : 0);
   if (S.restoreChatDraft) S.restoreChatDraft();
+  movableSetupAll();   // los paneles se pueden mover y redimensionar, con su estado guardado
   saveSession();
 }
 
@@ -2516,6 +2531,7 @@ function renderCourse(room) {
   videoApplyWin();
   restoreVideoList();
   videoDragSetup();
+  movableSetupAll();
   window.addEventListener('resize', () => { videoApplyWin(); });
 }
 
