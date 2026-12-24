@@ -212,8 +212,6 @@
   .chat-form textarea { flex:1; resize:vertical; min-height:40px; max-height:60vh; overflow-y:auto;
                         box-sizing:border-box; line-height:1.45; background:none; color:var(--txt);
                         border:none; outline:none; border-radius:0; padding:8px 0; font:inherit; }
-  .chat-form .composer .hint-key { align-self:center; color:var(--dim); font-size:.68rem;
-                                  white-space:nowrap; padding-right:6px; pointer-events:none; }
   /* Enviar: círculo azul con flecha, sin texto */
   .chat-form #chatSend {
       align-self:stretch; aspect-ratio:1; width:44px; min-width:44px;
@@ -390,7 +388,6 @@
         <form class="chat-form" onsubmit="sendChat(event)">
           <div class="composer">
             <textarea id="chatInput" rows="1" placeholder="Pregunta… (Enter envía, Shift+Enter salto)"></textarea>
-            <span class="hint-key">⏎</span>
             <button id="chatMic" type="button" class="mic-btn" title="Hablar: dicta tu mensaje (se transcribe)" aria-label="Hablar" onclick="toggleMic()">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
             </button>
@@ -957,7 +954,7 @@ async function openRoom(id) {
 function renderCrumb(room) {
   const opts = S.rooms.map(r => `<option value="${esc(r.id)}" ${r.id === room.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
   document.getElementById('crumb').innerHTML =
-    `<a href="/studying-room">← Sala de estudio</a>
+    `<a href="/studying-room?home=1">← Sala de estudio</a>
      <span class="sep">/</span>
      <strong>${esc(room.name)}</strong>
      <span class="spec">${esc(room.specialty || '')}</span>
