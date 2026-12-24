@@ -1435,6 +1435,12 @@ function foldBox(id, btn) {
   const hidden = el.classList.toggle('gone');
   if (btn) { btn.textContent = hidden ? '⌄' : '⌃'; btn.setAttribute('aria-expanded', String(!hidden)); }
   localStorage.setItem('krk9_study_fold_' + id, hidden ? '1' : '0');
+  // el botón de la fila y el caret del panel son el mismo estado: se mantienen juntos
+  const key = { courseBox: 'course', chatBox: 'chat', courseBarWrap: 'progress' }[id];
+  if (key) {
+    localStorage.setItem('krk9_study_view_' + key, hidden ? '0' : '1');
+    applyView();
+  }
   if (!hidden) refreshEditors();
 }
 
@@ -1455,12 +1461,13 @@ function unfold(group) {
 function restoreFolds() {
   document.querySelectorAll('[data-fold]').forEach(btn => {
     const id = btn.dataset.fold;
-    if (localStorage.getItem('krk9_study_fold_' + id) !== '1') return;
     const el = document.getElementById(id);
     if (!el) return;
-    el.classList.add('gone');
-    btn.textContent = '⌄';
-    btn.setAttribute('aria-expanded', 'false');
+    // el caret dice siempre lo que se ve: plegado ⌄, desplegado ⌃
+    const folded = localStorage.getItem('krk9_study_fold_' + id) === '1';
+    el.classList.toggle('gone', folded);
+    btn.textContent = folded ? '⌄' : '⌃';
+    btn.setAttribute('aria-expanded', String(!folded));
   });
 }
 
