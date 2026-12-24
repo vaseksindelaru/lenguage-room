@@ -41,6 +41,13 @@ function movableEnable(box, id) {
   }
 }
 
+// margen superior: las ventanas nunca tapan la fila de botones (Curso, Página, …)
+function movableMinTop() {
+  const tools = document.getElementById('viewTools');
+  const r = tools && tools.getBoundingClientRect();
+  return r && r.height ? Math.max(0, Math.round(r.bottom) + 10) : 8;
+}
+
 function movableApply(id) {
   const box = movableBox(id);
   if (!box) return;
@@ -49,11 +56,12 @@ function movableApply(id) {
   const s = movableState(id);
   const d = Object.assign({}, MOVABLE_DEFAULT[id.startsWith('term') ? 'term' : id] || {w: 640, h: 420, top: 100, left: null});
   const vw = window.innerWidth, vh = window.innerHeight;
+  const minTop = movableMinTop();
   const w = Math.min(Math.max(Number(s.w) || Math.min(d.w, vw - 40), MOVABLE_MIN.w), vw - 20);
-  const h = Math.min(Math.max(Number(s.h) || Math.min(d.h, vh - 120), MOVABLE_MIN.h), vh - 20);
+  const h = Math.min(Math.max(Number(s.h) || Math.min(d.h, vh - minTop - 40), MOVABLE_MIN.h), vh - minTop - 10);
   const defLeft = d.left === null ? vw - w - 24 : d.left;
   const left = Math.min(Math.max(Number(s.left) || defLeft, 0), vw - w);
-  const top = Math.min(Math.max(Number(s.top) || d.top || 80, 0), vh - h);
+  const top = Math.min(Math.max(Number(s.top) || d.top || 80, minTop), vh - h);
   box.style.width = w + 'px';
   box.style.height = h + 'px';
   box.style.left = left + 'px';
@@ -113,8 +121,9 @@ function movableDragSetup(id) {
         const dx = ev2.clientX - sx, dy = ev2.clientY - sy;
         const vw = window.innerWidth, vh = window.innerHeight;
         if (mode === 'drag') {
+          const minTop = movableMinTop();
           const left = Math.min(Math.max(start.left + dx, 0), vw - 80);
-          const top = Math.min(Math.max(start.top + dy, 0), vh - 40);
+          const top = Math.min(Math.max(start.top + dy, minTop), vh - 40);
           box.style.left = left + 'px';
           box.style.top = top + 'px';
         } else {

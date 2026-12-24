@@ -1271,10 +1271,11 @@ async function openRoom(id) {
   renderCrumb(room);
   renderCourse(room);
   loadVideo(room);
-  // la ventana del vídeo vuelve a su tamaño y sitio aunque el curso esté vacío
+  renderViewTools(room);
+  // la ventana del vídeo vuelve a su tamaño y sitio aunque el curso esté vacío;
+  // después de pintar los botones, para no colocarla encima de ellos
   videoApplyWin();
   restoreVideoList();
-  renderViewTools(room);
   renderBranchTabs(room);
   renderBranches(room);
   renderChat(room);
@@ -1313,7 +1314,11 @@ function viewState(key) {
   const v = localStorage.getItem('krk9_study_view_' + key);
   if (v !== null) return v === '1';
   // la ventana del vídeo se abre con su botón, no de entrada
-  return key !== 'video';
+  if (key === 'video') return false;
+  // Curso y Página solo de entrada si esa sala tiene algo que enseñar ahí
+  if (key === 'course') return !!(S.room && ((S.room.steps || []).length || roomMaterial(S.room).trim()));
+  if (key === 'page') return !!(S.room && S.room.branches && S.room.branches.length);
+  return true;
 }
 
 function renderViewTools(room) {
@@ -1823,10 +1828,11 @@ function videoApplyWin() {
   const s = videoState();
   if (box.classList.contains('fs-open')) return;
   const vw = window.innerWidth, vh = window.innerHeight;
+  const minTop = typeof movableMinTop === 'function' ? movableMinTop() : 0;
   const w = Math.min(Math.max(Number(s.w) || Math.min(VIDEO_DEFAULT.w, vw - 40), 360), vw - 20);
-  const h = Math.min(Math.max(Number(s.h) || Math.min(VIDEO_DEFAULT.h, vh - 80), 220), vh - 20);
+  const h = Math.min(Math.max(Number(s.h) || Math.min(VIDEO_DEFAULT.h, vh - minTop - 40), 220), vh - minTop - 10);
   const left = Math.min(Math.max(Number(s.left) || Math.round((vw - w) / 2), 0), vw - w);
-  const top = Math.min(Math.max(Number(s.top) || 80, 0), vh - h);
+  const top = Math.min(Math.max(Number(s.top) || minTop + 40, minTop), vh - h);
   box.style.width = w + 'px';
   box.style.height = h + 'px';
   box.style.left = left + 'px';
@@ -1867,8 +1873,9 @@ function videoDragSetup() {
         const dx = ev2.clientX - sx, dy = ev2.clientY - sy;
         const vw = window.innerWidth, vh = window.innerHeight;
         if (mode === 'drag') {
+          const minTop = typeof movableMinTop === 'function' ? movableMinTop() : 0;
           const left = Math.min(Math.max(start.left + dx, 0), vw - 80);
-          const top = Math.min(Math.max(start.top + dy, 0), vh - 40);
+          const top = Math.min(Math.max(start.top + dy, minTop), vh - 40);
           box.style.left = left + 'px';
           box.style.top = top + 'px';
         } else {
@@ -1920,7 +1927,10 @@ async function loadVideo(room) {
   Object.assign(S.videoTitles, j.titles || {});
   (j.videos || []).forEach(x => { if (x.title) S.videoTitles[x.name] = x.title; });
   const list = j.videos || [];
-  const pick = list.find(x => x.name === j.current) || list[0] || null;
+  // cada sala recuerda cuál era su vídeo activo al volver a abrirla
+  let last = null;
+  try { last = localStorage.getItem('krk9_study_video_last_' + room.id); } catch (e) {}
+  const pick = list.find(x => x.name === (j.current || last)) || list[0] || null;
   items.innerHTML = list.length
     ? list.map(x => `<div class="vrow">
         <button type="button" class="vitem${pick && x.name === pick.name ? ' on' : ''}"
@@ -2049,7 +2059,7 @@ function videoPlay(name, info, save) {
   }
   loadSubs(name);
   items.querySelectorAll('.vitem').forEach(b => b.classList.toggle('on', b.dataset.name === name));
-  try { localStorage.setItem('krk9_study_video_last', name); } catch (e) {}
+  try { localStorage.setItem('krk9_study_video_last_' + ((S.room && S.room.id) || 'none'), name); } catch (e) {}
   // el vídeo actual queda guardado en la sala (al cargar no hace falta: ya lo está)
   if (save !== false && S.videoData && S.videoData.current !== name) videoRoomChange({current: name});
 }
@@ -2756,6 +2766,8 @@ function selectBranch(i) {
     const tab = document.getElementById('tab-' + j);
     if (tab) tab.classList.toggle('active', j === i);
   });
+  // la página enseña la sección de esta rama (en python, los conceptos)
+  if (viewState('page')) renderCoursePage();
   const b = room.branches[i];
   if (!S.inited[i]) {
     S.inited[i] = true;
