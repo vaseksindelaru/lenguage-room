@@ -103,6 +103,15 @@
   .course-page iframe { width:100%; height:100%; border:0; display:block; background:#000; }
   .page-panel.fs-open { position:fixed; inset:12px; z-index:300; display:flex; flex-direction:column; }
   .page-panel.fs-open .course-page { flex:1 1 auto; height:auto; }
+  /* vídeo de la lección (se reproduce desde el disco, no de YouTube) */
+  .video-title { font-size:.86rem; color:#fff; }
+  .video-stage { background:#000; display:flex; align-items:center; justify-content:center;
+                 padding:0; }
+  .video-stage video { width:100%; max-height:min(58vh, 560px); display:block; background:#000; outline:none; }
+  .video-note { padding:7px 12px; font-size:.76rem; border-top:1px solid var(--line); }
+  .video-note:empty { display:none; }
+  #videoBox.fs-open .video-stage { flex:1 1 auto; }
+  #videoBox.fs-open .video-stage video { max-height:none; height:100%; }
   /* lectura agradable del texto del curso: la paleta de estudio-cgalpha
      (azul para secciones, verde para conceptos, código con colores reales) */
   .course-text { margin-top:10px; max-height:40vh; overflow:auto; background:#0a0a0a;
@@ -423,6 +432,22 @@
         </span>
       </div>
       <div class="course-page" id="coursePage"><iframe id="courseFrame" title="estudio-cgalpha"></iframe></div>
+    </div>
+
+    <!-- el vídeo de la lección, descargado una vez y reproducido desde la sala -->
+    <div class="page-panel hidden" id="videoBox">
+      <div class="page-head">
+        <strong class="video-title" id="videoTitle">🎬 Vídeo de la lección</strong>
+        <span class="muted" id="videoMeta" style="font-size:.78rem;"></span>
+        <span class="page-tools">
+          <button type="button" onclick="videoFullscreen(this)" id="videoFs" title="Expandir el vídeo">⛶</button>
+          <button type="button" onclick="toggleView('video')" title="Ocultar el vídeo">✕</button>
+        </span>
+      </div>
+      <div class="video-stage" id="videoStage">
+        <video id="lessonVideo" controls preload="metadata" playsinline></video>
+      </div>
+      <div class="video-note muted" id="videoNote"></div>
     </div>
 
       <div class="room-actions" hidden></div>
@@ -1033,6 +1058,7 @@ async function openRoom(id) {
   document.title = room.name + ' · Sala de estudio · KRK-9';
   renderCrumb(room);
   renderCourse(room);
+  loadVideo(room);
   renderViewTools(room);
   renderBranchTabs(room);
   renderBranches(room);
@@ -1061,6 +1087,7 @@ function renderCrumb(room) {
 const VIEW_PARTS = [
   {key: 'course', icon: '🗺', label: 'Curso'},
   {key: 'page', icon: '📖', label: 'Página'},
+  {key: 'video', icon: '🎬', label: 'Vídeo'},
   {key: 'terminal', icon: '🐍', label: 'Terminal'},
   {key: 'chat', icon: '💬', label: 'Asistente'},
   {key: 'progress', icon: '📈', label: 'Progreso'},
@@ -1068,7 +1095,9 @@ const VIEW_PARTS = [
 
 function viewState(key) {
   const v = localStorage.getItem('krk9_study_view_' + key);
-  return v === null ? true : v === '1';
+  if (v !== null) return v === '1';
+  // la ventana del vídeo se abre con su botón, no de entrada
+  return key !== 'video';
 }
 
 function renderViewTools(room) {
@@ -1129,6 +1158,7 @@ function applyView() {
   const course = viewState('course');
   document.getElementById('courseBox').classList.toggle('hide-box', !course);
   document.getElementById('pageBox').classList.toggle('hidden', !viewState('page'));
+  document.getElementById('videoBox').classList.toggle('hidden', !viewState('video'));
   document.getElementById('courseBarWrap').classList.toggle('hide-box', !viewState('progress'));
   document.getElementById('roomView').classList.toggle('no-branches', !viewState('branches'));
   document.getElementById('roomView').classList.toggle('hide-term', !viewState('terminal'));
@@ -1553,6 +1583,45 @@ function applyPanelZoom(key) {
 function applyAllPanelZooms() {
   document.querySelectorAll('[data-zoom]').forEach(el => applyPanelZoom(el.dataset.zoom));
   applyPageZoom();
+}
+
+// --- vídeo de la lección: se descarga una vez y se reproduce desde la sala ---
+async function loadVideo(room) {
+  const v = document.getElementById('lessonVideo');
+  const note = document.getElementById('videoNote');
+  const meta = document.getElementById('videoMeta');
+  const title = document.getElementById('videoTitle');
+  if (!room) return;
+  try {
+    const j = await (await fetch('/api/study/videos')).json();
+    const list = j.ok ? j.videos || [] : [];
+    // el vídeo de la sala: el de su nombre si existe; si no, el único descargado
+    const wanted = (room.video || '').trim();
+    const pick = list.find(x => x.name === wanted) || (list.length === 1 ? list[0] : list.find(x => wanted && x.name.includes(wanted)));
+    title.textContent = '🎬 ' + (room.name || 'Vídeo de la lección');
+    if (!pick) {
+      v.removeAttribute('src');
+      meta.textContent = '';
+      note.textContent = 'Aún no hay vídeo descargado para esta sala.';
+      return;
+    }
+    if (v.getAttribute('src') !== pick.url) v.src = pick.url;
+    const mb = Math.round(pick.size / 1024 / 1024);
+    meta.textContent = pick.name + ' · ' + mb + ' MB · local';
+    note.textContent = 'Se reproduce desde tu disco: calidad fija y sin cortes de YouTube.';
+  } catch (e) {
+    note.textContent = 'No se pudo cargar el vídeo.';
+  }
+}
+
+function videoFullscreen(btn) {
+  const box = document.getElementById('videoBox');
+  const on = box.classList.toggle('fs-open');
+  btn.textContent = on ? '✕' : '⛶';
+  if (!on) btn.title = 'Expandir el vídeo';
+  const v = document.getElementById('lessonVideo');
+  if (on && v.requestFullscreen) v.requestFullscreen().catch(() => {});
+  else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
 
 function openCourseChapter(id) {

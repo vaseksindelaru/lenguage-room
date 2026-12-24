@@ -28,6 +28,10 @@ CONCEPTOS = DOSSIERS / "PYTHON-CONCEPTOS.md"
 STUDY_HTML = pathlib.Path(__file__).parent / "study_page.html"
 STUDY_STORE = pathlib.Path.home() / ".english-bot" / "study_rooms.json"
 FILES_DIR = pathlib.Path.home() / ".english-bot" / "study_files"
+# vídeos de las lecciones descargados una vez (se sirven desde aquí con soporte de
+# rangos, así el reproductor puede saltar y no depende de YouTube)
+VIDEOS_DIR = pathlib.Path.home() / ".english-bot" / "study_videos"
+_VIDEO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.mp4$")
 # Autocompletado: jedi no es seguro entre hilos, así que va de uno en uno y se cachea.
 _JEDI_LOCK = threading.Lock()
 _COMPLETE_CACHE: Dict[Any, List[str]] = {}
@@ -349,6 +353,35 @@ def _chapter_text(chapter: str, kind: str) -> str:
         if notas.exists():
             out.append("\n\n# Notas\n\n" + notas.read_text(errors="ignore").strip())
     return "\n".join(out)
+
+
+async def study_video_handler(request):
+    """GET /api/study/video/{name} → el vídeo de la lección (con rangos, para saltar).
+
+    Los vídeos se descargan una vez a ~/.english-bot/study_videos y se reproducen
+    desde la propia sala: sin depender de YouTube y sin su calidad variable.
+    """
+    name = request.match_info.get("name") or ""
+    if not _VIDEO_RE.match(name):
+        raise web.HTTPNotFound()
+    target = VIDEOS_DIR / name
+    if not target.is_file():
+        return web.json_response({"ok": False, "error": "Vídeo no descargado"}, status=404)
+    return web.FileResponse(str(target), headers={
+        "Content-Type": "video/mp4",
+        "Cache-Control": "public, max-age=86400",
+    })
+
+
+async def study_videos_handler(request):
+    """GET /api/study/videos → {ok, videos: [{name, size, room}]} de los ya descargados."""
+    VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
+    out = []
+    for f in sorted(VIDEOS_DIR.glob("*.mp4")):
+        if _VIDEO_RE.match(f.name):
+            out.append({"name": f.name, "size": f.stat().st_size,
+                        "url": f"/api/study/video/{f.name}"})
+    return web.json_response({"ok": True, "videos": out})
 
 
 async def study_material_handler(request):
@@ -1192,6 +1225,8 @@ def register_study_routes(app):
     app.router.add_get("/api/study/data", study_data_handler)
     app.router.add_get("/api/study/prompt", study_prompt_default_handler)
     app.router.add_get("/api/study/material", study_material_handler)
+    app.router.add_get("/api/study/videos", study_videos_handler)
+    app.router.add_get("/api/study/video/{name}", study_video_handler)
     app.router.add_get("/api/study/rooms", study_rooms_get_handler)
     app.router.add_get("/api/study/rooms/{room_id}", study_room_handler)
     app.router.add_post("/api/study/rooms", study_rooms_create_handler)
