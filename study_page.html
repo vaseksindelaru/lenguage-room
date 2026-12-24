@@ -75,24 +75,38 @@
   .course-body { margin-top:10px; }
   .course-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   /* lectura agradable del texto del curso: prosa legible, sin marcas de markdown */
-  .course-text { margin-top:10px; max-height:40vh; overflow:auto; background:var(--panel2);
-                 border:1px solid var(--line); border-radius:10px; padding:14px 18px;
-                 font-size:.9rem; line-height:1.62; color:var(--txt); }
-  .course-text h3 { margin:18px 0 6px; font-size:.95rem; color:#cfd8ea; }
+  .course-text { margin-top:10px; max-height:40vh; overflow:auto; background:linear-gradient(180deg,#161b2a,#12161f);
+                 border:1px solid var(--line); border-radius:12px; padding:18px 24px 22px;
+                 font-size:.94rem; line-height:1.75; color:#dbe3f0;
+                 box-shadow:inset 0 1px 0 rgba(255,255,255,.04); scroll-behavior:smooth; }
+  /* Expandir: ocupa la ventana para leer sin el resto de la sala estorbando */
+  .course-text.expanded { max-height:calc(100vh - 220px); padding:26px clamp(20px, 6vw, 90px) 40px;
+                          font-size:1.02rem; line-height:1.85; background:#12161f; }
+  .course-text.expanded #courseTextBody { max-width:860px; margin:0 auto; }
+  .course-text p { margin:0 0 14px; color:#cdd6e6; }
+  .course-text p.lead { font-size:1.04em; color:#e8edf7; }
+  .course-text h3 { margin:26px 0 10px; font-size:1.06rem; color:#9fb4ff; letter-spacing:.01em;
+                    display:flex; align-items:center; gap:8px; }
+  .course-text h3::before { content:''; width:3px; height:1em; border-radius:2px; background:#5865f2; flex:none; }
   .course-text h3:first-child { margin-top:0; }
-  .course-text p { margin:0 0 11px; }
-  .course-text ul { margin:0 0 11px; padding-left:20px; }
-  .course-text li { margin:2px 0; }
+  .course-text ul { margin:0 0 14px; padding-left:22px; }
+  .course-text li { margin:5px 0; color:#cdd6e6; }
+  .course-text li::marker { color:#5865f2; }
   .course-text code { background:#0b0e14; border:1px solid #232a3a; border-radius:5px;
-                      padding:1px 5px; font:0.85em ui-monospace, Consolas, monospace; color:#ffcb6b; }
-  .course-text pre { background:#0b0e14; border:1px solid #232a3a; border-radius:8px;
-                     padding:10px 12px; overflow:auto; margin:0 0 12px;
-                     font:12.5px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; color:#d7e2f0; }
+                      padding:1px 5px; font:0.86em ui-monospace, Consolas, monospace; color:#ffcb6b; }
+  .course-text pre { background:#0b0e14; border:1px solid #232a3a; border-left:3px solid #5865f2;
+                     border-radius:8px; padding:12px 14px; overflow:auto; margin:0 0 14px;
+                     font:12.8px/1.6 ui-monospace, "Cascadia Code", Consolas, monospace; color:#d7e2f0; }
   .course-text pre code { background:none; border:0; padding:0; color:inherit; font:inherit; }
-  .course-text blockquote { margin:0 0 11px; padding:2px 12px; border-left:3px solid var(--blue); color:var(--dim); }
-  .course-text strong { color:#fff; }
-  .course-text-tools { display:flex; justify-content:flex-end; margin:-2px 0 8px;
-                       padding-bottom:8px; border-bottom:1px solid var(--line); }
+  .course-text blockquote { margin:0 0 14px; padding:6px 14px; border-left:3px solid #5865f2;
+                            background:rgba(88,101,242,.08); border-radius:0 8px 8px 0; color:#aeb8cc; }
+  .course-text strong { color:#fff; font-weight:600; }
+  .course-text em { color:#c7d0e4; }
+  .course-text a { color:#8ea2ff; }
+  .course-text hr { border:0; border-top:1px solid var(--line); margin:20px 0; }
+  .course-text-tools { display:flex; justify-content:flex-end; gap:8px; margin:-2px 0 12px;
+                       padding-bottom:10px; border-bottom:1px solid var(--line); }
+  .course-text-tools .speak.on { color:#fff; background:#5865f2; border-color:#5865f2; }
   .bar-btn { background:transparent; border:1px solid var(--line); color:var(--txt); border-radius:8px;
              padding:6px 11px; cursor:pointer; font:inherit; font-size:.85rem; }
   .bar-btn:hover { border-color:var(--blue); }
@@ -335,6 +349,7 @@
         <div id="courseText" class="course-text" hidden>
           <div class="course-text-tools">
             <button class="speak" id="listenLesson" onclick="listenLesson(this)">🔊 Listen to the text</button>
+            <button class="speak" id="expandText" onclick="toggleTextExpand(this)" title="Expandir el texto a toda la ventana">⛶ Expandir</button>
           </div>
           <div id="courseTextBody"></div>
         </div>
@@ -1253,13 +1268,16 @@ function mdToHtml(src) {
 function renderCourse(room) {
   const box = document.getElementById('courseBox');
   const steps = room.steps || [];
-  box.classList.toggle('hidden', !steps.length);
-  if (!steps.length) return;
+  const material = roomMaterial(room);
+  // La tarjeta también existe sin pasos si hay material: el texto es parte del curso.
+  box.classList.toggle('hidden', !steps.length && !material.trim());
+  if (!steps.length && !material.trim()) return;
   const done = steps.filter(s => (room.done || []).includes(s));
   document.getElementById('courseProg').textContent = `${done.length}/${steps.length}`;
   document.getElementById('courseProgInline').textContent = `${done.length}/${steps.length} pasos`;
-  document.getElementById('courseBar').style.width = Math.round(100 * done.length / steps.length) + '%';
-  document.getElementById('courseTextBody').innerHTML = mdToHtml(roomMaterial(room));
+  document.getElementById('courseBar').style.width =
+    (steps.length ? Math.round(100 * done.length / steps.length) : 0) + '%';
+  document.getElementById('courseTextBody').innerHTML = mdToHtml(material);
   const yt = document.getElementById('ytLink');
   const ytUrl = roomMaterial(room).match(/https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)[A-Za-z0-9_-]{6,}/);
   yt.hidden = !ytUrl;
@@ -1271,6 +1289,7 @@ function renderCourse(room) {
     </li>`).join('');
   restoreFolds();
   restoreCourseState();
+  restoreTextExpand();
 }
 
 function toggleCourse() {
@@ -1302,6 +1321,24 @@ function toggleCourseText(btn) {
   el.hidden = !el.hidden;
   btn.textContent = el.hidden ? '📖 Texto original' : '📖 Ocultar texto';
   try { localStorage.setItem('krk9_study_course_text', el.hidden ? '0' : '1'); } catch (e) {}
+}
+
+// Expandir el texto: ocupa la ventana (se recuerda por navegador y sala).
+function toggleTextExpand(btn) {
+  const el = document.getElementById('courseText');
+  const on = el.classList.toggle('expanded');
+  btn.textContent = on ? '⛶ Contraer' : '⛶ Expandir';
+  btn.classList.toggle('on', on);
+  btn.title = on ? 'Volver al tamaño normal' : 'Expandir el texto a toda la ventana';
+  try { localStorage.setItem('krk9_study_text_expanded', on ? '1' : '0'); } catch (e) {}
+  if (on) el.scrollIntoView({block: 'start'});
+}
+
+// Al abrir la sala, el texto vuelve expandido si se dejó así.
+function restoreTextExpand() {
+  const btn = document.getElementById('expandText');
+  if (!btn) return;
+  if (localStorage.getItem('krk9_study_text_expanded') === '1') toggleTextExpand(btn);
 }
 
 function toggleCourseTasks(btn) {
