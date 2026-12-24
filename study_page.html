@@ -2139,7 +2139,7 @@ document.addEventListener('click', (e) => {
 function ccSizeState() { return Number(localStorage.getItem('krk9_study_cc_size')) || 20; }
 
 // velocidad de reproducción (0,5× a 2×), se recuerda
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const SPEEDS = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 
 function speedState() {
   const s = Number(localStorage.getItem('krk9_study_vspeed')) || 1;
@@ -2153,11 +2153,13 @@ function videoSpeed(dir) {
   applySpeed();
 }
 
+function speedLabel(s) { return String(s).replace('.', ',') + '×'; }
+
 function applySpeed() {
   const v = document.getElementById('lessonVideo');
   if (v) v.playbackRate = speedState();
   const val = document.getElementById('videoSpeedVal');
-  if (val) val.textContent = speedState() + '×';
+  if (val) val.textContent = speedLabel(speedState());
 }
 
 function ccSize(dir) {
