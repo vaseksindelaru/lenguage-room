@@ -209,6 +209,12 @@
   .video-stage { background:#000; display:flex; align-items:center; justify-content:center;
                  padding:0; flex:1 1 auto; min-height:0; position:relative; }
   .video-stage:fullscreen { width:100vw; height:100vh; }
+  /* salir de pantalla completa: ✕ centrada arriba */
+  .video-fs-close { position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:6;
+                    width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center;
+                    background:rgba(18,24,34,.72); color:#fff; border:1px solid rgba(255,255,255,.22);
+                    border-radius:50%; font-size:1rem; cursor:pointer; backdrop-filter:blur(4px); }
+  .video-fs-close:hover { background:rgba(88,101,242,.85); }
   .video-cc { position:absolute; left:8px; right:8px; bottom:8px; text-align:center;
               pointer-events:none; }
   .video-cc span { display:inline-block; max-width:100%; background:rgba(0,0,0,.78); color:#fff;
@@ -574,6 +580,8 @@
             <style id="videoCCStyle"></style>
             <style id="videoCCFs"></style>
             <div class="video-cc" id="videoCC" hidden></div>
+            <!-- salir de pantalla completa: una sola ✕, arriba en el centro -->
+            <button type="button" class="video-fs-close" id="videoFsClose" onclick="videoExitFullscreen()" title="Salir de pantalla completa" hidden>✕</button>
             <!-- los botones van dentro de la imagen; se esconden al reproducir y vuelven al parar o al mover el ratón -->
             <div class="video-player-tools" id="videoPlayerTools">
               <button type="button" id="vpPlayBtn" onclick="vpToggle()" title="Empezar o parar">▶</button>
@@ -603,7 +611,7 @@
               <button type="button" id="vpFsBtn" onclick="vpFullscreen()" title="Pantalla completa">⛶</button>
               <button type="button" id="videoListBtn" onclick="toggleVideoList()" title="Mostrar u ocultar la lista de vídeos" aria-expanded="true">🎬</button>
               <button type="button" id="videoDragHint" onclick="videoReset()" title="Arrastra la imagen para mover la ventana; aquí vuelve a su sitio">⟲</button>
-              <button type="button" onclick="toggleView('video')" title="Ocultar el vídeo">✕</button>
+              <button type="button" onclick="toggleView('video')" id="videoHideBtn" title="Ocultar el vídeo">✕</button>
             </div>
           </div>
         </div>
@@ -2331,13 +2339,19 @@ function vpFullscreen() {
   }
 }
 
-document.addEventListener('fullscreenchange', () => {
+// en pantalla completa: el ⛶ de la barra pasa a ser «salir» y la ✕ del centro arriba aparece;
+// la ✕ de ocultar el vídeo sobra en ese modo (hay dos equis)
+function syncFsButtons() {
+  const fs = !!document.fullscreenElement;
   const btn = document.getElementById('vpFsBtn');
-  if (btn) {
-    btn.textContent = document.fullscreenElement ? '✕' : '⛶';
-    btn.title = document.fullscreenElement ? 'Salir de pantalla completa' : 'Pantalla completa';
-  }
-});
+  const close = document.getElementById('videoFsClose');
+  const hide = document.getElementById('videoHideBtn');
+  if (btn) { btn.textContent = fs ? '⤡' : '⛶'; btn.title = fs ? 'Salir de pantalla completa' : 'Pantalla completa'; }
+  if (close) close.hidden = !fs;
+  if (hide) hide.style.display = fs ? 'none' : '';
+}
+
+document.addEventListener('fullscreenchange', syncFsButtons);
 
 function videoExitFullscreen() {
   const box = document.getElementById('videoBox');
