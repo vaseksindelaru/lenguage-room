@@ -171,7 +171,7 @@
   .video-cc { position:absolute; left:8px; right:8px; bottom:8px; text-align:center;
               pointer-events:none; }
   .video-cc span { display:inline-block; max-width:100%; background:rgba(0,0,0,.78); color:#fff;
-                   font-size:.86rem; line-height:1.35; padding:3px 9px; border-radius:6px;
+                   font-size:1rem; line-height:1.4; padding:4px 11px; border-radius:6px;
                    white-space:pre-wrap; }
   .video-stage video { width:100%; height:100%; max-height:100%; object-fit:contain;
                        display:block; background:#000; outline:none; }
@@ -1988,14 +1988,17 @@ async function loadSubs(name) {
   track.label = tr.label;
   track.srclang = tr.lang.split('-')[0];
   track.src = tr.src;
-  track.default = true;
   // la pista se lee a mano: el navegador no pinta subtítulos de pistas "crossorigin"
   track.addEventListener('load', () => {
+    // sin capa nativa: solo mis cues (si no, salen dos subtítulos)
+    try { track.track.mode = 'hidden'; } catch (e) {}
     const cues = track.track && track.track.cues;
     v._cues = cues ? [...cues].map(c => ({start: c.startTime, end: c.endTime, text: cleanCue(c.text)})).filter(c => c.text) : [];
     v._cueIdx = -1;
   });
   v.appendChild(track);
+  // y por si carga antes de tiempo: se oculta en cuanto existe
+  setTimeout(() => { try { if (track.track) track.track.mode = 'hidden'; } catch (e) {} }, 0);
 }
 
 function toggleVideoCC() {
