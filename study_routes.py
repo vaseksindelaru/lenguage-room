@@ -445,6 +445,147 @@ async def study_room_video_handler(request):
     return web.json_response({"ok": True, "videos": videos, "current": room.get("video") or ""})
 
 
+FFMPEG = shutil.which("ffmpeg") or str(pathlib.Path.home() / ".hermes/tools/ffmpeg-9.0.1-linux-x64/bin/ffmpeg")
+_YTDLP_LOCK = threading.Lock()      # una descarga de YouTube a la vez (es pesada)
+_MAX_VIDEO_UPLOAD = 600 * 1024 * 1024
+
+
+def _video_name(text: str) -> str:
+    """Nombre de archivo seguro para un vídeo: sin rutas ni caracteres raros."""
+    base = re.sub(r"[^A-Za-z0-9._-]+", "-", (text or "").strip()).strip("-._")
+    base = base[:70] or "video"
+    if not base.lower().endswith(".mp4"):
+        base += ".mp4"
+    return base if _VIDEO_RE.match(base) else "video.mp4"
+
+
+def _download_url(url: str) -> Dict[str, Any]:
+    """Descarga un vídeo de YouTube (u otra web soportada) a VIDEOS_DIR.
+
+    Usa el yt-dlp del venv de KRK-9 (el del sistema se queda viejo) y ffmpeg
+    para unir imagen y sonido en un mp4 que el navegador reproduce.
+    """
+    import yt_dlp
+    VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
+    with _YTDLP_LOCK:
+        with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "noplaylist": True}) as ydl:
+            info = ydl.extract_info(url, download=False)
+        title = info.get("title") or info.get("id") or "video"
+        name = _video_name(title)
+        target = VIDEOS_DIR / name
+        n = 2
+        while target.exists():   # no pisar un vídeo ya descargado
+            name = _video_name(f"{title}-{n}")
+            target = VIDEOS_DIR / name
+            n += 1
+        opts = {
+            "quiet": True, "no_warnings": True, "noplaylist": True,
+            # mp4 h264/aac que el navegador reproduce (la pista VP9 a veces da 403)
+            "format": "bv*[vcodec^=avc1][height<=1080]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b",
+            "merge_output_format": "mp4",
+            "ffmpeg_location": FFMPEG,
+            "outtmpl": str(VIDEOS_DIR / (name[:-4] + ".%(ext)s")),
+            "restrictfilenames": False,
+        }
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            ydl.download([url])
+    got = sorted(VIDEOS_DIR.glob(name[:-4] + ".*"))
+    if not got:
+        raise RuntimeError("La descarga no dejó ningún archivo")
+    final = got[0]
+    if final.name != name:
+        final = final.rename(VIDEOS_DIR / name)
+    return {"name": name, "title": title, "size": final.stat().st_size,
+            "source": info.get("webpage_url") or url}
+
+
+async def study_video_import_handler(request):
+    """POST /api/study/video-import {url, room?} → descarga un vídeo y lo agrega a la sala.
+
+    Acepta YouTube (o cualquier web que entienda yt-dlp). La descarga corre en
+    un hilo aparte para no bloquear el servidor.
+    """
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    url = (body.get("url") or "").strip()
+    if not re.match(r"^https?://\S+$", url) or len(url) > 500:
+        return web.json_response({"ok": False, "error": "Falta la dirección del vídeo"}, status=400)
+    try:
+        got = await asyncio.wait_for(asyncio.get_running_loop().run_in_executor(None, _download_url, url), timeout=900)
+    except asyncio.TimeoutError:
+        return web.json_response({"ok": False, "error": "La descarga tardó demasiado"}, status=504)
+    except Exception as e:  # yt-dlp lanza sus propias excepciones
+        return web.json_response({"ok": False, "error": f"No se pudo descargar: {str(e)[:300]}"}, status=502)
+    room_id = (body.get("room") or "").strip()
+    if room_id:
+        room = next((r for r in _all_rooms() if r["id"] == room_id), None)
+        if room is not None:
+            room = _session_room(room)
+            videos = [n for n in room.get("videos") or [] if n != got["name"]]
+            videos.append(got["name"])
+            room["videos"] = videos
+            room["video"] = got["name"]
+            _save_room(room)
+    return web.json_response({"ok": True, **got})
+
+
+async def study_video_upload_handler(request):
+    """POST /api/study/video-upload (multipart: file, room?) → guarda un mp4 y lo agrega a la sala."""
+    ct = request.content_type or ""
+    if not ct.startswith("multipart/"):
+        return web.json_response({"ok": False, "error": "Se esperaba un archivo"}, status=400)
+    VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
+    reader = await request.multipart()
+    saved = None
+    room_id = ""
+    while True:
+        part = await reader.next()
+        if part is None:
+            break
+        if part.name == "room":
+            room_id = (await part.text()).strip()[:80]
+            continue
+        if part.name != "file":
+            await part.text()
+            continue
+        name = _video_name(part.filename or "video.mp4")
+        if not name.lower().endswith(".mp4"):
+            return web.json_response({"ok": False, "error": "Solo vídeos .mp4"}, status=400)
+        target = VIDEOS_DIR / name
+        n = 2
+        while target.exists():
+            name = _video_name(f"{(part.filename or 'video').rsplit('.', 1)[0]}-{n}")
+            target = VIDEOS_DIR / name
+            n += 1
+        size = 0
+        with target.open("wb") as fh:
+            while True:
+                chunk = await part.read_chunk(1024 * 512)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > _MAX_VIDEO_UPLOAD:
+                    fh.close()
+                    target.unlink(missing_ok=True)
+                    return web.json_response({"ok": False, "error": "Vídeo demasiado grande"}, status=413)
+                fh.write(chunk)
+        saved = {"name": name, "size": size}
+    if not saved:
+        return web.json_response({"ok": False, "error": "No llegó ningún archivo"}, status=400)
+    if room_id:
+        room = next((r for r in _all_rooms() if r["id"] == room_id), None)
+        if room is not None:
+            room = _session_room(room)
+            videos = [n for n in room.get("videos") or [] if n != saved["name"]]
+            videos.append(saved["name"])
+            room["videos"] = videos
+            room["video"] = saved["name"]
+            _save_room(room)
+    return web.json_response({"ok": True, **saved})
+
+
 async def study_material_handler(request):
     """GET /api/study/material?chapter=NN.N&kind=cg|py → {ok, title, sections}
 
@@ -1290,6 +1431,8 @@ def register_study_routes(app):
     app.router.add_get("/api/study/video/{name}", study_video_handler)
     app.router.add_get("/api/study/rooms/{room_id}/videos", study_room_videos_handler)
     app.router.add_post("/api/study/rooms/{room_id}/videos", study_room_video_handler)
+    app.router.add_post("/api/study/video-import", study_video_import_handler)
+    app.router.add_post("/api/study/video-upload", study_video_upload_handler)
     app.router.add_get("/api/study/rooms", study_rooms_get_handler)
     app.router.add_get("/api/study/rooms/{room_id}", study_room_handler)
     app.router.add_post("/api/study/rooms", study_rooms_create_handler)

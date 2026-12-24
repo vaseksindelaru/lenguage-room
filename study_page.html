@@ -135,6 +135,23 @@
   .vpick .vadd:hover { border-color:#5865f2; }
   .vpick .vadd small { color:var(--dim); font-size:.64rem; margin-left:auto; }
   .vpick .vnothing { color:var(--dim); font-size:.7rem; padding:4px; }
+  .vpick-new { display:flex; gap:4px; margin-bottom:5px; }
+  .vpick-new input[type="url"] { flex:1 1 auto; min-width:0; background:#0b0e14; color:var(--txt);
+                                border:1px solid var(--line); border-radius:7px; padding:4px 7px;
+                                font-size:.72rem; }
+  .vpick-new input[type="url"]:focus { outline:none; border-color:#5865f2; }
+  .vpick-new button { background:#151a2b; color:var(--txt); border:1px solid var(--line);
+                      border-radius:7px; width:26px; cursor:pointer; font-size:.8rem; padding:0; }
+  .vpick-new button:hover { border-color:#5865f2; }
+  .vpick-new button:disabled { opacity:.45; cursor:wait; }
+  .vup { display:block; width:100%; text-align:center; background:#101528; color:var(--txt);
+         border:1px dashed var(--line); border-radius:7px; padding:5px; font-size:.72rem; cursor:pointer; }
+  .vup:hover { border-color:#5865f2; }
+  .vup input { display:none; }
+  .vpick-status { font-size:.68rem; color:#ffc83d; padding:2px 4px; }
+  .vpick-status:empty { display:none; }
+  .vpick-status.err { color:#f2a5b0; }
+  .vpick-list { max-height:150px; overflow:auto; }
   .video-list .vrow { position:relative; }
   .video-list .vitem { display:block; width:100%; text-align:left; background:none;
                        border:1px solid transparent; border-radius:8px; color:var(--txt);
@@ -495,10 +512,23 @@
       <div class="video-body">
         <aside class="video-list" id="videoList" aria-label="Vídeos de esta sala">
           <div class="vlist-head"><span>Vídeos de la sala</span>
-            <button type="button" id="videoAddBtn" onclick="toggleVideoPicker()" title="Agregar un vídeo a esta sala" aria-expanded="false">＋</button>
+            <button type="button" id="videoAddBtn" onclick="toggleVideoPicker()" title="Agregar un vídeo a esta sala (descargado, de YouTube o subido)" aria-expanded="false">＋</button>
           </div>
           <div class="vlist-items" id="videoItems"></div>
-          <div class="vpick" id="videoPick" hidden></div>
+          <div class="vpick" id="videoPick" hidden>
+            <div class="vpick-new">
+              <input id="videoUrl" type="url" placeholder="Pega un enlace de YouTube…" spellcheck="false"
+                     onkeydown="if (event.key === 'Enter') importVideo()">
+              <button type="button" id="videoImportBtn" onclick="importVideo()" title="Descargar el vídeo y agregarlo a la sala">⬇</button>
+            </div>
+            <div class="vpick-new">
+              <label class="vup" title="Subir un archivo .mp4 de tu equipo">
+                <input id="videoUpload" type="file" accept="video/mp4,.mp4" onchange="uploadVideo(this)">🎞 Subir vídeo…
+              </label>
+            </div>
+            <div class="vpick-status" id="videoPickStatus"></div>
+            <div class="vpick-list" id="videoPickList"></div>
+          </div>
         </aside>
         <div class="video-main">
           <div class="video-stage" id="videoStage">
@@ -1794,19 +1824,71 @@ async function videoRoomChange(body) {
   } catch (e) { return null; }
 }
 
-function renderVideoPicker() {
-  const pick = document.getElementById('videoPick');
+function renderVideoPickList() {
+  const el = document.getElementById('videoPickList');
   const data = S.videoData || {};
   const inList = new Set((data.videos || []).map(x => x.name));
   const rest = (data.available || []).filter(n => !inList.has(n));
-  pick.innerHTML = rest.length
+  el.innerHTML = rest.length
     ? rest.map(n => `<button type="button" class="vadd" data-add="${esc(n)}">＋ ${esc(videoLabel(n))}
         <small>local</small></button>`).join('')
     : '<div class="vnothing">No hay más vídeos descargados para agregar.</div>';
-  pick.querySelectorAll('.vadd').forEach(b => b.addEventListener('click', async () => {
+  el.querySelectorAll('.vadd').forEach(b => b.addEventListener('click', async () => {
     await videoRoomChange({add: b.dataset.add});
     await loadVideo(S.room);
   }));
+}
+
+function renderVideoPicker() { renderVideoPickList(); }
+
+function videoPickStatus(text, err) {
+  const el = document.getElementById('videoPickStatus');
+  el.textContent = text || '';
+  el.classList.toggle('err', !!err);
+}
+
+// traer un vídeo de YouTube (u otra web) a esta sala
+async function importVideo() {
+  const input = document.getElementById('videoUrl');
+  const btn = document.getElementById('videoImportBtn');
+  const url = (input.value || '').trim();
+  if (!url) { input.focus(); return; }
+  btn.disabled = true;
+  videoPickStatus('Descargando… puede tardar un rato (el vídeo completo).');
+  try {
+    const j = await (await fetch('/api/study/video-import', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({url, room: S.videoRoom}),
+    })).json();
+    if (!j.ok) { videoPickStatus(j.error || 'No se pudo descargar.', true); return; }
+    input.value = '';
+    videoPickStatus('Listo: ' + videoLabel(j.name));
+    await loadVideo(S.room);
+  } catch (e) {
+    videoPickStatus('No se pudo descargar (¿el servidor sigue vivo?).', true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// subir un archivo .mp4 del equipo y agregarlo a esta sala
+async function uploadVideo(inputEl) {
+  const file = inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const fd = new FormData();
+  fd.append('room', S.videoRoom || '');
+  fd.append('file', file, file.name);
+  videoPickStatus('Subiendo ' + file.name + '…');
+  try {
+    const j = await (await fetch('/api/study/video-upload', {method: 'POST', body: fd})).json();
+    if (!j.ok) { videoPickStatus(j.error || 'No se pudo subir.', true); return; }
+    videoPickStatus('Subido: ' + videoLabel(j.name));
+    await loadVideo(S.room);
+  } catch (e) {
+    videoPickStatus('No se pudo subir el archivo.', true);
+  } finally {
+    inputEl.value = '';
+  }
 }
 
 function toggleVideoPicker() {
