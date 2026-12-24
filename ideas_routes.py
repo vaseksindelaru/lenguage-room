@@ -578,9 +578,50 @@ def _krk9_store_read(limit: int = 100) -> List[Dict[str, Any]]:
 
 async def mail_krk9_handler(request):
     """GET /api/mail/krk9 → mensajes del canal de KRK-9 (proyecto cgAlpha)."""
+    import krk9_notify
     return web.json_response({"ok": True, "channel": KRK9_CHANNEL,
                               "mailbox": KRK9_CHANNEL,
+                              "unread": krk9_notify.krk9_unread(),
                               "messages": list(reversed(_krk9_store_read()))})
+
+
+async def mail_krk9_read_handler(request):
+    """POST /api/mail/krk9/read → marca el canal como leído (apaga la campanita)."""
+    import krk9_notify
+    return web.json_response({"ok": True, "unread": krk9_notify.mark_krk9_read()})
+
+
+async def notify_summary_handler(request):
+    """GET /api/notify → lo que muestra la campanita (canal cgAlpha y YouTube)."""
+    import krk9_notify
+    try:
+        return web.json_response({"ok": True, **krk9_notify.summary()})
+    except Exception as e:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
+async def notify_youtube_handler(request):
+    """GET/POST /api/notify/youtube → canales seguidos y vídeos nuevos.
+    POST {add: "enlace|@handle|UC…"} añade; {remove: "UC…"} quita;
+    {seen: true} marca todo como visto."""
+    import krk9_notify
+    if request.method == "GET":
+        yt = krk9_notify.youtube_new()
+        return web.json_response({"ok": True, "channels": krk9_notify.channels(), **yt})
+    body = await request.json()
+    try:
+        if body.get("add"):
+            ch = krk9_notify.add_channel(str(body["add"]))
+            return web.json_response({"ok": True, "added": ch, "channels": krk9_notify.channels()})
+        if body.get("remove"):
+            ok = krk9_notify.remove_channel(str(body["remove"]))
+            return web.json_response({"ok": ok, "channels": krk9_notify.channels()})
+        if body.get("seen"):
+            krk9_notify.mark_youtube_seen()
+            return web.json_response({"ok": True, "channels": krk9_notify.channels()})
+    except ValueError as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=400)
+    return web.json_response({"ok": False, "error": "nada que hacer"}, status=400)
 
 
 async def mail_mailboxes_handler(request):
@@ -1248,6 +1289,10 @@ def register_ideas_routes(app, cors=None):
         app.router.add_get("/api/mail/list", mail_list_handler),
         app.router.add_get("/api/mail/message", mail_message_handler),
         app.router.add_get("/api/mail/krk9", mail_krk9_handler),
+        app.router.add_post("/api/mail/krk9/read", mail_krk9_read_handler),
+        app.router.add_get("/api/notify", notify_summary_handler),
+        app.router.add_get("/api/notify/youtube", notify_youtube_handler),
+        app.router.add_post("/api/notify/youtube", notify_youtube_handler),
         app.router.add_get("/api/calendar/status", calendar_status_handler),
         app.router.add_post("/api/calendar/auth/start", calendar_auth_start_handler),
         app.router.add_delete("/api/calendar/auth", calendar_auth_delete_handler),

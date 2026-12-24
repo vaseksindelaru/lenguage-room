@@ -77,6 +77,15 @@
       <div class="row" style="margin-bottom:8px;">
         <button class="btn krk9" id="krk9Btn" onclick="openKrk9Channel()" title="Canal privado del asistente KRK-9 (proyecto cgAlpha): aquí llegan sus reportes en vez de por Gmail">🦜 Canal cgAlpha</button>
         <button class="btn secondary" id="gmailBtn" onclick="closeKrk9Channel()" title="Volver a los correos de Gmail" hidden>✉ Volver a Gmail</button>
+        <button class="btn secondary" id="ytBtn" onclick="toggleYouTubePanel()" title="Canales de YouTube que sigo: avisa de vídeos nuevos y los suma a la campanita">▶ YouTube <span id="ytCount"></span></button>
+      </div>
+      <div id="ytPanel" class="card" hidden style="margin-bottom:8px; padding:8px 10px;">
+        <div class="row" style="margin-bottom:6px;">
+          <input id="ytAddInput" placeholder="@canal, enlace del canal o UC…" style="flex:1; min-width:120px;" onkeydown="if(event.key==='Enter'){addYouTubeChannel()}">
+          <button class="btn" onclick="addYouTubeChannel()">＋</button>
+        </div>
+        <div id="ytChannels" style="font-size:.76rem; color:#9aa4c4;"></div>
+        <div id="ytNew" style="font-size:.76rem; margin-top:6px;"></div>
       </div>
       <div class="row">
         <input id="searchInput" placeholder="Buscar: subject viaje, from banco…" onkeydown="if(event.key==='Enter'){loadList()}">
@@ -187,6 +196,49 @@ async function openMail(id) {
 }
 
 loadMailboxes();
+loadYouTubeChannels();
+
+// --- canales de YouTube en la campanita ---
+async function loadYouTubeChannels() {
+  try {
+    const d = await (await fetch('/api/notify/youtube')).json();
+    const chs = d.channels || [];
+    document.getElementById('ytCount').textContent = chs.length ? `(${chs.length})` : '';
+    document.getElementById('ytChannels').innerHTML = chs.length
+      ? chs.map(c => `<span style="display:inline-block;margin:2px 6px 2px 0;">▶ ${esc(c.name || c.channel_id)} <a href="#" onclick="removeYouTubeChannel('${esc(c.channel_id)}');return false" title="Dejar de seguir" style="color:#e07070;">✕</a></span>`).join('')
+      : 'Ningún canal todavía: añade @handle o el enlace del canal.';
+    const nw = d.items || [];
+    document.getElementById('ytNew').innerHTML = nw.length
+      ? '<b>Nuevos:</b><br>' + nw.slice(0, 6).map(v => `· <a href="${esc(v.url)}" target="_blank" style="color:#9ad0ff;">${esc(v.title)}</a> <span style="color:#777">(${esc(v.channel)})</span>`).join('<br>')
+      : '';
+  } catch (e) {}
+}
+
+function toggleYouTubePanel() {
+  const p = document.getElementById('ytPanel');
+  p.hidden = !p.hidden;
+  if (!p.hidden) {
+    // Al abrirlo se muestran los nuevos y se dan por vistos (como una bandeja).
+    loadYouTubeChannels().then(() => fetch('/api/notify/youtube', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({seen: true})}))
+      .then(() => { if (window.krk9RefreshBell) window.krk9RefreshBell(); })
+      .catch(() => {});
+  }
+}
+
+async function addYouTubeChannel() {
+  const inp = document.getElementById('ytAddInput');
+  const v = inp.value.trim();
+  if (!v) return;
+  inp.value = '';
+  const d = await (await fetch('/api/notify/youtube', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({add: v})})).json();
+  if (!d.ok) alert(d.error || 'No se pudo añadir el canal');
+  loadYouTubeChannels();
+}
+
+async function removeYouTubeChannel(id) {
+  await fetch('/api/notify/youtube', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({remove: id})});
+  loadYouTubeChannels();
+}
 
 // --- canal de KRK-9 (proyecto cgAlpha) ---
 // Lo que el asistente deja para el usuario llega aquí, no a su Gmail.
@@ -203,6 +255,7 @@ async function openKrk9Channel() {
   try {
     const d = await (await fetch('/api/mail/krk9')).json();
     if (!d.ok) throw new Error(d.error || 'No disponible');
+    if (d.unread) fetch('/api/mail/krk9/read', {method: 'POST'}).then(() => { if (window.krk9RefreshBell) window.krk9RefreshBell(); }).catch(() => {});   // apaga la campanita
     krk9Msgs = d.messages || [];
     if (!krk9Msgs.length) { box.innerHTML = '<div class="empty">El canal está vacío.</div>'; return; }
     box.innerHTML = krk9Msgs.map((m, i) => `

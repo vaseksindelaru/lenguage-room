@@ -411,21 +411,36 @@
         document.addEventListener('krk9:mastermute', syncMuteBtn);
         syncMuteBtn();
 
-        // Campanita: número de correos sin leer (sin abrir el widget de notificaciones).
+        // Campanita: suma lo no leído de Gmail, del canal cgAlpha y de los canales
+        // de YouTube que sigue el usuario (suscripciones → vídeo nuevo).
         const bell = document.getElementById('krk9-bell-count');
         async function refreshBell() {
+            let mail = 0, krk9 = 0, yt = 0, ytItems = [];
             try {
                 const res = await fetch('/api/mail/list?mailbox=inbox&page_size=30');
                 const d = await res.json();
-                const unread = (d.messages || []).filter(m => m.unread).length;
-                bell.textContent = unread > 99 ? '99+' : String(unread);
-                bell.hidden = unread === 0;
-                const b = document.getElementById('krk9-bell');
-                if (b) b.title = unread ? `${unread} correo(s) sin leer` : 'Notificaciones';
-            } catch (e) { bell.hidden = true; }
+                mail = (d.messages || []).filter(m => m.unread).length;
+            } catch (e) {}
+            try {
+                const n = await (await fetch('/api/notify')).json();
+                if (n.ok) { krk9 = n.krk9 || 0; yt = n.youtube || 0; ytItems = n.youtube_items || []; }
+            } catch (e) {}
+            const total = mail + krk9 + yt;
+            bell.textContent = total > 99 ? '99+' : String(total);
+            bell.hidden = total === 0;
+            const b = document.getElementById('krk9-bell');
+            if (b) {
+                const parts = [];
+                if (mail) parts.push(`${mail} correo(s) sin leer`);
+                if (krk9) parts.push(`${krk9} aviso(s) del canal cgAlpha`);
+                if (yt) parts.push(`${yt} vídeo(s) nuevo(s) de YouTube`);
+                b.title = parts.length ? parts.join(' · ') : 'Notificaciones';
+                b.dataset.detail = JSON.stringify({mail, krk9, yt, ytItems});
+            }
         }
         refreshBell();
         setInterval(refreshBell, 120_000);
+        window.krk9RefreshBell = refreshBell;   // otras páginas (Messages) apagan la campanita al marcar leído
         showBtn.addEventListener('click', () => applyHidden(false));
 
         window.addEventListener('resize', () => {
