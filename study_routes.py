@@ -19,7 +19,7 @@ import sys
 import tempfile
 import threading
 import uuid
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from aiohttp import web
 
@@ -334,8 +334,11 @@ async def study_prompt_default_handler(request):
 async def study_chat_handler(request):
     """POST → respuesta del asistente, con memoria: la conversación se guarda en la sala.
 
-    {message, room, chat_id?, ...} → la charla de la sala es la fuente de verdad de la
-    memoria (sobrevive a recargas y reinicios del navegador).
+    {message, room, chat_id?, repeat?} → la charla de la sala es la fuente de verdad de
+    la memoria (sobrevive a recargas y reinicios del navegador).
+
+    repeat (voz): antes de responder, el asistente repite en inglés correcto lo que el
+    alumno dijo, para que vea sus errores; devuelve {echo, reply}.
     """
     try:
         body = await request.json()
@@ -344,6 +347,7 @@ async def study_chat_handler(request):
     message = (body.get("message") or "").strip()
     if not message:
         return web.json_response({"ok": False, "error": "message requerido"}, status=400)
+    repeat = bool(body.get("repeat"))
     section = body.get("section") or "python"
     chapter = body.get("chapter") or ""
     anchor = body.get("anchor") or ""
@@ -406,6 +410,14 @@ async def study_chat_handler(request):
     for h in history[-12:]:
         role = "assistant" if h.get("role") == "assistant" else "user"
         turns.append({"role": role, "content": str(h.get("content") or "")[:4000]})
+    if repeat:
+        # Voz: el asistente repite en inglés correcto lo que dijo el alumno, para que
+        # vea sus errores, antes de responder. Una sola línea, sin explicaciones.
+        turns.append({"role": "system", "content": (
+            "The learner spoke this message by voice. BEFORE answering, repeat it in correct, "
+            "natural English (fix grammar, spelling and word order; keep its meaning). "
+            "Reply with the corrected sentence only on the first line, prefixed with "
+            "«You said: », and then answer in the lines that follow.")})
     turns.append({"role": "user", "content": message})
 
     from llm_client import call_openrouter_meta
@@ -416,6 +428,15 @@ async def study_chat_handler(request):
     if not res.get("ok"):
         return web.json_response({"ok": False, "error": res.get("error") or "sin respuesta"}, status=502)
 
+    reply, echo = res["text"], ""
+    if repeat:
+        # La primera línea es la repetición corregida: se separa para mostrarla aparte.
+        first, _, rest = reply.partition("\n")
+        m = re.match(r"^\s*(?:you said|repite|repetition)\s*:\s*(.+)$", first, re.IGNORECASE)
+        if first.strip():
+            echo = (m.group(1) if m else first).strip().strip('"“”')
+        reply = rest.strip() if rest.strip() else echo
+
     if chat:
         import time as _t
         chat.setdefault("messages", []).append({"role": "user", "content": message})
@@ -425,10 +446,91 @@ async def study_chat_handler(request):
         chat["updated"] = int(_t.time())
         room["chat_active"] = chat["id"]
         _save_room(room)
-    return web.json_response({"ok": True, "reply": res["text"], "provider": res.get("provider"),
+    return web.json_response({"ok": True, "reply": reply, "echo": echo, "provider": res.get("provider"),
                               "model": res.get("model"), "latency_ms": res.get("latency_ms"),
                               "section": section, "chat_id": chat["id"] if chat else "",
                               "chats": room.get("chats") if room else []})
+
+
+# Voz de la Sala de estudio: el micrófono graba en el navegador y el audio llega aquí
+# para transcribirlo con faster-whisper (el que ya usa `voz`, en el voice-venv).
+# El modelo tarda decenas de segundos en cargar en esta CPU, así que vive en un
+# proceso persistente que recibe WAVs por stdin y devuelve el texto por stdout.
+WHISPER_PY = pathlib.Path.home() / ".local" / "voice-venv" / "bin" / "python"
+_WHISPER: Dict[str, Any] = {"proc": None, "lock": threading.Lock()}
+
+_WHISPER_WORKER = (
+    "import sys, wave, json\n"
+    "import numpy as np\n"
+    "from faster_whisper import WhisperModel\n"
+    # PyAV está roto en este venv: el WAV se lee con la librería estándar y se
+    # le pasa a whisper como array (igual que hace voice_chat.py).
+    "m = WhisperModel('base', device='cpu', compute_type='int8')\n"
+    "print('READY', flush=True)\n"
+    "for line in sys.stdin:\n"
+    "    req = json.loads(line)\n"
+    "    try:\n"
+    "        with wave.open(req['path'], 'rb') as w:\n"
+    "            raw = w.readframes(w.getnframes())\n"
+    "        audio = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0\n"
+    "        segs, _ = m.transcribe(audio, language=req.get('lang') or 'en', beam_size=1,\n"
+    "                               condition_on_previous_text=False, no_speech_threshold=0.75)\n"
+    "        print(json.dumps({'ok': True, 'text': ' '.join(s.text.strip() for s in segs).strip()}), flush=True)\n"
+    "    except Exception as exc:\n"
+    "        print(json.dumps({'ok': False, 'error': str(exc)[:300]}), flush=True)\n"
+)
+
+
+def _whisper_worker() -> Optional[subprocess.Popen]:
+    proc = _WHISPER.get("proc")
+    if proc is not None and proc.poll() is None:
+        return proc
+    proc = subprocess.Popen([str(WHISPER_PY), "-c", _WHISPER_WORKER],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, text=True, bufsize=1)
+    # espera a que el modelo esté cargado
+    line = proc.stdout.readline() if proc.stdout else ""
+    if line.strip() != "READY":
+        proc.kill()
+        return None
+    _WHISPER["proc"] = proc
+    return proc
+
+
+async def study_stt_handler(request):
+    """POST audio (WAV mono 16 bits) → {ok, text}. Nunca tumba el chat."""
+    data = await request.read()
+    if not data:
+        return web.json_response({"ok": False, "error": "audio vacío"}, status=400)
+    if len(data) > 25 * 1024 * 1024:
+        return web.json_response({"ok": False, "error": "audio demasiado largo"}, status=400)
+    if not WHISPER_PY.exists():
+        return web.json_response({"ok": False, "error": "El transcriptor de voz no está instalado"}, status=503)
+    import tempfile
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
+        f.write(data)
+        audio_path = f.name
+    lang = (request.query.get("lang") or "en")[:5]
+    try:
+        def _transcribe():
+            with _WHISPER["lock"]:
+                proc = _whisper_worker()
+                if proc is None or not proc.stdin or not proc.stdout:
+                    return {"ok": False, "error": "No se pudo cargar el transcriptor"}
+                proc.stdin.write(json.dumps({"path": audio_path, "lang": lang}) + "\n")
+                proc.stdin.flush()
+                return json.loads(proc.stdout.readline() or "{}")
+        res = await asyncio.wait_for(asyncio.to_thread(_transcribe), timeout=180)
+        return web.json_response(res or {"ok": False, "error": "sin respuesta"})
+    except asyncio.TimeoutError:
+        return web.json_response({"ok": False, "error": "La transcripción tardó demasiado"}, status=504)
+    except Exception as exc:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": f"Voz: {exc}"}, status=500)
+    finally:
+        try:
+            pathlib.Path(audio_path).unlink()
+        except OSError:
+            pass
 
 
 async def study_run_handler(request):
@@ -974,6 +1076,7 @@ def register_study_routes(app):
     app.router.add_post("/api/study/rooms/{room_id}/branches", study_room_branch_handler)
     app.router.add_post("/api/study/chat", study_chat_handler)
     app.router.add_post("/api/study/run", study_run_handler)
+    app.router.add_post("/api/study/stt", study_stt_handler)
     app.router.add_post("/api/study/complete", study_complete_handler)
     app.router.add_get("/api/study/files", study_files_handler)
     app.router.add_get("/api/study/files/{name}", study_file_get_handler)

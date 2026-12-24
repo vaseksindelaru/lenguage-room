@@ -198,6 +198,9 @@
   .msg.assistant { align-self:flex-start; background:var(--panel2); border:1px solid var(--line); }
   .msg.err { align-self:flex-start; background:#3a1d1d; border:1px solid var(--red); color:#ffd9d5; }
   .msg .meta { display:block; margin-top:6px; font-size:.7rem; color:var(--dim); }
+  /* Repetición corregida de lo dictado por voz */
+  .msg .echo { font-style:italic; color:#9fb4ff; border-left:3px solid var(--blue);
+               padding:2px 0 2px 8px; margin-bottom:6px; }
   .chat-form { display:flex; gap:8px; padding:12px; border-top:1px solid var(--line);
                 background:linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(0,0,0,.12) 100%); }
   /* Caja de escritura: panel hundido con foco azul; el campo crece con el texto */
@@ -227,6 +230,21 @@
                                 box-shadow: inset 0 2px 5px rgba(0,0,0,.3); }
   .chat-form #chatSend:disabled { opacity:.55; cursor:default; transform:none;
                                  box-shadow:none; filter:grayscale(.35); }
+  /* Micrófono: mismo círculo, pero sobrio; rojo mientras graba */
+  .chat-form #chatMic {
+      align-self:stretch; aspect-ratio:1; width:44px; min-width:44px;
+      display:inline-flex; align-items:center; justify-content:center;
+      padding:0; border:1px solid var(--line); border-radius:50%; cursor:pointer;
+      color:var(--dim); background:var(--panel2);
+      transition: color .18s, border-color .18s, background .18s, transform .12s;
+  }
+  .chat-form #chatMic svg { width:17px; height:17px; display:block; }
+  .chat-form #chatMic:hover { color:var(--txt); border-color:var(--blue); }
+  .chat-form #chatMic.rec { color:#fff; background:#d9485f; border-color:#d9485f;
+                            animation: micPulse 1.2s ease-out infinite; }
+  .chat-form #chatMic.busy { color:var(--blue); border-color:var(--blue); }
+  @keyframes micPulse { 0% { box-shadow:0 0 0 0 rgba(217,72,95,.5); }
+                       100% { box-shadow:0 0 0 10px rgba(217,72,95,0); } }
   .hidden { display:none !important; }
   /* terminal estilo Colab */
   .term { margin-top:14px; background:#0b0e14; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
@@ -373,6 +391,9 @@
           <div class="composer">
             <textarea id="chatInput" rows="1" placeholder="Pregunta… (Enter envía, Shift+Enter salto)"></textarea>
             <span class="hint-key">⏎</span>
+            <button id="chatMic" type="button" class="mic-btn" title="Hablar: dicta tu mensaje (se transcribe)" aria-label="Hablar" onclick="toggleMic()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
+            </button>
             <button id="chatSend" type="submit" title="Enviar (Enter)" aria-label="Enviar">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
             </button>
@@ -1699,6 +1720,8 @@ async function sendChat(ev) {
   const input = document.getElementById('chatInput');
   const text = input.value.trim();
   if (!text) return;
+  const fromMic = MIC_LAST;
+  MIC_LAST = false;
   input.value = '';
   input.dispatchEvent(new Event('input'));   // el campo vuelve a su altura mínima
   try { localStorage.setItem('krk9_study_chatdraft_' + ((S.room && S.room.id) || ''), ''); } catch (e) {}
@@ -1713,6 +1736,7 @@ async function sendChat(ev) {
     const r = await fetch('/api/study/chat', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({message:text,
         chat_id: chat ? chat.id : '',
+        repeat: fromMic,
         section: b.kind === 'cg' ? 'cgalpha' : (b.kind === 'py' ? 'python' : 'custom'),
         room: S.room.id,
         chapter: b.kind === 'cg' ? (S.chapter || b.chapter || '') : '',
@@ -1723,7 +1747,17 @@ async function sendChat(ev) {
     const j = await r.json();
     if (j.ok) {
       pending.className = 'msg assistant';
-      pending.textContent = j.reply;
+      pending.textContent = '';
+      if (j.echo) {
+        // Voz: primero lo que entendí, en inglés correcto (para ver los errores).
+        const ec = document.createElement('div');
+        ec.className = 'echo';
+        ec.textContent = '🗣️ You said: ' + j.echo;
+        pending.appendChild(ec);
+      }
+      const body = document.createElement('div');
+      body.textContent = j.reply;
+      pending.appendChild(body);
       const m = document.createElement('span'); m.className='meta';
       m.textContent = [j.provider, j.model, j.latency_ms ? j.latency_ms + ' ms' : ''].filter(Boolean).join(' · ');
       pending.appendChild(m);
@@ -1753,6 +1787,92 @@ async function sendChat(ev) {
 document.getElementById('chatInput').addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); sendChat(ev); }
 });
+
+// ─── Micrófono: dictar el mensaje ──────────────────────────────
+// El navegador graba, el servidor transcribe (whisper) y el texto se escribe en el
+// campo. Si el navegador reconoce el habla nativo, se usa eso (más rápido).
+let MIC = null;
+let MIC_LAST = false;   // el último texto vino del micrófono (se repite en inglés al responder)
+
+// Cualquier audio del navegador → WAV 16 kHz mono 16 bits (lo que lee whisper).
+async function blobToWav16k(blob) {
+  const buf = await blob.arrayBuffer();
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const decoded = await ctx.decodeAudioData(buf);
+  ctx.close();
+  const src = decoded.getChannelData(0);
+  const ratio = decoded.sampleRate / 16000;
+  const n = Math.floor(src.length / ratio);
+  const pcm = new Int16Array(n);
+  for (let i = 0; i < n; i++) {
+    const s = Math.max(-1, Math.min(1, src[Math.floor(i * ratio)] || 0));
+    pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+  const head = new DataView(new ArrayBuffer(44));
+  const str = (o, s) => [...s].forEach((c, k) => head.setUint8(o + k, c.charCodeAt(0)));
+  str(0, 'RIFF'); head.setUint32(4, 36 + pcm.byteLength, true); str(8, 'WAVEfmt ');
+  head.setUint32(16, 16, true); head.setUint16(20, 1, true); head.setUint16(22, 1, true);
+  head.setUint32(24, 16000, true); head.setUint32(28, 32000, true); head.setUint16(32, 2, true);
+  head.setUint16(34, 16, true); str(36, 'data'); head.setUint32(40, pcm.byteLength, true);
+  return new Blob([head, pcm], {type: 'audio/wav'});
+}
+
+function toggleMic() {
+  const btn = document.getElementById('chatMic');
+  if (MIC && MIC.recorder && MIC.recorder.state === 'recording') { MIC.stop(); return; }
+  if (MIC && MIC.busy) return;
+  startMic(btn);
+}
+
+async function startMic(btn) {
+  const input = document.getElementById('chatInput');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: {
+      channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
+    // Whisper espera un WAV mono: si el navegador no puede, el servidor lee PCM crudo.
+    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4']
+      .find(m => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m));
+    const recorder = new MediaRecorder(stream, mime ? {mimeType: mime} : undefined);
+    const chunks = [];
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      btn.classList.remove('rec');
+      const blob = new Blob(chunks, {type: (mime || 'audio/webm').split(';')[0]});
+      if (!blob.size) return;
+      btn.classList.add('busy');
+      btn.title = 'Transcribiendo…';
+      try {
+        // El navegador graba webm/opus y whisper necesita WAV: se convierte aquí
+        // (16 kHz, mono, 16 bits), que es el formato que el servidor espera.
+        const wav = await blobToWav16k(blob);
+        const r = await fetch('/api/study/stt', {method:'POST', headers:{'Content-Type': 'audio/wav'}, body: wav});
+        const j = await r.json();
+        if (j.ok && j.text) {
+          input.value = (input.value ? input.value.replace(/\s*$/, ' ') : '') + j.text;
+          input.dispatchEvent(new Event('input'));
+          input.focus();
+          MIC_LAST = true;   // el próximo envío repite la frase en inglés corregido
+        } else if (j.error) {
+          addMsg('err', 'No se entendió el audio: ' + j.error);
+        }
+      } catch (e) {
+        addMsg('err', 'No se pudo transcribir: el servidor no responde.');
+      } finally {
+        btn.classList.remove('busy');
+        btn.title = 'Hablar: dicta tu mensaje (se transcribe)';
+        MIC = null;
+      }
+    };
+    recorder.start();
+    MIC = {recorder, stop: () => recorder.state === 'recording' && recorder.stop()};
+    btn.classList.add('rec');
+    btn.title = 'Grabando… pulsa otra vez para parar y transcribir';
+  } catch (e) {
+    addMsg('err', 'No se pudo abrir el micrófono: ' + (e.message || e));
+    MIC = null;
+  }
+}
 // El campo crece con el texto: así se revisa el mensaje entero antes de enviarlo.
 (function autoGrowChatInput() {
   const ta = document.getElementById('chatInput');
