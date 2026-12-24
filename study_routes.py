@@ -384,6 +384,67 @@ async def study_videos_handler(request):
     return web.json_response({"ok": True, "videos": out})
 
 
+async def study_room_videos_handler(request):
+    """GET /api/study/rooms/{room_id}/videos → {ok, videos:[{name,size,url}], current}.
+
+    Cada sala tiene su propia lista: los vídeos asignados a ella. Si aún no
+    tiene ninguna asignada, se le ofrecen todos los descargados.
+    """
+    room = next((r for r in _all_rooms() if r["id"] == request.match_info["room_id"]), None)
+    if room is None:
+        return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+    room = _session_room(room)
+    VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
+    available = {}
+    for f in sorted(VIDEOS_DIR.glob("*.mp4")):
+        if _VIDEO_RE.match(f.name):
+            available[f.name] = {"name": f.name, "size": f.stat().st_size,
+                                 "url": f"/api/study/video/{f.name}"}
+    mine = [n for n in room.get("videos") or [] if n in available]
+    listed = mine
+    current = room.get("video") if room.get("video") in listed else (listed[0] if listed else None)
+    return web.json_response({"ok": True, "own": bool(mine), "current": current,
+                              "videos": [available[n] for n in listed],
+                              "available": list(available)})
+
+
+async def study_room_video_handler(request):
+    """POST /api/study/rooms/{room_id}/videos {add?: name, remove?: name, current?: name}.
+
+    `add` mete un vídeo ya descargado en la lista de la sala (y lo pone como
+    actual si no había ninguno); `remove` lo saca; `current` cambia el que se ve.
+    """
+    room = next((r for r in _all_rooms() if r["id"] == request.match_info["room_id"]), None)
+    if room is None:
+        return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+    room = _session_room(room)
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    videos = [n for n in room.get("videos") or []]
+    add = (body.get("add") or "").strip()
+    remove = (body.get("remove") or "").strip()
+    current = (body.get("current") or "").strip()
+    for name in (add, remove, current):
+        if name and (not _VIDEO_RE.match(name) or not (VIDEOS_DIR / name).is_file()):
+            return web.json_response({"ok": False, "error": "Vídeo no encontrado"}, status=404)
+    if add and add not in videos:
+        videos.append(add)
+    if remove and remove in videos:
+        videos.remove(remove)
+    if videos or add or remove:
+        room["videos"] = videos
+    if add:
+        room["video"] = add
+    elif current:
+        room["video"] = current
+    elif room.get("video") not in videos:
+        room["video"] = videos[0] if videos else ""
+    _save_room(room)
+    return web.json_response({"ok": True, "videos": videos, "current": room.get("video") or ""})
+
+
 async def study_material_handler(request):
     """GET /api/study/material?chapter=NN.N&kind=cg|py → {ok, title, sections}
 
@@ -1227,6 +1288,8 @@ def register_study_routes(app):
     app.router.add_get("/api/study/material", study_material_handler)
     app.router.add_get("/api/study/videos", study_videos_handler)
     app.router.add_get("/api/study/video/{name}", study_video_handler)
+    app.router.add_get("/api/study/rooms/{room_id}/videos", study_room_videos_handler)
+    app.router.add_post("/api/study/rooms/{room_id}/videos", study_room_video_handler)
     app.router.add_get("/api/study/rooms", study_rooms_get_handler)
     app.router.add_get("/api/study/rooms/{room_id}", study_room_handler)
     app.router.add_post("/api/study/rooms", study_rooms_create_handler)

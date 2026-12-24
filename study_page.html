@@ -117,13 +117,34 @@
   .video-title { font-size:.86rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .video-body { flex:1 1 auto; display:flex; min-height:0; }
   .video-list { flex:0 0 196px; overflow:auto; border-right:1px solid var(--line);
-                padding:6px; background:#0b0e14; }
+                padding:6px; background:#0b0e14; display:flex; flex-direction:column; }
+  .vlist-head { display:flex; align-items:center; justify-content:space-between; gap:6px;
+                padding:2px 4px 6px; color:var(--dim); font-size:.68rem;
+                text-transform:uppercase; letter-spacing:.05em; flex:0 0 auto; }
+  .vlist-head button { background:#151a2b; color:var(--txt); border:1px solid var(--line);
+                       border-radius:6px; width:22px; height:22px; font-size:.85rem;
+                       line-height:1; cursor:pointer; padding:0; }
+  .vlist-head button:hover { border-color:#5865f2; color:#fff; }
+  .vlist-head button[aria-expanded="true"] { border-color:#5865f2; background:#1a2140; }
+  .vlist-items { flex:1 1 auto; overflow:auto; }
+  .vpick { flex:0 0 auto; border-top:1px solid var(--line); margin-top:6px; padding-top:6px; }
+  .vpick[hidden] { display:none; }
+  .vpick .vadd { display:flex; align-items:center; gap:6px; width:100%; text-align:left;
+                 background:#101528; color:var(--txt); border:1px solid var(--line);
+                 border-radius:7px; padding:5px 7px; font-size:.74rem; cursor:pointer; margin-bottom:4px; }
+  .vpick .vadd:hover { border-color:#5865f2; }
+  .vpick .vadd small { color:var(--dim); font-size:.64rem; margin-left:auto; }
+  .vpick .vnothing { color:var(--dim); font-size:.7rem; padding:4px; }
+  .video-list .vrow { position:relative; }
   .video-list .vitem { display:block; width:100%; text-align:left; background:none;
                        border:1px solid transparent; border-radius:8px; color:var(--txt);
-                       padding:6px 8px; font-size:.76rem; cursor:pointer; line-height:1.25; }
+                       padding:6px 24px 6px 8px; font-size:.76rem; cursor:pointer; line-height:1.25; }
   .video-list .vitem:hover { background:#151a2b; }
   .video-list .vitem.on { border-color:#5865f2; background:#161c33; }
   .video-list .vitem small { display:block; color:var(--dim); font-size:.66rem; margin-top:2px; }
+  .video-list .vdel { position:absolute; right:4px; top:6px; background:none; border:none;
+                      color:var(--dim); cursor:pointer; font-size:.75rem; line-height:1; padding:2px; }
+  .video-list .vdel:hover { color:#f2a5b0; }
   .video-list .vempty { color:var(--dim); font-size:.72rem; padding:8px; }
   .video-main { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; min-height:0; }
   .video-stage { background:#000; display:flex; align-items:center; justify-content:center;
@@ -472,7 +493,13 @@
         </span>
       </div>
       <div class="video-body">
-        <aside class="video-list" id="videoList" aria-label="Vídeos disponibles"></aside>
+        <aside class="video-list" id="videoList" aria-label="Vídeos de esta sala">
+          <div class="vlist-head"><span>Vídeos de la sala</span>
+            <button type="button" id="videoAddBtn" onclick="toggleVideoPicker()" title="Agregar un vídeo a esta sala" aria-expanded="false">＋</button>
+          </div>
+          <div class="vlist-items" id="videoItems"></div>
+          <div class="vpick" id="videoPick" hidden></div>
+        </aside>
         <div class="video-main">
           <div class="video-stage" id="videoStage">
             <video id="lessonVideo" controls preload="metadata" playsinline></video>
@@ -1715,37 +1742,85 @@ async function loadVideo(room) {
   const note = document.getElementById('videoNote');
   const meta = document.getElementById('videoMeta');
   const title = document.getElementById('videoTitle');
-  const list = document.getElementById('videoList');
+  const items = document.getElementById('videoItems');
   if (!room) return;
+  S.videoRoom = room.id;
   title.textContent = '🎬 ' + (room.name || 'Vídeo de la lección');
-  let videos = [];
+  let j = null;
   try {
-    const j = await (await fetch('/api/study/videos')).json();
-    videos = j.ok ? j.videos || [] : [];
-  } catch (e) { videos = []; }
-  // la lista es de la sala: los vídeos asignados a ella (o todos, si no tiene)
-  const mine = (room.videos || []).filter(Boolean);
-  const listForRoom = mine.length ? videos.filter(x => mine.includes(x.name)) : videos;
-  const wanted = (room.video || '').trim();
-  const pick = listForRoom.find(x => x.name === wanted) || listForRoom[0] || null;
-  list.innerHTML = listForRoom.length
-    ? listForRoom.map(x => `<button type="button" class="vitem${pick && x.name === pick.name ? ' on' : ''}"
-        data-name="${esc(x.name)}" title="${esc(x.name)}">
-        ${esc(videoLabel(x.name))}<small>${Math.round(x.size / 1024 / 1024)} MB · local</small></button>`).join('')
-    : '<div class="vempty">Aún no hay vídeos descargados para esta sala.</div>';
-  list.querySelectorAll('.vitem').forEach(b => b.addEventListener('click', () => videoPlay(b.dataset.name)));
+    j = await (await fetch('/api/study/rooms/' + encodeURIComponent(room.id) + '/videos')).json();
+  } catch (e) { j = null; }
+  if (!j || !j.ok) {
+    items.innerHTML = '<div class="vempty">No se pudo leer la lista de vídeos.</div>';
+    return;
+  }
+  S.videoData = j;
+  const list = j.videos || [];
+  const pick = list.find(x => x.name === j.current) || list[0] || null;
+  items.innerHTML = list.length
+    ? list.map(x => `<div class="vrow">
+        <button type="button" class="vitem${pick && x.name === pick.name ? ' on' : ''}"
+          data-name="${esc(x.name)}" title="${esc(x.name)}">
+          ${esc(videoLabel(x.name))}<small>${Math.round(x.size / 1024 / 1024)} MB · local</small></button>
+        <button type="button" class="vdel" data-del="${esc(x.name)}" title="Quitar de esta sala">✕</button>
+      </div>`).join('')
+    : '<div class="vempty">Esta sala aún no tiene vídeos. Pulsa ＋ para agregar uno.</div>';
+  items.querySelectorAll('.vitem').forEach(b => b.addEventListener('click', () => videoPlay(b.dataset.name)));
+  items.querySelectorAll('.vdel').forEach(b => b.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    await videoRoomChange({remove: b.dataset.del});
+    await loadVideo(S.room);
+  }));
+  if (document.getElementById('videoPick').hidden === false) renderVideoPicker();
   if (!pick) {
     v.removeAttribute('src');
     meta.textContent = '';
-    note.textContent = mine.length ? 'Los vídeos de esta sala no están descargados.' : 'Aún no hay vídeo descargado para esta sala.';
+    note.textContent = 'Aún no hay vídeo en esta sala.';
     return;
   }
-  videoPlay(pick.name, pick);
+  videoPlay(pick.name, pick, false);
 }
 
-function videoPlay(name, info) {
+// la lista es de la sala: el vídeo que se elige también queda guardado en ella
+async function videoRoomChange(body) {
+  const id = S.videoRoom;
+  if (!id) return null;
+  try {
+    const j = await (await fetch('/api/study/rooms/' + encodeURIComponent(id) + '/videos', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+    })).json();
+    if (j.ok && S.room) { S.room.videos = j.videos; S.room.video = j.current; }
+    return j;
+  } catch (e) { return null; }
+}
+
+function renderVideoPicker() {
+  const pick = document.getElementById('videoPick');
+  const data = S.videoData || {};
+  const inList = new Set((data.videos || []).map(x => x.name));
+  const rest = (data.available || []).filter(n => !inList.has(n));
+  pick.innerHTML = rest.length
+    ? rest.map(n => `<button type="button" class="vadd" data-add="${esc(n)}">＋ ${esc(videoLabel(n))}
+        <small>local</small></button>`).join('')
+    : '<div class="vnothing">No hay más vídeos descargados para agregar.</div>';
+  pick.querySelectorAll('.vadd').forEach(b => b.addEventListener('click', async () => {
+    await videoRoomChange({add: b.dataset.add});
+    await loadVideo(S.room);
+  }));
+}
+
+function toggleVideoPicker() {
+  const pick = document.getElementById('videoPick');
+  const btn = document.getElementById('videoAddBtn');
+  const open = pick.hidden;
+  pick.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  if (open) renderVideoPicker();
+}
+
+function videoPlay(name, info, save) {
   const v = document.getElementById('lessonVideo');
-  const list = document.getElementById('videoList');
+  const items = document.getElementById('videoItems');
   const note = document.getElementById('videoNote');
   const meta = document.getElementById('videoMeta');
   const url = '/api/study/video/' + encodeURIComponent(name);
@@ -1756,8 +1831,10 @@ function videoPlay(name, info) {
   const mb = info ? Math.round(info.size / 1024 / 1024) : null;
   meta.textContent = name + (mb ? ' · ' + mb + ' MB' : '') + ' · local';
   note.textContent = 'Se reproduce desde tu disco: calidad fija y sin cortes de YouTube.';
-  list.querySelectorAll('.vitem').forEach(b => b.classList.toggle('on', b.dataset.name === name));
+  items.querySelectorAll('.vitem').forEach(b => b.classList.toggle('on', b.dataset.name === name));
   try { localStorage.setItem('krk9_study_video_last', name); } catch (e) {}
+  // el vídeo actual queda guardado en la sala (al cargar no hace falta: ya lo está)
+  if (save !== false && S.videoData && S.videoData.current !== name) videoRoomChange({current: name});
 }
 
 function toggleVideoList() {
