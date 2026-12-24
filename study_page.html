@@ -1256,7 +1256,7 @@ async function archApply(sala) {
   }
   if (applied.length) {
     const j = await (await fetch('/api/study/rooms/' + encodeURIComponent(S.room.id))).json();
-    if (j.ok) S.room = j.room;
+    if (j.ok) { S.room = j.room; studyBroadcastChat(); }
     renderCrumb(S.room); renderBranchTabs(S.room); renderBranches(S.room); renderChat(S.room);
     archMsg('assistant', '✔ Aplicado: ' + applied.join(' · '));
   } else {
@@ -1307,6 +1307,7 @@ async function openRoom(id) {
   selectBranch(Number.isFinite(b) && b < room.branches.length ? b : 0);
   if (S.restoreChatDraft) S.restoreChatDraft();
   movableSetupAll();   // los paneles se pueden mover y redimensionar, con su estado guardado
+  setupStudySync();    // lo que se comparte con la otra ventana (dos monitores)
   saveSession();
 }
 
@@ -1560,7 +1561,7 @@ async function newChat() {
   try {
     const r = await fetch(`/api/study/rooms/${encodeURIComponent(S.room.id)}/chats`, {method: 'POST'});
     const j = await r.json();
-    if (j.ok) { S.room.chats = j.chats; S.room.chat_active = j.chat.id; renderChat(S.room); }
+    if (j.ok) { S.room.chats = j.chats; S.room.chat_active = j.chat.id; renderChat(S.room); studyBroadcastChat(); }
   } catch (e) { addMsg('err', 'No se pudo crear la conversación.'); }
 }
 
@@ -1569,7 +1570,7 @@ async function deleteChat(id) {
   try {
     const r = await fetch(`/api/study/rooms/${encodeURIComponent(S.room.id)}/chats/${encodeURIComponent(id)}`, {method: 'DELETE'});
     const j = await r.json();
-    if (j.ok) { S.room.chats = j.chats; S.room.chat_active = j.active; renderChat(S.room); }
+    if (j.ok) { S.room.chats = j.chats; S.room.chat_active = j.active; renderChat(S.room); studyBroadcastChat(); }
   } catch (e) { addMsg('err', 'No se pudo borrar.'); }
 }
 
@@ -1579,6 +1580,47 @@ function selectChat(id) {
   fetch(`/api/study/rooms/${encodeURIComponent(S.room.id)}/chats`, {method: 'POST',
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify({active: id})}).catch(() => {});
 }
+
+// --- lo mismo en las dos ventanas (dos monitores) ---
+// El contenido de la sala (chat, mensajes) se comparte: si escribes en una ventana,
+// la otra lo ve al momento. La posición de los paneles sigue siendo de cada ventana.
+const STUDY_BC = 'BroadcastChannel' in window ? new BroadcastChannel('krk9_study_sync') : null;
+function studyBroadcastChat() {
+  if (!STUDY_BC || !S.room) return;
+  try { STUDY_BC.postMessage({type: 'chat', room: S.room.id, chats: S.room.chats || [], active: S.room.chat_active || ''}); }
+  catch (e) {}
+}
+// al entrar en una sala, se pide a la otra ventana el estado actual del chat
+function setupStudySync() {
+  if (!STUDY_BC || !S.room) return;
+  try { STUDY_BC.postMessage({type: 'hello', room: S.room.id}); } catch (e) {}
+}
+
+if (STUDY_BC) STUDY_BC.onmessage = (ev) => {
+  const m = ev.data || {};
+  if (!S.room || m.room !== S.room.id) return;
+  if (m.type === 'hello') { studyBroadcastChat(); return; }   // la otra ventana acaba de entrar
+  if (m.type === 'term') { applyBroadcastTerm(m); return; }
+  if (m.type !== 'chat') return;
+  // los mensajes son del servidor: gana lo que tiene más contenido, nunca se pierde
+  const merges = (local, remote) => {
+    const out = (remote || []).map(c => {
+      const mine = (local || []).find(x => x.id === c.id);
+      return mine && (mine.messages || []).length > (c.messages || []).length ? mine : c;
+    });
+    (local || []).forEach(c => { if (!out.some(x => x.id === c.id)) out.push(c); });
+    return out;
+  };
+  S.room.chats = merges(S.room.chats, m.chats);
+  // si la ventana activa aquí está vacía y la otra escribe en una con mensajes, se sigue a la otra
+  const loc = S.room.chats.find(c => c.id === S.room.chat_active);
+  const rem = S.room.chats.find(c => c.id === m.active);
+  if (m.active && (!loc || (!(loc.messages || []).length && (rem && (rem.messages || []).length))))
+    S.room.chat_active = m.active;
+  const box = document.getElementById('chatBox');
+  if (box && !box.classList.contains('hidden')) renderChat(S.room);
+  else renderChatList();
+};
 
 function togglePromptBox() {
   const box = document.getElementById('promptBox');
@@ -3031,6 +3073,29 @@ function listenLesson(btn) {
 }
 
 // --- terminal
+// --- sincronización del terminal (dos monitores) ---
+// El código se escribe en el almacén de cada ventana, así que se avisa a la otra
+// al ejecutar y al guardar: la otra ventana recibe el código y su salida.
+function studyBroadcastTerm(i) {
+  if (!STUDY_BC || !S.room) return;
+  const run = S.lastRun[i] || null;
+  try {
+    STUDY_BC.postMessage({type: 'term', room: S.room.id, i, code: codeValue(i),
+      output: run ? run.output : (document.getElementById('t' + i + 'Out') || {}).textContent || '',
+      ok: run ? true : undefined});
+  } catch (e) {}
+}
+
+function applyBroadcastTerm(m) {
+  S.remoteRun = S.remoteRun || {};
+  S.remoteRun[m.i] = {code: m.code, output: m.output};
+  // si el terminal está abierto en esta ventana, se escribe el mismo código
+  const ed = S.editors['t' + m.i + 'Code'];
+  if (ed && document.activeElement !== ed.getInputField && ed.getValue() !== m.code) ed.setValue(m.code);
+  const outEl = document.getElementById('t' + m.i + 'Out');
+  if (outEl) { outEl.textContent = m.output || '(sin salida)'; outEl.className = 'term-out'; }
+}
+
 async function runCode(i) {
   const code = codeValue(i);
   const outEl = document.getElementById('t' + i + 'Out');
@@ -3049,6 +3114,7 @@ async function runCode(i) {
     dot.className = 'dot' + (j.ok ? '' : ' err');
     state.textContent = j.ok ? '' : 'error';
     S.lastRun[i] = {code, output: txt};
+    studyBroadcastTerm(i);
   } catch (e) {
     outEl.textContent = 'Error de red al ejecutar.';
     outEl.className = 'term-out err';
@@ -3118,6 +3184,7 @@ async function sendChat(ev) {
   addMsg('user', text);
   const chat = activeChat();
   if (chat) chat.messages.push({role:'user', content:text});
+  studyBroadcastChat();   // la otra ventana ve el mensaje al momento
   const btn = document.getElementById('chatSend');
   btn.disabled = true;
   const pending = addMsg('assistant', '⏳ pensando…');
@@ -3132,7 +3199,7 @@ async function sendChat(ev) {
         chapter: b.kind === 'cg' ? (S.chapter || b.chapter || '') : '',
         anchor: b.kind === 'py' && S.concept ? S.concept.anchor : '',
         material: b.kind === 'custom' ? materialValue(S.branch) : '',
-        code: codeValue(S.branch), output: document.getElementById('t' + S.branch + 'Out').textContent === '(sin salida)' ? '' : document.getElementById('t' + S.branch + 'Out').textContent,
+        code: codeValue(S.branch), output: (S.lastRun[S.branch] || {}).output || ((document.getElementById('t' + S.branch + 'Out') || {}).textContent === '(sin salida)' ? '' : (document.getElementById('t' + S.branch + 'Out') || {}).textContent),
         history: (chat ? chat.messages : S.history).slice(-12, -1)})});
     const j = await r.json();
     if (j.ok) {
@@ -3159,6 +3226,7 @@ async function sendChat(ev) {
           document.getElementById('chatTitle').textContent = '💬 ' + chat.title;
         }
         renderChatList();
+        studyBroadcastChat();   // la otra ventana ve el par pregunta/respuesta al momento
       }
       if (S.room.voice) speak(j.reply, pending.querySelector('.speak'));
     } else {
