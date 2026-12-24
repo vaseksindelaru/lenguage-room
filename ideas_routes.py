@@ -553,6 +553,36 @@ async def mail_page_handler(request):
     return web.FileResponse(MAIL_HTML)
 
 
+# --- canal de KRK-9 dentro de Messages ---
+# Un buzón propio (Gmail "KRK9") donde el asistente deja sus reportes (cgAlpha,
+# colector, respaldos…) en vez de mandarlos al correo del usuario. Solo el
+# asistente de KRK-9 lo lee: aquí se muestra como una conversación aparte.
+KRK9_CHANNEL = "KRK9"
+KRK9_STORE = Path.home() / ".english-bot" / "krk9" / "messages" / "cgalpha.jsonl"
+
+
+def _krk9_store_read(limit: int = 100) -> List[Dict[str, Any]]:
+    import json as _json
+    out: List[Dict[str, Any]] = []
+    if KRK9_STORE.exists():
+        for ln in KRK9_STORE.read_text(encoding="utf-8").splitlines()[-limit:]:
+            ln = ln.strip()
+            if not ln:
+                continue
+            try:
+                out.append(_json.loads(ln))
+            except Exception:
+                continue
+    return out
+
+
+async def mail_krk9_handler(request):
+    """GET /api/mail/krk9 → mensajes del canal de KRK-9 (proyecto cgAlpha)."""
+    return web.json_response({"ok": True, "channel": KRK9_CHANNEL,
+                              "mailbox": KRK9_CHANNEL,
+                              "messages": list(reversed(_krk9_store_read()))})
+
+
 async def mail_mailboxes_handler(request):
     import mail_routes
     try:
@@ -1217,6 +1247,7 @@ def register_ideas_routes(app, cors=None):
         app.router.add_get("/api/mail/mailboxes", mail_mailboxes_handler),
         app.router.add_get("/api/mail/list", mail_list_handler),
         app.router.add_get("/api/mail/message", mail_message_handler),
+        app.router.add_get("/api/mail/krk9", mail_krk9_handler),
         app.router.add_get("/api/calendar/status", calendar_status_handler),
         app.router.add_post("/api/calendar/auth/start", calendar_auth_start_handler),
         app.router.add_delete("/api/calendar/auth", calendar_auth_delete_handler),

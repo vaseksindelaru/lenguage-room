@@ -20,6 +20,15 @@
   .btn:disabled { opacity: .5; cursor: not-allowed; }
   select, input { background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 8px; padding: 8px 10px; color: #ddd; font-size: .82rem; outline: none; }
   #searchInput { flex: 1; min-width: 140px; }
+  .btn.krk9 { background: #1d7a4f; }
+  .btn.krk9.on { outline: 2px solid #5be49b; }
+  .kmsg { border-bottom: 1px solid #22223c; padding: 9px 10px; cursor: pointer; }
+  .kmsg:hover { background: #1b2547; }
+  .kmsg.active { background: #1f2a52; border-left: 3px solid #1d7a4f; }
+  .kmsg .kfrom { font-size: .72rem; color: #7fd8a0; text-transform: uppercase; letter-spacing: .5px; }
+  .kmsg .ksubj { font-size: .84rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kmsg .kdate { font-size: .68rem; color: #777; }
+  .kmsg .kbody { font-size: .76rem; color: #9aa4c4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   .mail { display: flex; gap: 10px; padding: 10px 8px; border-bottom: 1px solid #22223c; cursor: pointer; }
   .mail:hover { background: #1b2547; }
@@ -65,6 +74,10 @@
         <select id="mailboxSelect" onchange="loadList()"></select>
         <button class="btn secondary" onclick="loadList()">↻</button>
       </div>
+      <div class="row" style="margin-bottom:8px;">
+        <button class="btn krk9" id="krk9Btn" onclick="openKrk9Channel()" title="Canal privado del asistente KRK-9 (proyecto cgAlpha): aquí llegan sus reportes en vez de por Gmail">🦜 Canal cgAlpha</button>
+        <button class="btn secondary" id="gmailBtn" onclick="closeKrk9Channel()" title="Volver a los correos de Gmail" hidden>✉ Volver a Gmail</button>
+      </div>
       <div class="row">
         <input id="searchInput" placeholder="Buscar: subject viaje, from banco…" onkeydown="if(event.key==='Enter'){loadList()}">
         <button class="btn" onclick="loadList()">Buscar</button>
@@ -91,6 +104,8 @@
 <script>
 let selectedId = null;
 let currentMailbox = 'inbox';
+let krk9Channel = false;   // true = viendo el canal del asistente, no Gmail
+let krk9Msgs = [];
 
 function toast(msg, err=false) {
   const el = document.getElementById('toast');
@@ -172,6 +187,57 @@ async function openMail(id) {
 }
 
 loadMailboxes();
+
+// --- canal de KRK-9 (proyecto cgAlpha) ---
+// Lo que el asistente deja para el usuario llega aquí, no a su Gmail.
+async function openKrk9Channel() {
+  krk9Channel = true;
+  document.getElementById('krk9Btn').classList.add('on');
+  document.getElementById('gmailBtn').hidden = false;
+  document.getElementById('mailboxSelect').disabled = true;
+  document.getElementById('readerEmpty').innerHTML = 'Elige un mensaje del canal para leerlo.';
+  document.getElementById('readerContent').hidden = true;
+  document.getElementById('readerEmpty').hidden = false;
+  const box = document.getElementById('mailList');
+  box.innerHTML = '<div class="empty">Cargando…</div>';
+  try {
+    const d = await (await fetch('/api/mail/krk9')).json();
+    if (!d.ok) throw new Error(d.error || 'No disponible');
+    krk9Msgs = d.messages || [];
+    if (!krk9Msgs.length) { box.innerHTML = '<div class="empty">El canal está vacío.</div>'; return; }
+    box.innerHTML = krk9Msgs.map((m, i) => `
+      <div class="kmsg" data-i="${i}" onclick="openKrk9Msg(${i})">
+        <div class="kfrom">🦜 KRK-9${m.project ? ' · ' + esc(m.project) : ''}</div>
+        <div class="ksubj">${esc(m.subject || '(sin asunto)')}</div>
+        <div class="kbody">${esc((m.body || '').split('\n').filter(l => l.trim())[0] || '')}</div>
+        <div class="kdate">${esc(m.date || '')}</div>
+      </div>`).join('');
+  } catch (e) {
+    box.innerHTML = `<div class="empty">❌ ${esc(e.message)}</div>`;
+  }
+}
+
+function closeKrk9Channel() {
+  krk9Channel = false;
+  document.getElementById('krk9Btn').classList.remove('on');
+  document.getElementById('gmailBtn').hidden = true;
+  document.getElementById('mailboxSelect').disabled = false;
+  document.getElementById('readerContent').hidden = true;
+  document.getElementById('readerEmpty').hidden = false;
+  document.getElementById('readerEmpty').innerHTML = 'Elige un correo de la lista para leerlo.';
+  loadList();
+}
+
+function openKrk9Msg(i) {
+  const m = krk9Msgs[i];
+  if (!m) return;
+  document.querySelectorAll('.kmsg').forEach(el => el.classList.toggle('active', Number(el.dataset.i) === i));
+  document.getElementById('readerEmpty').hidden = true;
+  document.getElementById('readerContent').hidden = false;
+  document.getElementById('readerSubject').textContent = m.subject || '(sin asunto)';
+  document.getElementById('readerMeta').textContent = `🦜 KRK-9${m.project ? ' · ' + m.project : ''} · ${m.date || ''}`;
+  document.getElementById('readerBody').textContent = m.body || '(vacío)';
+}
 </script>
 </body>
 </html>
