@@ -113,6 +113,7 @@
   .video-head { cursor:grab; user-select:none; touch-action:none; flex:0 0 auto; }
   .video-head:active { cursor:grabbing; }
   .video-panel.dragging { transition:none; box-shadow:0 18px 44px rgba(0,0,0,.7); }
+  .video-panel.list-off .video-list { display:none; }
   .video-title { font-size:.86rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .video-body { flex:1 1 auto; display:flex; min-height:0; }
   .video-list { flex:0 0 196px; overflow:auto; border-right:1px solid var(--line);
@@ -464,6 +465,7 @@
         <strong class="video-title" id="videoTitle">🎬 Vídeo de la lección</strong>
         <span class="muted" id="videoMeta" style="font-size:.78rem;"></span>
         <span class="page-tools">
+          <button type="button" id="videoListBtn" onclick="toggleVideoList()" title="Mostrar u ocultar la lista de vídeos" aria-expanded="true">☰</button>
           <button type="button" onclick="videoFullscreen(this)" id="videoFs" title="Expandir el vídeo">⛶</button>
           <button type="button" class="video-reset" onclick="videoReset()" title="Volver a su tamaño y sitio">⟲</button>
           <button type="button" onclick="toggleView('video')" title="Ocultar el vídeo">✕</button>
@@ -1758,6 +1760,24 @@ function videoPlay(name, info) {
   try { localStorage.setItem('krk9_study_video_last', name); } catch (e) {}
 }
 
+function toggleVideoList() {
+  const box = document.getElementById('videoBox');
+  const off = box.classList.toggle('list-off');
+  const btn = document.getElementById('videoListBtn');
+  btn.setAttribute('aria-expanded', String(!off));
+  btn.title = off ? 'Mostrar la lista de vídeos' : 'Ocultar la lista de vídeos';
+  try { localStorage.setItem('krk9_study_video_list', off ? '0' : '1'); } catch (e) {}
+}
+
+function restoreVideoList() {
+  const on = localStorage.getItem('krk9_study_video_list') !== '0';
+  const box = document.getElementById('videoBox');
+  if (!box) return;
+  box.classList.toggle('list-off', !on);
+  const btn = document.getElementById('videoListBtn');
+  if (btn) { btn.setAttribute('aria-expanded', String(on)); btn.title = on ? 'Ocultar la lista de vídeos' : 'Mostrar la lista de vídeos'; }
+}
+
 function videoLabel(name) {
   return name.replace(/\.mp4$/i, '').replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 }
@@ -1807,6 +1827,7 @@ function renderCourse(room) {
   restoreTextExpand();
   applyAllPanelZooms();
   videoApplyWin();
+  restoreVideoList();
   videoDragSetup();
   window.addEventListener('resize', () => { videoApplyWin(); });
 }
