@@ -415,15 +415,15 @@
         // de YouTube que sigue el usuario (suscripciones → vídeo nuevo).
         const bell = document.getElementById('krk9-bell-count');
         async function refreshBell() {
-            let mail = 0, krk9 = 0, yt = 0, ytItems = [];
+            let mail = 0, krk9 = 0, yt = 0, ytItems = [], src = {mail: true, krk9: true, youtube: true};
             try {
+                const n = await (await fetch('/api/notify')).json();
+                if (n.ok) { krk9 = n.krk9 || 0; yt = n.youtube || 0; ytItems = n.youtube_items || []; if (n.sources) src = n.sources; }
+            } catch (e) {}
+            if (src.mail) try {
                 const res = await fetch('/api/mail/list?mailbox=inbox&page_size=30');
                 const d = await res.json();
                 mail = (d.messages || []).filter(m => m.unread).length;
-            } catch (e) {}
-            try {
-                const n = await (await fetch('/api/notify')).json();
-                if (n.ok) { krk9 = n.krk9 || 0; yt = n.youtube || 0; ytItems = n.youtube_items || []; }
             } catch (e) {}
             const total = mail + krk9 + yt;
             bell.textContent = total > 99 ? '99+' : String(total);

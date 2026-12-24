@@ -591,6 +591,34 @@ async def mail_krk9_read_handler(request):
     return web.json_response({"ok": True, "unread": krk9_notify.mark_krk9_read()})
 
 
+async def notify_sources_handler(request):
+    """GET/POST /api/notify/sources → de dónde se avisa en la campanita.
+    {mail, krk9, youtube} enciende o apaga cada fuente."""
+    import krk9_notify
+    if request.method == "GET":
+        return web.json_response({"ok": True, "sources": krk9_notify.sources()})
+    body = await request.json()
+    return web.json_response({"ok": True, "sources": krk9_notify.set_sources(body)})
+
+
+async def notify_seen_handler(request):
+    """POST /api/notify/seen {source: mail|krk9|youtube} → da por leída esa fuente."""
+    import krk9_notify
+    body = await request.json()
+    src = str(body.get("source") or "")
+    if src == "krk9":
+        krk9_notify.mark_krk9_read()
+    elif src == "youtube":
+        krk9_notify.mark_youtube_seen()
+    elif src == "mail":
+        d = krk9_notify.load()
+        d["mail_seen_ts"] = int(__import__("time").time())
+        krk9_notify.save(d)
+    else:
+        return web.json_response({"ok": False, "error": "source desconocida"}, status=400)
+    return web.json_response({"ok": True})
+
+
 async def notify_summary_handler(request):
     """GET /api/notify → lo que muestra la campanita (canal cgAlpha y YouTube)."""
     import krk9_notify
@@ -1291,6 +1319,9 @@ def register_ideas_routes(app, cors=None):
         app.router.add_get("/api/mail/krk9", mail_krk9_handler),
         app.router.add_post("/api/mail/krk9/read", mail_krk9_read_handler),
         app.router.add_get("/api/notify", notify_summary_handler),
+        app.router.add_get("/api/notify/sources", notify_sources_handler),
+        app.router.add_post("/api/notify/sources", notify_sources_handler),
+        app.router.add_post("/api/notify/seen", notify_seen_handler),
         app.router.add_get("/api/notify/youtube", notify_youtube_handler),
         app.router.add_post("/api/notify/youtube", notify_youtube_handler),
         app.router.add_get("/api/calendar/status", calendar_status_handler),

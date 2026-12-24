@@ -26,8 +26,16 @@ def _run(args: List[str], timeout: int = _TIMEOUT) -> subprocess.CompletedProces
 
 
 def list_mailboxes() -> List[str]:
-    out = subprocess.run([HIMALAYA, "folder", "list", "-a", ACCOUNT], capture_output=True, text=True, timeout=_TIMEOUT)
-    return [ln.strip() for ln in out.stdout.splitlines() if ln.strip()]
+    # himalaya v2: `mailbox list --json` (el viejo `folder list` ya no existe)
+    proc = subprocess.run([HIMALAYA, "mailbox", "list", "-a", ACCOUNT, "--json"],
+                          capture_output=True, text=True, timeout=_TIMEOUT)
+    if proc.returncode != 0:
+        return []
+    try:
+        data = json.loads(proc.stdout[proc.stdout.find("{"):])
+    except ValueError:
+        return []
+    return [m.get("id") or m.get("name") for m in data.get("mailboxes", []) if (m.get("id") or m.get("name"))]
 
 
 def list_envelopes(mailbox: str = "inbox", page_size: int = 25, page: int = 1,

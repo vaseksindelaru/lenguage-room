@@ -137,9 +137,10 @@ async function loadMailboxes() {
     if (!d.ok) throw new Error(d.error || 'No disponible');
     const boxes = d.mailboxes || [];
     sel.innerHTML = boxes.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('') || '<option value="inbox">inbox</option>';
-    currentMailbox = 'inbox';
-    if (boxes.includes('inbox')) sel.value = 'inbox';
-    else currentMailbox = sel.value || 'inbox';
+    // Por defecto, la entrada: el rol 'inbox' siempre resuelve al buzón real.
+    const inbox = boxes.find(b => /^inbox$/i.test(b)) || 'inbox';
+    currentMailbox = inbox;
+    sel.value = inbox;
     if (window.__mailBox && boxes.includes(window.__mailBox)) { sel.value = window.__mailBox; currentMailbox = window.__mailBox; }
     if (window.__mailQ) { document.getElementById('searchInput').value = window.__mailQ; window.__mailQ = ''; }
   } catch (e) {

@@ -214,6 +214,31 @@ def mark_youtube_seen() -> None:
 def summary() -> Dict[str, Any]:
     """Lo que pinta la campanita: correo, canal cgAlpha y YouTube nuevos."""
     yt = youtube_new()
-    return {"krk9": krk9_unread(), "youtube": yt["count"],
-            "youtube_items": yt["items"][:5],
-            "youtube_channels": [c.get("name") or c.get("channel_id") for c in channels()]}
+    src = sources()
+    return {"krk9": krk9_unread() if src["krk9"] else 0,
+            "youtube": yt["count"] if src["youtube"] else 0,
+            "youtube_items": yt["items"][:5] if src["youtube"] else [],
+            "youtube_channels": [c.get("name") or c.get("channel_id") for c in channels()],
+            "sources": src}
+
+
+# --- qué fuentes avisan (mail se cuenta en nav.js; aquí las dos locales) ---
+DEFAULT_SOURCES = {"mail": True, "krk9": True, "youtube": True}
+
+
+def sources() -> Dict[str, bool]:
+    s = dict(DEFAULT_SOURCES)
+    s.update({k: bool(v) for k, v in ((load().get("sources") or {}).items()) if k in s})
+    return s
+
+
+def set_sources(changes: Dict[str, Any]) -> Dict[str, bool]:
+    d = load()
+    cur = dict(DEFAULT_SOURCES)
+    cur.update({k: bool(v) for k, v in ((d.get("sources") or {}).items()) if k in cur})
+    for k, v in (changes or {}).items():
+        if k in cur:
+            cur[k] = bool(v)
+    d["sources"] = cur
+    save(d)
+    return cur
