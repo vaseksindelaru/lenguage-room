@@ -1,7 +1,7 @@
-// --- ventanas movibles de la Sala de estudio ---
+// --- ventanas de la Sala de estudio ---
 // Cada panel (curso, página, vídeo, terminal, asistente) se puede mover y redimensionar.
-// La posición y el tamaño se guardan en localStorage y sobreviven al reinicio.
-// El vídeo conserva su lógica propia (videoApplyWin / videoDragSetup).
+// La posición y el tamaño se guardan en el almacén de SU ventana (winStore) y
+// sobreviven al reinicio. El vídeo conserva su lógica propia (videoApplyWin / videoDragSetup).
 // Posiciones de partida en cascada: cada ventana asoma su cabecera sobre la anterior.
 // (top 0 = se coloca bajo la fila de botones; left null = pegado a la derecha)
 const MOVABLE_DEFAULT = {
@@ -13,15 +13,41 @@ const MOVABLE_DEFAULT = {
 
 const MOVABLE_MIN = {w: 320, h: 160};
 
+// Cada ventana del navegador tiene su propio estado: la normal y la segunda
+// (win=2, para el otro monitor) no se pisan entre sí. En la normal las claves
+// quedan como siempre, sin sufijo.
+function winKey(k) {
+  return k + (typeof WIN_SUFFIX !== 'undefined' ? WIN_SUFFIX : '');
+}
+
+// almacén de esta ventana: la ventana normal usa siempre localStorage (como antes);
+// la segunda (?win=2) usa sessionStorage salvo que se pida persistir (persist=1).
+// En la segunda ventana, todas las claves de la sala (krk9_study_*) llevan sufijo
+// para no pisar las de la ventana normal.
+function winStore() {
+  let base;
+  try { base = (!WIN_MODE) ? localStorage : (WIN_PERSIST ? localStorage : sessionStorage); }
+  catch (e) { return localStorage; }
+  if (!WIN_SUFFIX) return base;
+  const sx = (k) => (typeof k === 'string' && k.startsWith('krk9_study_')) ? k + WIN_SUFFIX : k;
+  return {
+    getItem: (k) => base.getItem(sx(k)),
+    setItem: (k, v) => base.setItem(sx(k), v),
+    removeItem: (k) => base.removeItem(sx(k)),
+    key: (i) => base.key(i),
+    get length() { return base.length; },
+  };
+}
+
 function movableKey(id) { return 'krk9_study_win_' + ((S.room && S.room.id) || 'none') + '_' + id; }
 
 function movableState(id) {
-  try { return JSON.parse(localStorage.getItem(movableKey(id)) || 'null') || {}; } catch (e) { return {}; }
+  try { return JSON.parse(winStore().getItem(movableKey(id)) || 'null') || {}; } catch (e) { return {}; }
 }
 
 function movableSave(id, patch) {
   const s = Object.assign(movableState(id), patch);
-  try { localStorage.setItem(movableKey(id), JSON.stringify(s)); } catch (e) {}
+  try { winStore().setItem(movableKey(id), JSON.stringify(s)); } catch (e) {}
 }
 
 function movableBox(id) { return document.getElementById(id); }
@@ -82,7 +108,7 @@ function movableApply(id) {
 }
 
 function movableReset(id) {
-  try { localStorage.removeItem(movableKey(id)); } catch (e) {}
+  try { winStore().removeItem(movableKey(id)); } catch (e) {}
   const box = movableBox(id);
   if (box) {
     box.classList.remove('fs-open');

@@ -1,6 +1,19 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+<script>
+// Cada ventana del navegador puede tener su propio estado (para usar la sala en
+// dos monitores): ?win=2 abre una segunda ventana independiente. La ventana normal
+// no lleva sufijo; la segunda guarda sus claves con _w2 y, si win=2&persist=1, en
+// localStorage (sobrevive al reinicio); si no, en sessionStorage (mientras esté abierta).
+(function () {
+  const q = new URLSearchParams(location.search);
+  const win = q.get('win');
+  window.WIN_MODE = win || '';
+  window.WIN_SUFFIX = win ? '_w' + win.replace(/[^0-9a-z]/gi, '') : '';
+  window.WIN_PERSIST = q.get('persist') === '1';
+})();
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/static/codemirror/codemirror.min.css">
@@ -925,7 +938,7 @@ function moveLine(cm, dir) {
 // --- programas guardados: el terminal es también un editor de archivos ---
 const FILES = { list: [], dirty: {} };
 
-// --- autoguardado: el terminal escribe en localStorage mientras escribes ---
+// --- autoguardado: el terminal escribe en el almacén mientras escribes ---
 // Lo escrito en el terminal de cada rama se conserva aunque se abandone o se
 // reinicie la página: al volver, todo está como se dejó (no hay que recargarlo).
 const AUTOSAVE_MS = 400;
@@ -943,9 +956,9 @@ function flushCode(i) {
   const ed = S.editors['t' + i + 'Code'];
   if (!ed) return;
   const v = ed.getValue();
-  try { localStorage.setItem(autoKey(i), v); } catch (e) {
+  try { winStore().setItem(autoKey(i), v); } catch (e) {
     // sin espacio: se guarda solo la primera mitad para no perderlo todo
-    try { localStorage.setItem(autoKey(i), v.slice(0, Math.floor(v.length / 2))); } catch (err) {}
+    try { winStore().setItem(autoKey(i), v.slice(0, Math.floor(v.length / 2))); } catch (err) {}
   }
 }
 
@@ -954,15 +967,15 @@ window.addEventListener('pagehide', () => Object.keys(_autoTimers).forEach(flush
 window.addEventListener('beforeunload', () => Object.keys(_autoTimers).forEach(flushCode));
 
 function restoreTerminal(i) {
-  const saved = localStorage.getItem(autoKey(i));
+  const saved = winStore().getItem(autoKey(i));
   if (saved == null) return;
   const ed = S.editors['t' + i + 'Code'];
-  const pos = localStorage.getItem(autoKey(i) + '_pos');   // leer ANTES: setValue dispara change
+  const pos = winStore().getItem(autoKey(i) + '_pos');   // leer ANTES: setValue dispara change
   if (ed && !ed.getValue()) { ed.setValue(saved); ed.clearHistory(); }
   if (ed && pos) {
     try { const c = JSON.parse(pos); ed.setCursor({line: Math.min(c.line, ed.lineCount() - 1), ch: c.ch}); } catch (e) {}
   }
-  const name = localStorage.getItem(autoKey(i) + '_name');
+  const name = winStore().getItem(autoKey(i) + '_name');
   const nameEl = document.getElementById('fileName' + i);
   if (name && nameEl) nameEl.value = name;
 }
@@ -971,7 +984,7 @@ function saveCursor(i) {
   const ed = S.editors['t' + i + 'Code'];
   if (!ed) return;
   const c = ed.getCursor();
-  try { localStorage.setItem(autoKey(i) + '_pos', JSON.stringify(c)); } catch (e) {}
+  try { winStore().setItem(autoKey(i) + '_pos', JSON.stringify(c)); } catch (e) {}
 }
 
 function markDirty(i) {
@@ -1068,7 +1081,7 @@ function codeValue(i) {
 function setCode(i, v) {
   const ed = S.editors['t' + i + 'Code'];
   if (ed) ed.setValue(v); else document.getElementById('t' + i + 'Code').value = v;
-  try { localStorage.setItem(autoKey(i), v); } catch (e) {}
+  try { winStore().setItem(autoKey(i), v); } catch (e) {}
 }
 
 // El borrador del chat también sobrevive: escribe un mensaje largo, cierra y vuelve.
@@ -1076,11 +1089,11 @@ function setCode(i, v) {
   const ta = document.getElementById('chatInput');
   const key = () => 'krk9_study_chatdraft_' + ((S.room && S.room.id) || '');
   ta.addEventListener('input', () => {
-    try { localStorage.setItem(key(), ta.value); } catch (e) {}
+    try { winStore().setItem(key(), ta.value); } catch (e) {}
   });
   const restore = () => {
     if (!S.room) return;
-    try { ta.value = localStorage.getItem(key()) || ''; } catch (e) {}
+    try { ta.value = winStore().getItem(key()) || ''; } catch (e) {}
     ta.dispatchEvent(new Event('input'));
   };
   S.restoreChatDraft = restore;
@@ -1120,21 +1133,31 @@ async function loadData() {
   if (!params.get('home')) {
     const last = lastSession();
     if (last && last.room) {
-      location.replace('/studying-room?room=' + encodeURIComponent(last.room) + '&b=' + (last.branch || 0));
+      location.replace('/studying-room?room=' + encodeURIComponent(last.room) + '&b=' + (last.branch || 0) + (WIN_MODE ? '&win=' + WIN_MODE : '') + (WIN_PERSIST ? '&persist=1' : ''));
     }
   }
 }
 
 // Lo último que se tenía abierto, para devolver al usuario exactamente ahí.
 function lastSession() {
-  try { return JSON.parse(localStorage.getItem('krk9_study_session') || 'null'); } catch (e) { return null; }
+  try { return JSON.parse(winStore().getItem('krk9_study_session') || 'null'); } catch (e) { return null; }
+}
+
+// URL de una sala conservando el modo de ventana (win=2, persist=1)
+function roomUrl(id, branch) {
+  const q = new URLSearchParams();
+  q.set('room', id);
+  if (branch != null) q.set('b', branch);
+  if (WIN_MODE) q.set('win', WIN_MODE);
+  if (WIN_PERSIST) q.set('persist', '1');
+  return '/studying-room?' + q.toString();
 }
 
 function saveSession(branch) {
   if (!S.room) return;
   const b = branch == null ? S.branch : branch;
-  try { localStorage.setItem('krk9_study_session', JSON.stringify({room: S.room.id, branch: b, at: Date.now()})); } catch (e) {}
-  try { history.replaceState(null, '', '/studying-room?room=' + encodeURIComponent(S.room.id) + '&b=' + b); } catch (e) {}
+  try { winStore().setItem('krk9_study_session', JSON.stringify({room: S.room.id, branch: b, at: Date.now()})); } catch (e) {}
+  try { history.replaceState(null, '', roomUrl(S.room.id, b)); } catch (e) {}
 }
 
 function renderHome() {
@@ -1143,7 +1166,7 @@ function renderHome() {
     const icons = (r.kinds || []).map(k => (KIND[k] || {}).icon || '📚').join(' ');
     const prog = r.steps ? `<span class="prog">${r.done}/${r.steps}</span>` : '';
     const chats = r.chats ? `<span class="room-tag">💬 ${r.chats}</span>` : '';
-    return `<a class="room-card" href="/studying-room?room=${encodeURIComponent(r.id)}">
+    return `<a class="room-card" href="${roomUrl(r.id)}">
       <div class="room-card-top"><span>${icons}</span>${prog}${chats}</div>
       <div class="room-name">${esc(r.name)}</div>
       <div class="room-spec">${esc(r.specialty || '')}</div>
@@ -1290,12 +1313,12 @@ async function openRoom(id) {
 function renderCrumb(room) {
   const opts = S.rooms.map(r => `<option value="${esc(r.id)}" ${r.id === room.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
   document.getElementById('crumb').innerHTML =
-    `<a href="/studying-room?home=1">← Sala de estudio</a>
+    `<a href="/studying-room?home=1${WIN_MODE ? '&win=' + WIN_MODE : ''}${WIN_PERSIST ? '&persist=1' : ''}">← Sala de estudio</a>
      <span class="sep">/</span>
      <strong>${esc(room.name)}</strong>
      <span class="spec">${esc(room.specialty || '')}</span>
      <span class="room-tools">
-       <select onchange="if(this.value) location.href='/studying-room?room=' + encodeURIComponent(this.value)">
+       <select onchange="if(this.value) location.href=roomUrl(this.value)">
          <option value="">Cambiar de sala…</option>${opts}
        </select>
      </span>`;
@@ -1312,7 +1335,7 @@ const VIEW_PARTS = [
 ];
 
 function viewState(key) {
-  const v = localStorage.getItem('krk9_study_view_' + key);
+  const v = winStore().getItem('krk9_study_view_' + key);
   if (v !== null) return v === '1';
   // la ventana del vídeo se abre con su botón, no de entrada
   if (key === 'video') return false;
@@ -1353,14 +1376,14 @@ function syncRoomActions() {
 
 function toggleView(key) {
   const on = !viewState(key);
-  localStorage.setItem('krk9_study_view_' + key, on ? '1' : '0');
+  winStore().setItem('krk9_study_view_' + key, on ? '1' : '0');
   // Curso y Página pueden estar abiertos a la vez: se apilan y el que tocas pasa al frente.
   if (on && key === 'terminal') {
     // Terminal muestra SOLO el terminal: la tarjeta de contenido se pliega (su caret queda ⌄)
-    localStorage.setItem('krk9_study_view_branches', '1');
+    winStore().setItem('krk9_study_view_branches', '1');
     document.querySelectorAll('#branchPanels .card').forEach(card => {
       card.classList.add('gone');
-      localStorage.setItem('krk9_study_fold_' + card.id, '1');
+      winStore().setItem('krk9_study_fold_' + card.id, '1');
     });
     document.querySelectorAll('[data-fold^="card"]').forEach(b => {
       b.textContent = '⌄'; b.setAttribute('aria-expanded', 'false');
@@ -1371,7 +1394,7 @@ function toggleView(key) {
     // registro de conceptos) sobraba debajo. Se pliega; vuelve con su propio caret.
     document.querySelectorAll('#branchPanels .card').forEach(card => {
       card.classList.add('gone');
-      localStorage.setItem('krk9_study_fold_' + card.id, '1');
+      winStore().setItem('krk9_study_fold_' + card.id, '1');
     });
     document.querySelectorAll('[data-fold^="card"]').forEach(b => {
       b.textContent = '⌄'; b.setAttribute('aria-expanded', 'false');
@@ -1404,7 +1427,7 @@ function toggleView(key) {
 // si está abierto. Al abrirlo, la ventana pasa al frente.
 function bringPanelFront(key) {
   if (key === 'terminal') {
-    document.querySelectorAll('.term-block').forEach(t => { t.classList.remove('gone'); localStorage.setItem('krk9_study_fold_' + t.id, '0'); });
+    document.querySelectorAll('.term-block').forEach(t => { t.classList.remove('gone'); winStore().setItem('krk9_study_fold_' + t.id, '0'); });
     syncFoldButtons();
   }
   if (key === 'chat') movableSetup('chatBox');
@@ -1450,11 +1473,11 @@ function foldBox(id, btn) {
   if (!el) return;
   const hidden = el.classList.toggle('gone');
   if (btn) { btn.textContent = hidden ? '⌄' : '⌃'; btn.setAttribute('aria-expanded', String(!hidden)); }
-  localStorage.setItem('krk9_study_fold_' + id, hidden ? '1' : '0');
+  winStore().setItem('krk9_study_fold_' + id, hidden ? '1' : '0');
   // el botón de la fila y el caret del panel son el mismo estado: se mantienen juntos
   const key = { courseBox: 'course', chatBox: 'chat', courseBarWrap: 'progress' }[id];
   if (key) {
-    localStorage.setItem('krk9_study_view_' + key, hidden ? '0' : '1');
+    winStore().setItem('krk9_study_view_' + key, hidden ? '0' : '1');
     applyView();
   }
   if (!hidden) refreshEditors();
@@ -1470,7 +1493,7 @@ function unfold(group) {
   ids.forEach(id => {
     const el = document.getElementById(id);
     if (el) el.classList.remove('gone');
-    localStorage.setItem('krk9_study_fold_' + id, '0');
+    winStore().setItem('krk9_study_fold_' + id, '0');
   });
   syncFoldButtons();
 }
@@ -1777,7 +1800,7 @@ function courseGo(sec) {
 const PAGE_ZOOMS = [70, 85, 100, 120, 140, 170, 200];
 
 function pageZoomState() {
-  return Number(localStorage.getItem('krk9_study_page_zoom')) || 100;
+  return Number(winStore().getItem('krk9_study_page_zoom')) || 100;
 }
 
 function pageZoom(dir) {
@@ -1786,7 +1809,7 @@ function pageZoom(dir) {
   if (dir === 0) next = 100;
   else if (dir > 0) next = PAGE_ZOOMS.find(z => z > cur) || PAGE_ZOOMS[PAGE_ZOOMS.length - 1];
   else next = [...PAGE_ZOOMS].reverse().find(z => z < cur) || PAGE_ZOOMS[0];
-  try { localStorage.setItem('krk9_study_page_zoom', String(next)); } catch (e) {}
+  try { winStore().setItem('krk9_study_page_zoom', String(next)); } catch (e) {}
   applyPageZoom();
 }
 
@@ -1812,7 +1835,7 @@ function pageFullscreen(btn) {
 const PANEL_ZOOMS = [70, 80, 90, 100, 110, 125, 140, 160, 180, 200];
 
 function panelZoomState(key) {
-  return Number(localStorage.getItem('krk9_study_zoom_' + key)) || 100;
+  return Number(winStore().getItem('krk9_study_zoom_' + key)) || 100;
 }
 
 function panelZoom(key, dir) {
@@ -1821,7 +1844,7 @@ function panelZoom(key, dir) {
   if (dir === 0) next = 100;
   else if (dir > 0) next = PANEL_ZOOMS.find(z => z > cur) || PANEL_ZOOMS[PANEL_ZOOMS.length - 1];
   else next = [...PANEL_ZOOMS].reverse().find(z => z < cur) || PANEL_ZOOMS[0];
-  try { localStorage.setItem('krk9_study_zoom_' + key, String(next)); } catch (e) {}
+  try { winStore().setItem('krk9_study_zoom_' + key, String(next)); } catch (e) {}
   applyPanelZoom(key);
 }
 
@@ -1859,12 +1882,12 @@ const VIDEO_DEFAULT = {w: 760, h: 520};
 function videoState() {
   // el estado de las ventanas es de cada sala: cada una guarda el suyo
   const key = (k) => k + '_' + ((S.room && S.room.id) || 'none');
-  try { return JSON.parse(localStorage.getItem(key('krk9_study_video_win')) || 'null') || {}; } catch (e) { return {}; }
+  try { return JSON.parse(winStore().getItem(key('krk9_study_video_win')) || 'null') || {}; } catch (e) { return {}; }
 }
 
 function videoSaveWin(patch) {
   const s = Object.assign(videoState(), patch);
-  try { localStorage.setItem('krk9_study_video_win_' + ((S.room && S.room.id) || 'none'), JSON.stringify(s)); } catch (e) {}
+  try { winStore().setItem('krk9_study_video_win_' + ((S.room && S.room.id) || 'none'), JSON.stringify(s)); } catch (e) {}
 }
 
 function videoApplyWin() {
@@ -1884,7 +1907,7 @@ function videoApplyWin() {
 }
 
 function videoReset() {
-  try { localStorage.removeItem('krk9_study_video_win_' + ((S.room && S.room.id) || 'none')); } catch (e) {}
+  try { winStore().removeItem('krk9_study_video_win_' + ((S.room && S.room.id) || 'none')); } catch (e) {}
   const box = document.getElementById('videoBox');
   box.classList.remove('fs-open');
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -1973,7 +1996,7 @@ async function loadVideo(room) {
   const list = j.videos || [];
   // cada sala recuerda cuál era su vídeo activo al volver a abrirla
   let last = null;
-  try { last = localStorage.getItem('krk9_study_video_last_' + room.id); } catch (e) {}
+  try { last = winStore().getItem('krk9_study_video_last_' + room.id); } catch (e) {}
   const pick = list.find(x => x.name === (j.current || last)) || list[0] || null;
   items.innerHTML = list.length
     ? list.map(x => `<div class="vrow">
@@ -2103,7 +2126,7 @@ function videoPlay(name, info, save) {
   }
   loadSubs(name);
   items.querySelectorAll('.vitem').forEach(b => b.classList.toggle('on', b.dataset.name === name));
-  try { localStorage.setItem('krk9_study_video_last_' + ((S.room && S.room.id) || 'none'), name); } catch (e) {}
+  try { winStore().setItem('krk9_study_video_last_' + ((S.room && S.room.id) || 'none'), name); } catch (e) {}
   // el vídeo actual queda guardado en la sala (al cargar no hace falta: ya lo está)
   if (save !== false && S.videoData && S.videoData.current !== name) videoRoomChange({current: name});
 }
@@ -2114,11 +2137,11 @@ function toggleVideoList() {
   const btn = document.getElementById('videoListBtn');
   btn.setAttribute('aria-expanded', String(!off));
   btn.title = off ? 'Mostrar la lista de vídeos' : 'Ocultar la lista de vídeos';
-  try { localStorage.setItem('krk9_study_video_list_' + ((S.room && S.room.id) || 'none'), off ? '0' : '1'); } catch (e) {}
+  try { winStore().setItem('krk9_study_video_list_' + ((S.room && S.room.id) || 'none'), off ? '0' : '1'); } catch (e) {}
 }
 
 function restoreVideoList() {
-  const on = localStorage.getItem('krk9_study_video_list_' + ((S.room && S.room.id) || 'none')) !== '0';
+  const on = winStore().getItem('krk9_study_video_list_' + ((S.room && S.room.id) || 'none')) !== '0';
   const box = document.getElementById('videoBox');
   if (!box) return;
   box.classList.toggle('list-off', !on);
@@ -2157,7 +2180,7 @@ async function loadSubs(name) {
   }
   btn.disabled = false;
   btn.title = 'Mostrar los subtítulos';
-  const want = localStorage.getItem(SUB_TRACK_LABEL) || '';
+  const want = winStore().getItem(SUB_TRACK_LABEL) || '';
   const tr = S.subTracks.find(t => t.lang === want) || S.subTracks[0];
   const track = document.createElement('track');
   track.kind = 'subtitles';
@@ -2180,8 +2203,8 @@ async function loadSubs(name) {
   setTimeout(() => { try { if (track.track) track.track.mode = 'hidden'; } catch (e) {} }, 0);
 }
 
-function ccOn() { return localStorage.getItem('krk9_study_cc_on') === '1'; }
-function ccWanted() { return localStorage.getItem('krk9_study_cc_want') !== '0'; }
+function ccOn() { return winStore().getItem('krk9_study_cc_on') === '1'; }
+function ccWanted() { return winStore().getItem('krk9_study_cc_want') !== '0'; }
 
 function setCCOff(on) {
   const cc = document.getElementById('videoCC');
@@ -2190,8 +2213,8 @@ function setCCOff(on) {
   btn.setAttribute('aria-expanded', String(on));
   btn.title = on ? 'Ocultar los subtítulos' : 'Mostrar los subtítulos';
   document.getElementById('videoBox').classList.toggle('cc-on', on);
-  try { localStorage.setItem('krk9_study_cc_on', on ? '1' : '0'); } catch (e) {}
-  try { localStorage.setItem('krk9_study_cc_want', on ? '1' : '0'); } catch (e) {}
+  try { winStore().setItem('krk9_study_cc_on', on ? '1' : '0'); } catch (e) {}
+  try { winStore().setItem('krk9_study_cc_want', on ? '1' : '0'); } catch (e) {}
   const v = document.getElementById('lessonVideo');
   v._cueIdx = -1;
   if (on) paintCC(); else cc.innerHTML = '';
@@ -2249,20 +2272,20 @@ document.addEventListener('click', (e) => {
   }
 });
 
-function ccSizeState() { return Number(localStorage.getItem('krk9_study_cc_size')) || 20; }
+function ccSizeState() { return Number(winStore().getItem('krk9_study_cc_size')) || 20; }
 
 // velocidad de reproducción (0,5× a 2×), se recuerda
 const SPEEDS = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 
 function speedState() {
-  const s = Number(localStorage.getItem('krk9_study_vspeed')) || 1;
+  const s = Number(winStore().getItem('krk9_study_vspeed')) || 1;
   return SPEEDS.includes(s) ? s : 1;
 }
 
 function videoSpeed(dir) {
   const i = SPEEDS.indexOf(speedState());
   const next = SPEEDS[Math.min(Math.max(i + dir, 0), SPEEDS.length - 1)];
-  try { localStorage.setItem('krk9_study_vspeed', String(next)); } catch (e) {}
+  try { winStore().setItem('krk9_study_vspeed', String(next)); } catch (e) {}
   applySpeed();
 }
 
@@ -2277,7 +2300,7 @@ function applySpeed() {
 
 function ccSize(dir) {
   const next = Math.min(Math.max(ccSizeState() + dir * 3, 12), 44);
-  try { localStorage.setItem('krk9_study_cc_size', String(next)); } catch (e) {}
+  try { winStore().setItem('krk9_study_cc_size', String(next)); } catch (e) {}
   applyCCSize();
   renderCCMenu();
 }
@@ -2339,12 +2362,12 @@ function videoPosKey(name) {
   return 'krk9_study_vpos_' + (S.videoRoom || '') + '_' + decodeURIComponent(n || '').replace(/^.*\//, '');
 }
 
-function videoPos(name) { return Number(localStorage.getItem(videoPosKey(name))) || 0; }
+function videoPos(name) { return Number(winStore().getItem(videoPosKey(name))) || 0; }
 
 function saveVideoPos() {
   const v = document.getElementById('lessonVideo');
   if (!v || !v.getAttribute('src') || !isFinite(v.currentTime) || v.currentTime < 2) return;
-  try { localStorage.setItem(videoPosKey(), String(Math.floor(v.currentTime))); } catch (e) {}
+  try { winStore().setItem(videoPosKey(), String(Math.floor(v.currentTime))); } catch (e) {}
 }
 
 let _pendingWinFs = false;
@@ -2599,21 +2622,21 @@ function toggleCourse() {
   body.classList.toggle('hidden');
   // Abierto: la flecha apunta arriba (al pulsar se oculta). Cerrado: abajo.
   document.getElementById('courseCaret').textContent = body.classList.contains('hidden') ? '⌄' : '⌃';
-  try { localStorage.setItem('krk9_study_course', body.classList.contains('hidden') ? '0' : '1'); } catch (e) {}
+  try { winStore().setItem('krk9_study_course', body.classList.contains('hidden') ? '0' : '1'); } catch (e) {}
 }
 
 // Al abrir la sala, el curso queda como se dejó (abierto o cerrado).
 function restoreCourseState() {
-  const want = localStorage.getItem('krk9_study_course');
+  const want = winStore().getItem('krk9_study_course');
   if (want === null) return;
   const body = document.getElementById('courseBody');
   const open = want === '1';
   body.classList.toggle('hidden', !open);
   document.getElementById('courseCaret').textContent = open ? '⌃' : '⌄';
-  document.getElementById('courseText').hidden = localStorage.getItem('krk9_study_course_text') !== '1';
+  document.getElementById('courseText').hidden = winStore().getItem('krk9_study_course_text') !== '1';
   document.getElementById('materialToggle').textContent =
     document.getElementById('courseText').hidden ? '📖 Texto original' : '📖 Ocultar texto';
-  document.getElementById('courseTasks').hidden = localStorage.getItem('krk9_study_course_tasks') !== '1';
+  document.getElementById('courseTasks').hidden = winStore().getItem('krk9_study_course_tasks') !== '1';
   document.getElementById('tasksToggle').textContent =
     document.getElementById('courseTasks').hidden ? '📝 Tareas' : '📝 Ocultar tareas';
 }
@@ -2622,7 +2645,7 @@ function toggleCourseText(btn) {
   const el = document.getElementById('courseText');
   el.hidden = !el.hidden;
   btn.textContent = el.hidden ? '📖 Texto original' : '📖 Ocultar texto';
-  try { localStorage.setItem('krk9_study_course_text', el.hidden ? '0' : '1'); } catch (e) {}
+  try { winStore().setItem('krk9_study_course_text', el.hidden ? '0' : '1'); } catch (e) {}
 }
 
 // Expandir el texto: ocupa la ventana (se recuerda por navegador y sala).
@@ -2632,7 +2655,7 @@ function toggleTextExpand(btn) {
   btn.textContent = on ? '⛶ Contraer' : '⛶ Expandir';
   btn.classList.toggle('on', on);
   btn.title = on ? 'Volver al tamaño normal' : 'Expandir el texto a toda la ventana';
-  try { localStorage.setItem('krk9_study_text_expanded', on ? '1' : '0'); } catch (e) {}
+  try { winStore().setItem('krk9_study_text_expanded', on ? '1' : '0'); } catch (e) {}
   if (on) el.scrollIntoView({block: 'start'});
 }
 
@@ -2640,14 +2663,14 @@ function toggleTextExpand(btn) {
 function restoreTextExpand() {
   const btn = document.getElementById('expandText');
   if (!btn) return;
-  if (localStorage.getItem('krk9_study_text_expanded') === '1') toggleTextExpand(btn);
+  if (winStore().getItem('krk9_study_text_expanded') === '1') toggleTextExpand(btn);
 }
 
 function toggleCourseTasks(btn) {
   const el = document.getElementById('courseTasks');
   el.hidden = !el.hidden;
   btn.textContent = el.hidden ? '📝 Tareas' : '📝 Ocultar tareas';
-  try { localStorage.setItem('krk9_study_course_tasks', el.hidden ? '0' : '1'); } catch (e) {}
+  try { winStore().setItem('krk9_study_course_tasks', el.hidden ? '0' : '1'); } catch (e) {}
 }
 
 async function markStep(i, done) {
@@ -2793,7 +2816,7 @@ function renderBranches(room) {
   room.branches.forEach((b, i) => {
     if (b.kind === 'custom') {
       const el = document.getElementById('cuMaterial' + i);
-      el.value = localStorage.getItem('krk9_study_material_' + room.id + '_' + i) ?? b.material ?? '';
+      el.value = winStore().getItem('krk9_study_material_' + room.id + '_' + i) ?? b.material ?? '';
     }
   });
   // ahora que existen los paneles de las ramas, restaurar cuáles estaban plegados
@@ -2910,7 +2933,7 @@ function openPythonFile() {
 function materialValue(i) {
   const el = document.getElementById('cuMaterial' + i);
   const v = el.value;
-  if (S.room) localStorage.setItem('krk9_study_material_' + S.room.id + '_' + i, v);
+  if (S.room) winStore().setItem('krk9_study_material_' + S.room.id + '_' + i, v);
   return v;
 }
 
@@ -2979,7 +3002,7 @@ async function speak(text, btn) {
   btn.disabled = true;
   try {
     const r = await fetch('/api/study/tts', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({text, rate: localStorage.getItem('krk9_tts_rate') || '+0%'})});
+      body: JSON.stringify({text, rate: winStore().getItem('krk9_tts_rate') || '+0%'})});
     if (!r.ok) {
       const j = await r.json().catch(() => ({}));
       btn.textContent = '🔇 ' + (j.error || 'no audio');
@@ -3042,7 +3065,7 @@ function clearCode(i) {
 }
 
 // La barra de archivos se oculta para ganar espacio: el caret del encabezado la devuelve.
-function fileBarHidden() { return localStorage.getItem('krk9_study_filebar') === '1'; }
+function fileBarHidden() { return winStore().getItem('krk9_study_filebar') === '1'; }
 
 function applyFileBar(i) {
   const bar = document.getElementById('fileBar' + i);
@@ -3054,7 +3077,7 @@ function applyFileBar(i) {
 }
 
 function toggleFileBar(i) {
-  localStorage.setItem('krk9_study_filebar', fileBarHidden() ? '0' : '1');
+  winStore().setItem('krk9_study_filebar', fileBarHidden() ? '0' : '1');
   document.querySelectorAll('.file-bar').forEach(bar => applyFileBar(bar.id.replace('fileBar', '')));
 }
 
@@ -3091,7 +3114,7 @@ async function sendChat(ev) {
   MIC_LAST = false;
   input.value = '';
   input.dispatchEvent(new Event('input'));   // el campo vuelve a su altura mínima
-  try { localStorage.setItem('krk9_study_chatdraft_' + ((S.room && S.room.id) || ''), ''); } catch (e) {}
+  try { winStore().setItem('krk9_study_chatdraft_' + ((S.room && S.room.id) || ''), ''); } catch (e) {}
   addMsg('user', text);
   const chat = activeChat();
   if (chat) chat.messages.push({role:'user', content:text});
