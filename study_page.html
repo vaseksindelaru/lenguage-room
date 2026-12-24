@@ -112,10 +112,20 @@
   .video-panel.hidden { display:none; }
   .video-head { cursor:grab; user-select:none; touch-action:none; flex:0 0 auto; }
   .video-head:active { cursor:grabbing; }
-  #videoCCBtn[aria-expanded="true"] { background:#5865f2; border-color:#5865f2; color:#fff; }
+  #videoCCBtn[aria-expanded="true"] { color:#8b9bff; }
+  #videoCCBtn[aria-expanded="true"] b { background:#5865f2; color:#fff; border-radius:4px; padding:0 3px; }
   #videoCCBtn:disabled { opacity:.4; cursor:default; }
-  .cc-size { display:none; }
-  .video-panel.cc-on .cc-size { display:inline-block; }
+  .more-wrap { position:relative; display:inline-block; }
+  .more-menu { position:absolute; right:0; top:calc(100% + 6px); z-index:5; min-width:210px;
+               background:#151a24; border:1px solid #2b3446; border-radius:8px; padding:6px;
+               box-shadow:0 12px 30px rgba(0,0,0,.55); }
+  .more-menu button { width:100%; text-align:left; }
+  .more-menu > button { display:block; padding:7px 8px; background:none; border:0; border-radius:6px; color:inherit; }
+  .more-menu > button:hover { background:#1f2633; }
+  .more-row { display:flex; align-items:center; gap:6px; padding:7px 8px; border-top:1px solid #232b3a; }
+  .more-row > span:first-child { flex:1 1 auto; font-size:.8rem; color:var(--dim); }
+  .more-row .cc-val { min-width:22px; text-align:center; font-size:.8rem; }
+  .more-row button { width:auto; }
   .video-panel.dragging { transition:none; box-shadow:0 18px 44px rgba(0,0,0,.7); }
   .video-panel.list-off .video-list { display:none; }
   .video-title { font-size:.86rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -170,6 +180,7 @@
   .video-main { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; min-height:0; }
   .video-stage { background:#000; display:flex; align-items:center; justify-content:center;
                  padding:0; flex:1 1 auto; min-height:0; position:relative; }
+  .video-stage:fullscreen { width:100vw; height:100vh; }
   .video-cc { position:absolute; left:8px; right:8px; bottom:8px; text-align:center;
               pointer-events:none; }
   .video-cc span { display:inline-block; max-width:100%; background:rgba(0,0,0,.78); color:#fff;
@@ -513,9 +524,18 @@
         <span class="muted" id="videoMeta" style="font-size:.78rem;"></span>
         <span class="page-tools">
           <button type="button" id="videoListBtn" onclick="toggleVideoList()" title="Mostrar u ocultar la lista de vídeos" aria-expanded="true">☰</button>
-          <button type="button" id="videoCCBtn" onclick="toggleVideoCC()" title="Mostrar u ocultar los subtítulos" aria-expanded="false">CC</button>
-          <button type="button" class="cc-size" id="videoCCMinus" onclick="ccSize(-1)" title="Subtítulos más pequeños">A−</button>
-          <button type="button" class="cc-size" id="videoCCPlus" onclick="ccSize(1)" title="Subtítulos más grandes">A+</button>
+          <span class="more-wrap">
+            <button type="button" id="videoMoreBtn" onclick="toggleVideoMore(event)" title="Más opciones del vídeo" aria-expanded="false" aria-haspopup="true">⋮</button>
+            <div class="more-menu" id="videoMoreMenu" hidden>
+              <button type="button" id="videoCCBtn" onclick="toggleVideoCC()" title="Mostrar u ocultar los subtítulos" aria-expanded="false">Subtítulos · <b>CC</b></button>
+              <div class="more-row" id="videoCCSizeRow">
+                <span>Texto de subtítulos</span>
+                <button type="button" id="videoCCMinus" onclick="ccSize(-1)" title="Subtítulos más pequeños">A−</button>
+                <span class="cc-val" id="videoCCVal">20</span>
+                <button type="button" id="videoCCPlus" onclick="ccSize(1)" title="Subtítulos más grandes">A+</button>
+              </div>
+            </div>
+          </span>
           <button type="button" onclick="videoReset()" id="videoResetBtn" class="video-reset" title="Volver a su tamaño y sitio">⟲</button>
           <button type="button" onclick="toggleView('video')" title="Ocultar el vídeo">✕</button>
         </span>
@@ -543,7 +563,7 @@
         </aside>
         <div class="video-main">
           <div class="video-stage" id="videoStage">
-            <video id="lessonVideo" controls controlsList="nofullscreen nopictureinpicture" disablepictureinpicture preload="metadata" playsinline crossorigin="anonymous"></video>
+            <video id="lessonVideo" controls controlsList="nopictureinpicture" disablepictureinpicture preload="metadata" playsinline crossorigin="anonymous"></video>
             <div class="video-cc" id="videoCC" hidden></div>
           </div>
           <div class="video-note muted" id="videoNote"></div>
@@ -2048,13 +2068,40 @@ function toggleVideoCC() {
   setCCOff(cc.hidden);   // si estaba oculto, ahora se muestra
 }
 
-// tamaño del subtítulo (se recuerda): A− / A+ junto a CC
+// menú ⋮ del vídeo: subtítulos (CC) y tamaño del texto
+function toggleVideoMore(ev) {
+  if (ev) ev.stopPropagation();
+  const menu = document.getElementById('videoMoreMenu');
+  const btn = document.getElementById('videoMoreBtn');
+  const open = menu.hidden;
+  menu.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  if (open) renderCCMenu();
+}
+
+function renderCCMenu() {
+  const btn = document.getElementById('videoCCBtn');
+  const val = document.getElementById('videoCCVal');
+  const cc = document.getElementById('videoCC');
+  if (btn) btn.setAttribute('aria-expanded', String(!cc.hidden));
+  if (val) val.textContent = ccSizeState();
+}
+
+document.addEventListener('click', (e) => {
+  const menu = document.getElementById('videoMoreMenu');
+  if (menu && !menu.hidden && !e.target.closest('.more-wrap')) {
+    menu.hidden = true;
+    document.getElementById('videoMoreBtn').setAttribute('aria-expanded', 'false');
+  }
+});
+
 function ccSizeState() { return Number(localStorage.getItem('krk9_study_cc_size')) || 20; }
 
 function ccSize(dir) {
   const next = Math.min(Math.max(ccSizeState() + dir * 3, 12), 44);
   try { localStorage.setItem('krk9_study_cc_size', String(next)); } catch (e) {}
   applyCCSize();
+  renderCCMenu();
 }
 
 function applyCCSize() {
@@ -2119,30 +2166,31 @@ function saveVideoPos() {
 
 let _pendingWinFs = false;
 (function watchFullscreen() {
-  // el navegador puede poner el vídeo en pantalla completa por su cuenta (botón nativo,
-  // doble clic…): los subtítulos van en una capa encima y quedarían fuera, así que
-  // se sale y se expande la ventana entera. Si los subtítulos están apagados, se respeta.
+  // el icono de pantalla completa del reproductor pone en pantalla completa el elemento <video>,
+  // y ahí los subtítulos (capa encima) no se ven: se pasa la pantalla completa a la zona del
+  // vídeo, que contiene la capa, y el vídeo se estira a toda ella.
   const v = document.getElementById('lessonVideo');
   const box = document.getElementById('videoBox');
+  const stage = document.getElementById('videoStage');
   v.addEventListener('dblclick', () => { if (ccWanted()) videoWindowFullscreen(); });
   document.addEventListener('fullscreenchange', () => {
     if (document.fullscreenElement === v) {
-      if (ccWanted()) {
-        _pendingWinFs = true;
-        document.exitFullscreen().catch(() => {});
-      }
+      _pendingWinFs = true;
+      document.exitFullscreen().catch(() => {});
       return;
     }
-    if (document.fullscreenElement) return;
     if (_pendingWinFs) {
       _pendingWinFs = false;
-      videoWindowFullscreen();
+      if (!document.fullscreenElement && stage && stage.requestFullscreen) {
+        stage.requestFullscreen({navigationUI: 'hide'}).catch(() => {});
+      }
       return;
     }
     if (!box.classList.contains('fs-open')) { applyCCSize(); return; }
     // se salió de la pantalla completa (Esc): la ventana vuelve a su sitio
     box.classList.remove('fs-open');
     videoApplyWin();
+    applyCCSize();
   });
   // Esc también cuando la ventana está expandida sin pantalla completa real
   document.addEventListener('keydown', (e) => {
