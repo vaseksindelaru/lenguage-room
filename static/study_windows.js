@@ -28,10 +28,17 @@ function movableBox(id) { return document.getElementById(id); }
 
 // el panel pasa a ventana flotante
 function movableEnable(box, id) {
-  if (!box || box.classList.contains('movable')) return;
-  box.classList.add('movable');
-  box.style.position = 'fixed';
-  box.style.zIndex = '255';
+  if (!box) return;
+  if (!box.classList.contains('movable')) {
+    box.classList.add('movable');
+    box.style.position = 'fixed';
+    box.style.zIndex = '255';
+  }
+  // al tocarla, al frente: se engancha una sola vez y aunque la ventana estuviera oculta
+  if (!box.dataset.frontReady) {
+    box.dataset.frontReady = '1';
+    box.addEventListener('pointerdown', () => movableBringFront(id), true);
+  }
   const head = box.querySelector('.course-head, .page-head, .chat-head, .term-head') || box;
   head.classList.add('movable-head');
   if (!head.title) head.title = 'Arrastra para mover la ventana';
@@ -185,8 +192,6 @@ function movableSetup(id) {
   movableDragSetup(id);
   const head = box.querySelector('.movable-head');
   if (head) movableAddReset(id, head);
-  // traer al frente al tocarla
-  box.addEventListener('pointerdown', () => movableBringFront(id), true);
 }
 
 // prepara todos los paneles movibles de la sala (el vídeo ya tiene lo suyo)
