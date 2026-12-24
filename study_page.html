@@ -1785,6 +1785,9 @@ async function loadVideo(room) {
     return;
   }
   S.videoData = j;
+  S.videoTitles = S.videoTitles || {};
+  Object.assign(S.videoTitles, j.titles || {});
+  (j.videos || []).forEach(x => { if (x.title) S.videoTitles[x.name] = x.title; });
   const list = j.videos || [];
   const pick = list.find(x => x.name === j.current) || list[0] || null;
   items.innerHTML = list.length
@@ -1938,6 +1941,9 @@ function restoreVideoList() {
 }
 
 function videoLabel(name) {
+  // el título original de YouTube si se conoce; si no, el nombre legible
+  const t = S.videoTitles && S.videoTitles[name];
+  if (t) return t;
   return name.replace(/\.mp4$/i, '').replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 }
 

@@ -32,6 +32,22 @@ FILES_DIR = pathlib.Path.home() / ".english-bot" / "study_files"
 # rangos, así el reproductor puede saltar y no depende de YouTube)
 VIDEOS_DIR = pathlib.Path.home() / ".english-bot" / "study_videos"
 _VIDEO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.mp4$")
+# títulos originales de los vídeos (nombre de archivo → título de YouTube)
+VIDEO_TITLES = pathlib.Path.home() / ".english-bot" / "study_video_titles.json"
+
+
+def _video_entries(names) -> List[Dict[str, Any]]:
+    """Fichas de vídeo con su título original (si se conoce) y tamaño."""
+    try:
+        titles = json.loads(VIDEO_TITLES.read_text())
+    except (OSError, json.JSONDecodeError):
+        titles = {}
+    out = []
+    for n in names:
+        f = VIDEOS_DIR / n
+        out.append({"name": n, "title": titles.get(n) or "", "size": f.stat().st_size if f.is_file() else 0,
+                    "url": f"/api/study/video/{n}"})
+    return out
 # Autocompletado: jedi no es seguro entre hilos, así que va de uno en uno y se cachea.
 _JEDI_LOCK = threading.Lock()
 _COMPLETE_CACHE: Dict[Any, List[str]] = {}
@@ -398,14 +414,15 @@ async def study_room_videos_handler(request):
     available = {}
     for f in sorted(VIDEOS_DIR.glob("*.mp4")):
         if _VIDEO_RE.match(f.name):
-            available[f.name] = {"name": f.name, "size": f.stat().st_size,
-                                 "url": f"/api/study/video/{f.name}"}
+            available[f.name] = f
+    entries = {e["name"]: e for e in _video_entries(list(available))}
     mine = [n for n in room.get("videos") or [] if n in available]
     listed = mine
     current = room.get("video") if room.get("video") in listed else (listed[0] if listed else None)
     return web.json_response({"ok": True, "own": bool(mine), "current": current,
-                              "videos": [available[n] for n in listed],
-                              "available": list(available)})
+                              "videos": [entries[n] for n in listed],
+                              "available": list(available),
+                              "titles": {n: entries[n]["title"] for n in available if entries[n]["title"]}})
 
 
 async def study_room_video_handler(request):
