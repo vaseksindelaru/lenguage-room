@@ -11,7 +11,7 @@ const MOVABLE_DEFAULT = {
 
 const MOVABLE_MIN = {w: 320, h: 160};
 
-function movableKey(id) { return 'krk9_study_win_' + id; }
+function movableKey(id) { return 'krk9_study_win_' + ((S.room && S.room.id) || 'none') + '_' + id; }
 
 function movableState(id) {
   try { return JSON.parse(localStorage.getItem(movableKey(id)) || 'null') || {}; } catch (e) { return {}; }

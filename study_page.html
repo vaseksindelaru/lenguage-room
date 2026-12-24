@@ -1368,6 +1368,9 @@ function toggleView(key) {
   }
   applyView();
   if (on) refreshEditors();
+  // la página estudio-cgalpha tiene su propio juego de secciones: se prepara al abrirla,
+  // aunque la sala no tenga curso ni texto
+  if (on && key === 'page') renderCoursePage();
 }
 
 function applyView() {
@@ -1805,12 +1808,14 @@ function applyAllPanelZooms() {
 const VIDEO_DEFAULT = {w: 760, h: 520};
 
 function videoState() {
-  try { return JSON.parse(localStorage.getItem('krk9_study_video_win') || 'null') || {}; } catch (e) { return {}; }
+  // el estado de las ventanas es de cada sala: cada una guarda el suyo
+  const key = (k) => k + '_' + ((S.room && S.room.id) || 'none');
+  try { return JSON.parse(localStorage.getItem(key('krk9_study_video_win')) || 'null') || {}; } catch (e) { return {}; }
 }
 
 function videoSaveWin(patch) {
   const s = Object.assign(videoState(), patch);
-  try { localStorage.setItem('krk9_study_video_win', JSON.stringify(s)); } catch (e) {}
+  try { localStorage.setItem('krk9_study_video_win_' + ((S.room && S.room.id) || 'none'), JSON.stringify(s)); } catch (e) {}
 }
 
 function videoApplyWin() {
@@ -1829,7 +1834,7 @@ function videoApplyWin() {
 }
 
 function videoReset() {
-  try { localStorage.removeItem('krk9_study_video_win'); } catch (e) {}
+  try { localStorage.removeItem('krk9_study_video_win_' + ((S.room && S.room.id) || 'none')); } catch (e) {}
   const box = document.getElementById('videoBox');
   box.classList.remove('fs-open');
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -2055,11 +2060,11 @@ function toggleVideoList() {
   const btn = document.getElementById('videoListBtn');
   btn.setAttribute('aria-expanded', String(!off));
   btn.title = off ? 'Mostrar la lista de vídeos' : 'Ocultar la lista de vídeos';
-  try { localStorage.setItem('krk9_study_video_list', off ? '0' : '1'); } catch (e) {}
+  try { localStorage.setItem('krk9_study_video_list_' + ((S.room && S.room.id) || 'none'), off ? '0' : '1'); } catch (e) {}
 }
 
 function restoreVideoList() {
-  const on = localStorage.getItem('krk9_study_video_list') !== '0';
+  const on = localStorage.getItem('krk9_study_video_list_' + ((S.room && S.room.id) || 'none')) !== '0';
   const box = document.getElementById('videoBox');
   if (!box) return;
   box.classList.toggle('list-off', !on);
