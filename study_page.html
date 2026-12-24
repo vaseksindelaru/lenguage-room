@@ -840,14 +840,8 @@ function roomMaterial(room) {
   if (room.material) return room.material;
   const c = (room.branches || []).find(b => b.kind === 'custom' && b.material);
   if (c) return c.material;
-  // estudio-cgalpha del capítulo abierto: en cgalpha el curso (todo menos
-  // Python); en python, el registro de conceptos de Python.
-  if (S.chapterMaterial && S.chapterMaterial.id === S.chapter) {
-    const kind = (room.branches || [])[S.branch] ? room.branches[S.branch].kind : 'cg';
-    const secs = S.chapterMaterial.sections || [];
-    const chosen = secs.filter(s => kind === 'py' ? s.id === 'pyconceptos' : s.id !== 'pyconceptos');
-    return chosen.map(s => `## ${s.label}\n\n${s.text}`).join('\n\n');
-  }
+  // El texto de estudio del capítulo abierto (la página entera va en su ventana).
+  if (S.chapterMaterial && S.chapterMaterial.id === S.chapter) return S.chapterMaterial.text || '';
   return '';
 }
 
@@ -1785,8 +1779,8 @@ async function loadChapterMaterial(i, id) {
   S.chapterMaterial = null;   // otro capítulo: no mostrar el material anterior
   try {
     const j = await (await fetch(`/api/study/material?chapter=${encodeURIComponent(id)}&kind=${kind}`)).json();
-    if (!j.ok || !(j.sections || []).length) return;
-    S.chapterMaterial = {key, id, title: j.title, sections: j.sections};
+    if (!j.ok) return;
+    S.chapterMaterial = {key, id, title: j.title, sections: j.sections || [], text: j.text || ''};
     renderCourse(S.room);
     const box = document.getElementById('courseBox');
     box.classList.remove('hidden', 'hide-box');

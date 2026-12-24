@@ -374,7 +374,10 @@ async def study_material_handler(request):
     m = re.search(r"<title>(.*?)</title>", page[:4000], re.S)
     if m and m.group(1).strip():
         title = html_lib.unescape(m.group(1).strip())
-    return web.json_response({"ok": True, "chapter": chapter, "title": title, "sections": sections})
+    # `text` es el texto del curso que se lee en el panel (un resumen de estudio);
+    # `sections` es la página entera, que se ve en su propia ventana.
+    return web.json_response({"ok": True, "chapter": chapter, "title": title,
+                              "sections": sections, "text": _chapter_text(chapter, kind)})
 
 
 def _page_sections(page: str) -> List[Dict[str, str]]:
