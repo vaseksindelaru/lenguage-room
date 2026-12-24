@@ -198,11 +198,12 @@
   .video-panel.playing .video-player-tools { opacity:0; pointer-events:none; }
   .video-panel.playing .video-player-tools .more-menu { display:none; }
   .video-player-tools > button, .video-player-tools .more-wrap > button {
-                               width:38px; height:38px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;
-                               background:rgba(18,24,34,.78); color:#fff; border:1px solid rgba(255,255,255,.22);
-                               font-size:1rem; cursor:pointer; padding:0; backdrop-filter:blur(4px);
-                               transition:background .15s ease, transform .15s ease; }
-  .video-player-tools > button:hover, .video-player-tools .more-wrap > button:hover { background:rgba(88,101,242,.85); transform:scale(1.06); }
+                               width:30px; height:30px; border-radius:0; display:inline-flex; align-items:center; justify-content:center;
+                               background:none; color:#fff; border:0;
+                               font-size:1.05rem; cursor:pointer; padding:0;
+                               text-shadow:0 1px 3px rgba(0,0,0,.85);
+                               transition:opacity .15s ease, transform .15s ease; }
+  .video-player-tools > button:hover, .video-player-tools .more-wrap > button:hover { opacity:.7; transform:scale(1.12); }
   .video-player-tools .more-wrap { position:relative; }
   .more-menu.up { top:auto; bottom:calc(100% + 6px); }
   .video-stage { background:#000; display:flex; align-items:center; justify-content:center;
