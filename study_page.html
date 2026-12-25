@@ -1348,7 +1348,9 @@ async function archApply(sala) {
 
 function showRoomPrompt() {
   const box = document.getElementById('promptBox');
-  if (box.hidden) togglePromptBox();
+  // el mismo botón abre y cierra (antes solo abría: el segundo toque no cerraba)
+  if (!box.hidden) { togglePromptBox(); return; }
+  togglePromptBox();
   renderPromptBox(true);
   // lo que se revisa o corrige es el texto del prompt: se enfoca el documento
   document.getElementById('promptText').scrollIntoView({behavior:'smooth', block:'center'});
