@@ -90,3 +90,54 @@ def status() -> Dict[str, Any]:
         "toolsets": TOOLSETS.split(","), "workdir": str(WORKDIR),
         "timeout": TIMEOUT,
     }
+
+
+def ask_hermes_session(text: str, session_name: str, timeout: int = TIMEOUT) -> Dict[str, Any]:
+    """Envia texto a una sesion de Hermes con nombre (la crea si no existe).
+
+    Cada nombre es una conversacion propia que sobrevive entre llamadas:
+    `--continue <nombre>` reabre la ultima y `--create-if-missing` la crea la
+    primera vez. Igual que ask_hermes, bloquea: el llamador lo corre en un hilo.
+    """
+    text = (text or "").strip()
+    if not text:
+        return {"ok": False, "error": "El mensaje para Hermes está vacío."}
+
+    WORKDIR.mkdir(parents=True, exist_ok=True)
+    qfile = WORKDIR / f".query-{uuid.uuid4().hex[:8]}.txt"
+    qfile.write_text(text, encoding="utf-8")
+    try:
+        os.chmod(str(qfile), 0o600)
+    except OSError:
+        pass
+
+    cmd = [HERMES, "-p", PROFILE, "chat", "--query-file", str(qfile),
+           "--oneshot", "-Q", "-m", MODEL, "-t", TOOLSETS, "--source", "krk9",
+           "--continue", session_name, "--create-if-missing"]
+    t0 = time.time()
+    try:
+        proc = subprocess.run(cmd, cwd=str(WORKDIR), capture_output=True,
+                              text=True, timeout=timeout)
+        out = (proc.stdout or "").strip()
+        err = (proc.stderr or "").strip()
+        session_id = ""
+        lines = out.splitlines()
+        if lines and lines[-1].startswith("session_id:"):
+            session_id = lines[-1].split(":", 1)[1].strip()
+            out = "\n".join(lines[:-1]).strip()
+        if proc.returncode != 0 and not out:
+            return {"ok": False, "error": (err or out or f"Hermes terminó con código {proc.returncode}")[:600],
+                    "latency_ms": int((time.time() - t0) * 1000)}
+        return {"ok": True, "reply": out, "session_id": session_id, "session_name": session_name,
+                "latency_ms": int((time.time() - t0) * 1000),
+                "engine": f"hermes:{PROFILE}:{MODEL}", "toolsets": TOOLSETS}
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": f"Hermes no respondió en {timeout}s.",
+                "latency_ms": int((time.time() - t0) * 1000)}
+    except FileNotFoundError:
+        return {"ok": False, "error": f"No encuentro el ejecutable '{HERMES}'."}
+    finally:
+        try:
+            qfile.unlink()
+        except OSError:
+            pass

@@ -65,7 +65,7 @@ function movableEnable(box, id) {
     box.dataset.frontReady = '1';
     box.addEventListener('pointerdown', () => movableBringFront(id), true);
   }
-  const head = box.querySelector('.course-head, .page-head, .chat-head, .term-head') || box;
+  const head = box.querySelector('.course-head, .page-head, .chat-head, .term-head, .arch-head, .prompt-head') || box;
   head.classList.add('movable-head');
   if (!head.title) head.title = 'Arrastra para mover la ventana';
   if (!box.querySelector(':scope > .movable-grip')) {
@@ -252,7 +252,7 @@ function movableSetup(id) {
 
 // prepara todos los paneles movibles de la sala (el vídeo ya tiene lo suyo)
 function movableSetupAll() {
-  const ids = ['courseBox', 'pageBox', 'chatBox'];
+  const ids = ['courseBox', 'pageBox', 'chatBox', 'archBox', 'promptBox'];
   document.querySelectorAll('.term-block').forEach((el) => { if (el.id) ids.push(el.id); });
   ids.forEach(movableSetup);
   window.addEventListener('resize', () => ids.forEach((id) => {

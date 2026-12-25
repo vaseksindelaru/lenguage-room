@@ -1103,8 +1103,13 @@ async def study_rooms_delete_handler(request):
 
 
 async def study_design_handler(request):
-    """Chat que diseña una sala: el LLM propone la ficha y la valida el servidor."""
-    from llm_client import call_openrouter_meta
+    """Chat que diseña una sala: el LLM propone la ficha y la valida el servidor.
+
+    Corre en su propia sesión de Hermes (`estudiar-cgalpha-arquitect`, creada si
+    no existe) para que el arquitecto no comparta contexto con el asistente de
+    la sala. Sin toolsets de terminal o de ficheros: solo propone.
+    """
+    from hermes_bridge import ask_hermes_session
 
     try:
         body = await request.json()
@@ -1142,16 +1147,14 @@ async def study_design_handler(request):
         role = "assistant" if h.get("role") == "assistant" else "user"
         turns.append({"role": role, "content": str(h.get("content") or "")[:3000]})
     turns.append({"role": "user", "content": message})
-
-    try:
-        # SubQ razona antes de escribir: con poco margen devuelve vacío (finish_reason=length)
-        res = await call_openrouter_meta(turns, max_tokens=1600)
-    except Exception as exc:  # noqa: BLE001
-        return web.json_response({"ok": False, "error": f"LLM: {exc}"}, status=502)
+    # el puente manda el texto con --query-file: se pasa la conversación entera en texto
+    convo = "\n\n".join(f"[{t['role']}]\n{t['content']}" for t in turns[1:])
+    res = await asyncio.to_thread(ask_hermes_session, system + "\n\n--- conversación ---\n\n" + convo,
+                                 "estudiar-cgalpha-arquitect")
     if not res.get("ok"):
         return web.json_response({"ok": False, "error": res.get("error") or "sin respuesta"}, status=502)
 
-    text = res["text"] or ""
+    text = res.get("reply") or ""
     say_m = re.search(r"TEXTO:\s*(.*?)(?:\n\s*SALA:|$)", text, re.S)
     room_m = re.search(r"SALA:\s*(.*)", text, re.S)
     say = (say_m.group(1) if say_m else text).strip()
@@ -1168,7 +1171,7 @@ async def study_design_handler(request):
             if prop is not None:
                 room, problem = _validate_draft(prop)
     return web.json_response({"ok": True, "say": say, "room": room, "problem": problem,
-                              "provider": res.get("provider"), "model": res.get("model"),
+                              "provider": res.get("engine"), "model": res.get("session_name"),
                               "latency_ms": res.get("latency_ms")})
 
 

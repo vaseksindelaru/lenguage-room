@@ -386,6 +386,8 @@
   .chat-item .del:hover { color:var(--red); }
   .prompt-box { border-bottom:1px solid var(--line); padding:8px; display:flex; flex-direction:column; gap:6px; }
   .prompt-box[hidden] { display:none; }
+  .prompt-box .prompt-head { font-weight:600; font-size:.8rem; color:var(--dim);
+    display:flex; align-items:center; gap:6px; cursor:move; user-select:none; touch-action:none; }
   .prompt-box textarea { min-height:120px; resize:vertical; background:var(--panel2); color:var(--txt);
                          border:1px solid var(--line); border-radius:8px; padding:8px; font:12px/1.4 ui-monospace, monospace; }
   .prompt-box .row { display:flex; gap:6px; justify-content:flex-end; align-items:center; }
@@ -399,7 +401,15 @@
               display:flex; flex-direction:column; gap:8px; }
   .arch-box[hidden] { display:none; }
   .arch-box .arch-log { max-height:260px; overflow:auto; display:flex; flex-direction:column; gap:8px; }
+  .arch-box .arch-head { font-weight:600; font-size:.8rem; color:var(--dim); margin-bottom:8px;
+    display:flex; align-items:center; gap:6px; cursor:move; user-select:none; touch-action:none; }
+  .arch-box .arch-head:hover { color:var(--txt); }
   .arch-box .arch-form { display:flex; gap:6px; }
+  .arch-box .arch-form .mic-btn { background:var(--panel2); color:var(--dim); border:1px solid var(--line);
+    border-radius:8px; padding:0 10px; cursor:pointer; display:flex; align-items:center; }
+  .arch-box .arch-form .mic-btn svg { width:16px; height:16px; display:block; }
+  .arch-box .arch-form .mic-btn.rec { color:#fff; background:#d9485f; border-color:#d9485f; }
+  .arch-box .arch-form .mic-btn.busy { color:var(--blue); border-color:var(--blue); }
   .arch-box .arch-form textarea { flex:1; height:38px; resize:none; background:var(--panel2); color:var(--txt);
                                  border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; }
   .arch-box .arch-form button { background:var(--blue); color:#fff; border:none; border-radius:8px; padding:0 12px; cursor:pointer; }
@@ -682,6 +692,7 @@
 
       <div class="room-actions" hidden></div>
     <div class="arch-box" id="archBox" hidden>
+      <div class="arch-head">🏛 Arquitecto de la sala</div>
       <div class="quick">
         <button type="button" onclick="archQuick('Combina estudio-cgalpha cap.03.2 con estudio de python en esta sala.')">Mezclar cgAlpha 03.2 + Python</button>
         <button type="button" onclick="archQuick('Rediseña la sala para que quede más clara: qué veo arriba, qué es plegable y dónde encuentro el progreso.')">Mejorar el diseño</button>
@@ -691,6 +702,9 @@
       <div class="arch-log" id="archLog"></div>
       <div class="arch-form">
         <textarea id="archInput" placeholder="Pídele un cambio a la sala: qué mejorar, qué combinar, qué botón añadir…"></textarea>
+        <button type="button" id="archMic" class="mic-btn" title="Hablar: dicta tu mensaje (se transcribe)" aria-label="Hablar" onclick="toggleMic('arch')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
+        </button>
         <button type="button" onclick="archSend()">➤</button>
       </div>
     </div>
@@ -720,6 +734,7 @@
         </div>
         <div class="chat-list" id="chatList" hidden></div>
         <div class="prompt-box" id="promptBox" hidden>
+          <div class="prompt-head">⚙ Prompt de esta sala</div>
           <textarea id="promptText" spellcheck="false"></textarea>
           <div class="row">
             <span class="hint" id="promptHint">Lo que digas aquí gobierna este asistente en esta sala.</span>
@@ -1272,6 +1287,8 @@ async function archApply(sala) {
 function showRoomPrompt() {
   const box = document.getElementById('promptBox');
   if (box.hidden) togglePromptBox();
+  renderPromptBox(true);
+  // lo que se revisa o corrige es el texto del prompt: se enfoca el documento
   document.getElementById('promptText').scrollIntoView({behavior:'smooth', block:'center'});
   document.getElementById('promptText').focus();
   syncRoomActions();
@@ -1654,6 +1671,8 @@ function togglePromptBox() {
     const arch = document.getElementById('archBox');
     if (arch && !arch.hidden) toggleArchitect();
     renderPromptBox(true);
+    // el panel del prompt también es ventana flotante: se coloca al mostrarse
+    if (typeof movableSetup === 'function') movableSetup('promptBox');
   }
   syncRoomActions();
 }
@@ -3315,15 +3334,16 @@ async function blobToWav16k(blob) {
   return new Blob([head, pcm], {type: 'audio/wav'});
 }
 
-function toggleMic() {
-  const btn = document.getElementById('chatMic');
+function toggleMic(where) {
+  // where: 'arch' = micrófono del arquitecto; sin valor = el del chat
+  const btn = document.getElementById(where === 'arch' ? 'archMic' : 'chatMic');
   if (MIC && MIC.recorder && MIC.recorder.state === 'recording') { MIC.stop(); return; }
   if (MIC && MIC.busy) return;
-  startMic(btn);
+  startMic(btn, where === 'arch' ? document.getElementById('archInput') : document.getElementById('chatInput'));
 }
 
-async function startMic(btn) {
-  const input = document.getElementById('chatInput');
+async function startMic(btn, input) {
+  input = input || document.getElementById('chatInput');
   try {
     const stream = await navigator.mediaDevices.getUserMedia({audio: {
       channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
