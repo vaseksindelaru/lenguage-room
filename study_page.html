@@ -1388,18 +1388,25 @@ function syncRoomActions() {
 function toggleView(key) {
   const on = !viewState(key);
   winStore().setItem(viewKey(key), on ? '1' : '0');
-  // Curso y Página pueden estar abiertos a la vez: se apilan y el que tocas pasa al frente.
-  if (on && key === 'terminal') {
-    // Terminal muestra SOLO el terminal: la tarjeta de contenido se pliega (su caret queda ⌄)
-    winStore().setItem(viewKey('branches'), '1');
-    document.querySelectorAll('#branchPanels .card').forEach(card => {
-      card.classList.add('gone');
-      winStore().setItem(foldKey(card.id), '1');
-    });
-    document.querySelectorAll('[data-fold^="card"]').forEach(b => {
-      b.textContent = '⌄'; b.setAttribute('aria-expanded', 'false');
-    });
-    unfold('terminal');
+  // Terminal: abierto enseña SOLO el terminal (se repliega la tarjeta de contenido);
+  // cerrado, la tarjeta vuelve a su sitio.
+  if (key === 'terminal') {
+    if (on) {
+      winStore().setItem(viewKey('branches'), '1');
+      document.querySelectorAll('#branchPanels .card').forEach(card => {
+        card.classList.add('gone');
+        winStore().setItem(foldKey(card.id), '1');
+      });
+      document.querySelectorAll('[data-fold^="card"]').forEach(b => {
+        b.textContent = '⌄'; b.setAttribute('aria-expanded', 'false');
+      });
+      unfold('terminal');
+    } else {
+      unfold('branches');
+      document.querySelectorAll('[data-fold^="card"]').forEach(b => {
+        b.textContent = '⌃'; b.setAttribute('aria-expanded', 'true');
+      });
+    }
   } else if (on && key === 'page') {
     // Página ya enseña el documento entero: la tarjeta de la rama (en python, el
     // registro de conceptos) sobraba debajo. Se pliega; vuelve con su propio caret.
@@ -1412,12 +1419,6 @@ function toggleView(key) {
     });
   } else if (on) {
     unfold(key);   // al abrir el grupo, también sus paneles plegados
-  } else if (key === 'terminal') {
-    // al cerrar el terminal, la tarjeta de contenido vuelve a su sitio
-    unfold('branches');
-    document.querySelectorAll('[data-fold^="card"]').forEach(b => {
-      b.textContent = '⌃'; b.setAttribute('aria-expanded', 'true');
-    });
   }
   // al abrirlo, la ventana pasa al frente (para no quedar oculta bajo otra)
   if (on) bringPanelFront(key);
@@ -1529,6 +1530,13 @@ function restoreFolds() {
     if (v === '1') el.classList.add('gone');
     else if (v === '0') el.classList.remove('gone');
   });
+  // el terminal abierto y la tarjeta de contenido nunca se muestran a la vez: si
+  // la vista del terminal quedó abierta (de la sesión anterior), la tarjeta se
+  // pliega también aquí. Si no, el primer toque en Terminal lo cerraba y hacía
+  // aparecer «Capítulo del libro» en vez de abrir el terminal.
+  if (viewState('terminal')) {
+    document.querySelectorAll('#branchPanels .card').forEach(card => card.classList.add('gone'));
+  }
   syncFoldButtons();
 }
 
