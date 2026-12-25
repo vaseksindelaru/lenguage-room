@@ -77,7 +77,8 @@
   .term-block { margin-top:14px; }
   /* curso */
   .course { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:14px; }
-  .course-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .course-head { display:flex; align-items:center; gap:10px; flex-wrap:nowrap; }
+  .course-head .course-actions { flex:0 1 auto; flex-wrap:nowrap; min-width:0; overflow:hidden; }
   .progress-row { display:flex; align-items:center; gap:10px; margin:0 0 14px; }
   .progress-row .bar { flex:1; height:7px; border-radius:99px; background:var(--panel2); overflow:hidden; }
   .progress-row .bar i { display:block; height:100%; background:var(--green); width:0; }
@@ -599,14 +600,15 @@
           <button type="button" class="zoom-val" id="zoom-course-text" onclick="panelZoom('course-text', 0)" title="Volver al 100%">100%</button>
           <button type="button" onclick="panelZoom('course-text', 1)" title="Ampliar el texto">+</button>
         </span>
-        <button class="fold" data-fold="courseBox" onclick="foldBox('courseBox', this)" aria-expanded="true" title="Ocultar el curso">⌃</button>
-      </div>
-      <div class="course-body hidden" id="courseBody">
+        <!-- todos los botones del curso en una sola fila; el ⌃ (ocultar el curso) va el último -->
         <div class="course-actions">
           <button class="bar-btn" onclick="toggleCourseText(this)" id="materialToggle">📖 Texto original</button>
           <button class="bar-btn" onclick="toggleCourseTasks(this)" id="tasksToggle">📝 Tareas</button>
           <a class="yt hidden" id="ytLink" target="_blank" rel="noopener">▶ fuente del curso</a>
         </div>
+        <button class="fold" data-fold="courseBox" onclick="foldBox('courseBox', this)" aria-expanded="true" title="Ocultar el curso">⌃</button>
+      </div>
+      <div class="course-body hidden" id="courseBody">
         <div id="courseText" class="course-text" hidden>
           <div class="course-text-tools">
             <button class="speak" id="listenLesson" onclick="listenLesson(this)">🔊 Listen to the text</button>

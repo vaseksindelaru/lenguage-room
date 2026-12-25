@@ -127,7 +127,10 @@ function movableAddReset(id, head) {
   btn.textContent = '⟲';
   btn.title = 'Volver a su tamaño y sitio';
   btn.addEventListener('click', (e) => { e.stopPropagation(); movableReset(id); });
-  head.appendChild(btn);
+  // antes del ⌃ de plegar: el caret (ocultar) siempre queda el último de la fila
+  const fold = head.querySelector(':scope > .fold');
+  if (fold) head.insertBefore(btn, fold);
+  else head.appendChild(btn);
 }
 
 function movableDragSetup(id) {
