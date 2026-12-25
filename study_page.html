@@ -400,19 +400,33 @@
   .arch-box { margin-top:12px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px;
               display:flex; flex-direction:column; gap:8px; }
   .arch-box[hidden] { display:none; }
-  .arch-box .arch-log { max-height:260px; overflow:auto; display:flex; flex-direction:column; gap:8px; }
+  .arch-box .arch-log { flex:1; min-height:0; max-height:none; overflow:auto; display:flex; flex-direction:column; gap:8px; }
   .arch-box .arch-head { font-weight:600; font-size:.8rem; color:var(--dim); margin-bottom:8px;
     display:flex; align-items:center; gap:6px; cursor:move; user-select:none; touch-action:none; }
   .arch-box .arch-head:hover { color:var(--txt); }
-  .arch-box .arch-form { display:flex; gap:6px; }
-  .arch-box .arch-form .mic-btn { background:var(--panel2); color:var(--dim); border:1px solid var(--line);
-    border-radius:8px; padding:0 10px; cursor:pointer; display:flex; align-items:center; }
-  .arch-box .arch-form .mic-btn svg { width:16px; height:16px; display:block; }
-  .arch-box .arch-form .mic-btn.rec { color:#fff; background:#d9485f; border-color:#d9485f; }
-  .arch-box .arch-form .mic-btn.busy { color:var(--blue); border-color:var(--blue); }
-  .arch-box .arch-form textarea { flex:1; height:38px; resize:none; background:var(--panel2); color:var(--txt);
-                                 border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; }
-  .arch-box .arch-form button { background:var(--blue); color:#fff; border:none; border-radius:8px; padding:0 12px; cursor:pointer; }
+  .arch-box .arch-form { display:flex; gap:8px; padding:12px 0 0; border-top:1px solid var(--line);
+    background:linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(0,0,0,.12) 100%);
+    flex:0 0 auto; max-height:55%; min-height:0; }
+  /* igual que el chat del asistente: la caja de escritura crece con el texto */
+  .arch-box .arch-form .composer { flex:1; display:flex; align-items:flex-end; gap:6px; min-width:0; min-height:0;
+    background:var(--panel2); border:1px solid var(--line); border-radius:14px;
+    padding:4px 4px 4px 12px; transition:border-color .18s, box-shadow .18s; }
+  .arch-box .arch-form .composer:focus-within { border-color:var(--blue);
+    box-shadow:0 0 0 3px rgba(88,101,242,.18); }
+  .arch-box .arch-form textarea { flex:1; resize:none; min-height:40px; overflow-y:auto;
+    box-sizing:border-box; line-height:1.45; background:none; color:var(--txt);
+    border:none; outline:none; border-radius:0; padding:8px 0; font:inherit; }
+  .arch-box .arch-form #archSend { background:linear-gradient(180deg, #7b86fa 0%, #5865f2 60%, #4752d8 100%);
+    color:#fff; border:none; border-radius:12px; width:40px; height:40px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; flex:0 0 auto; }
+  .arch-box .arch-form #archSend svg { width:19px; height:19px; display:block; }
+  .arch-box .arch-form #archSend:hover { filter:brightness(1.08); }
+  .arch-box .arch-form .mic-btn { background:none; color:var(--dim); border:none;
+    width:34px; height:40px; cursor:pointer; display:flex; align-items:center; justify-content:center; flex:0 0 auto; }
+  .arch-box .arch-form .mic-btn svg { width:17px; height:17px; display:block; }
+  .arch-box .arch-form .mic-btn:hover { color:var(--txt); }
+  .arch-box .arch-form .mic-btn.rec { color:#d9485f; }
+  .arch-box .arch-form .mic-btn.busy { color:var(--blue); }
   .arch-box .quick { display:flex; gap:6px; flex-wrap:wrap; }
   .arch-box .quick button { background:none; border:1px dashed var(--line); color:var(--dim); border-radius:20px;
                             padding:4px 10px; font-size:.74rem; cursor:pointer; }
@@ -700,13 +714,17 @@
         <button type="button" onclick="archQuick('Lee en voz alta cada respuesta además del texto, sin leer el código.')">Leer respuestas en voz alta</button>
       </div>
       <div class="arch-log" id="archLog"></div>
-      <div class="arch-form">
-        <textarea id="archInput" placeholder="Pídele un cambio a la sala: qué mejorar, qué combinar, qué botón añadir…"></textarea>
-        <button type="button" id="archMic" class="mic-btn" title="Hablar: dicta tu mensaje (se transcribe)" aria-label="Hablar" onclick="toggleMic('arch')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
-        </button>
-        <button type="button" onclick="archSend()">➤</button>
-      </div>
+      <form class="arch-form" onsubmit="archSend(event)">
+        <div class="composer">
+          <textarea id="archInput" rows="1" placeholder="Pídele un cambio a la sala: qué mejorar, qué combinar, qué botón añadir…"></textarea>
+          <button type="button" id="archMic" class="mic-btn" title="Hablar: dicta tu mensaje (se transcribe)" aria-label="Hablar" onclick="toggleMic('arch')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
+          </button>
+          <button id="archSend" type="submit" title="Enviar (Enter)" aria-label="Enviar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+          </button>
+        </div>
+      </form>
     </div>
 
   <div class="tabs" role="tablist" id="tabsRow"></div>
@@ -1199,6 +1217,8 @@ function renderHome() {
 function toggleArchitect() {
   const box = document.getElementById('archBox');
   box.hidden = !box.hidden;
+  // el panel abierto/cerrado también se guarda: sobrevive a la recarga
+  winStore().setItem(viewKey('arch'), box.hidden ? '0' : '1');
   if (!box.hidden && !document.getElementById('archLog').children.length) {
     archMsg('assistant', `Soy el arquitecto de salas. Esta sala combina: ` +
       (S.room.branches || []).map(b => (KIND[b.kind] || {}).label || b.kind).join(', ') +
@@ -1208,10 +1228,22 @@ function toggleArchitect() {
     // arquitecto y prompt comparten el mismo espacio: se abre uno a la vez
     const p = document.getElementById('promptBox');
     if (p && !p.hidden) togglePromptBox();
-    box.scrollIntoView({behavior:'smooth', block:'center'});
+    movableApply('archBox');   // coloca la ventana y nunca tapa la fila de botones
+    const log = document.getElementById('archLog');
+    log.scrollTop = log.scrollHeight;
     document.getElementById('archInput').focus();
   }
   syncRoomActions();
+}
+
+// Restaura los paneles Arquitecto y Prompt (se dejaron abiertos o cerrados la vez anterior)
+function restoreArchPrompt() {
+  const arch = document.getElementById('archBox');
+  const prompt = document.getElementById('promptBox');
+  const a = winStore().getItem(viewKey('arch'));
+  const p = winStore().getItem(viewKey('prompt'));
+  if (a === '1' && arch && arch.hidden) toggleArchitect();
+  else if (p === '1' && prompt && prompt.hidden) togglePromptBox();
 }
 
 function archMsg(role, text) {
@@ -1230,7 +1262,8 @@ function archQuick(text) {
 
 const ARCH_HISTORY = [];
 
-async function archSend() {
+async function archSend(ev) {
+  if (ev) ev.preventDefault();
   const input = document.getElementById('archInput');
   const text = input.value.trim();
   if (!text) return;
@@ -1329,6 +1362,7 @@ async function openRoom(id) {
   selectBranch(Number.isFinite(b) && b < room.branches.length ? b : 0);
   if (S.restoreChatDraft) S.restoreChatDraft();
   movableSetupAll();   // los paneles se pueden mover y redimensionar, con su estado guardado
+  restoreArchPrompt(); // Arquitecto y Prompt vuelven como se dejaron (abiertos o cerrados)
   setupStudySync();    // lo que se comparte con la otra ventana (dos monitores)
   saveSession();
 }
@@ -1666,6 +1700,7 @@ if (STUDY_BC) STUDY_BC.onmessage = (ev) => {
 function togglePromptBox() {
   const box = document.getElementById('promptBox');
   box.hidden = !box.hidden;
+  winStore().setItem(viewKey('prompt'), box.hidden ? '0' : '1');   // se recuerda al recargar
   document.getElementById('chatPromptBtn').classList.toggle('on', !box.hidden);
   if (!box.hidden) {
     const arch = document.getElementById('archBox');
@@ -3402,6 +3437,22 @@ async function startMic(btn, input) {
   window.addEventListener('resize', fit);
   fit();
 })();
+window.addEventListener('DOMContentLoaded', () => {
+  // la caja de escribir del arquitecto crece con el texto, igual que la del asistente
+  const ta = document.getElementById('archInput');
+  if (ta) {
+    const fit = () => {
+      ta.style.height = 'auto';
+      // tope: el 40% de la ventana del arquitecto (así el registro siempre tiene sitio)
+      const box = document.getElementById('archBox');
+      const cap = Math.max(40, Math.round((box ? box.clientHeight : window.innerHeight) * 0.4));
+      ta.style.height = Math.min(ta.scrollHeight + 2, cap) + 'px';
+    };
+    ta.addEventListener('input', fit);
+    window.addEventListener('resize', fit);
+    fit();
+  }
+});
 loadData();
 </script>
 </body>
