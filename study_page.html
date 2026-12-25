@@ -1520,6 +1520,15 @@ function syncFoldButtons() {
 }
 
 function restoreFolds() {
+  // se vuelve a aplicar el estado guardado de cada panel (plegado/desplegado):
+  // antes solo se sincronizaban los carets y un panel plegado reaparecía al recargar
+  document.querySelectorAll('[data-fold]').forEach(btn => {
+    const el = document.getElementById(btn.dataset.fold);
+    if (!el) return;
+    const v = winStore().getItem(foldKey(el.id));
+    if (v === '1') el.classList.add('gone');
+    else if (v === '0') el.classList.remove('gone');
+  });
   syncFoldButtons();
 }
 
