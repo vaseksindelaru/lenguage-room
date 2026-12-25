@@ -1340,15 +1340,19 @@ const VIEW_PARTS = [
   {key: 'progress', icon: '📈', label: 'Progreso'},
 ];
 
+// El estado de los paneles es de CADA sala: las claves llevan el id de la sala
+// (y winStore pone además el sufijo de la ventana, _w2, para cada monitor).
+function viewKey(key) { return 'krk9_study_view_' + key + '_' + ((S.room && S.room.id) || 'none'); }
+function foldKey(id) { return 'krk9_study_fold_' + id + '_' + ((S.room && S.room.id) || 'none'); }
+
+// Los paneles de la fila (Curso, Página, Vídeo, Terminal, Asistente, Progreso).
+const PANEL_KEYS = ['course', 'page', 'video', 'terminal', 'chat', 'progress'];
+
 function viewState(key) {
-  const v = winStore().getItem('krk9_study_view_' + key);
+  const v = winStore().getItem(viewKey(key));
   if (v !== null) return v === '1';
-  // la ventana del vídeo se abre con su botón, no de entrada
-  if (key === 'video') return false;
-  // Curso y Página solo de entrada si esa sala tiene algo que enseñar ahí.
-  // La página se abre siempre con su botón: nunca sola encima del curso.
-  if (key === 'course') return !!(S.room && ((S.room.steps || []).length || roomMaterial(S.room).trim()));
-  if (key === 'page') return false;
+  // toda sala arranca sin paneles: se abren con su botón
+  if (PANEL_KEYS.includes(key)) return false;
   return true;
 }
 
@@ -1382,14 +1386,14 @@ function syncRoomActions() {
 
 function toggleView(key) {
   const on = !viewState(key);
-  winStore().setItem('krk9_study_view_' + key, on ? '1' : '0');
+  winStore().setItem(viewKey(key), on ? '1' : '0');
   // Curso y Página pueden estar abiertos a la vez: se apilan y el que tocas pasa al frente.
   if (on && key === 'terminal') {
     // Terminal muestra SOLO el terminal: la tarjeta de contenido se pliega (su caret queda ⌄)
-    winStore().setItem('krk9_study_view_branches', '1');
+    winStore().setItem(viewKey('branches'), '1');
     document.querySelectorAll('#branchPanels .card').forEach(card => {
       card.classList.add('gone');
-      winStore().setItem('krk9_study_fold_' + card.id, '1');
+      winStore().setItem(foldKey(card.id), '1');
     });
     document.querySelectorAll('[data-fold^="card"]').forEach(b => {
       b.textContent = '⌄'; b.setAttribute('aria-expanded', 'false');
@@ -1400,7 +1404,7 @@ function toggleView(key) {
     // registro de conceptos) sobraba debajo. Se pliega; vuelve con su propio caret.
     document.querySelectorAll('#branchPanels .card').forEach(card => {
       card.classList.add('gone');
-      winStore().setItem('krk9_study_fold_' + card.id, '1');
+      winStore().setItem(foldKey(card.id), '1');
     });
     document.querySelectorAll('[data-fold^="card"]').forEach(b => {
       b.textContent = '⌄'; b.setAttribute('aria-expanded', 'false');
@@ -1433,7 +1437,7 @@ function toggleView(key) {
 // si está abierto. Al abrirlo, la ventana pasa al frente.
 function bringPanelFront(key) {
   if (key === 'terminal') {
-    document.querySelectorAll('.term-block').forEach(t => { t.classList.remove('gone'); winStore().setItem('krk9_study_fold_' + t.id, '0'); });
+    document.querySelectorAll('.term-block').forEach(t => { t.classList.remove('gone'); winStore().setItem(foldKey(t.id), '0'); });
     syncFoldButtons();
   }
   if (key === 'chat') movableSetup('chatBox');
@@ -1479,11 +1483,11 @@ function foldBox(id, btn) {
   if (!el) return;
   const hidden = el.classList.toggle('gone');
   if (btn) { btn.textContent = hidden ? '⌄' : '⌃'; btn.setAttribute('aria-expanded', String(!hidden)); }
-  winStore().setItem('krk9_study_fold_' + id, hidden ? '1' : '0');
+  winStore().setItem(foldKey(id), hidden ? '1' : '0');
   // el botón de la fila y el caret del panel son el mismo estado: se mantienen juntos
   const key = { courseBox: 'course', chatBox: 'chat', courseBarWrap: 'progress' }[id];
   if (key) {
-    winStore().setItem('krk9_study_view_' + key, hidden ? '0' : '1');
+    winStore().setItem(viewKey(key), hidden ? '0' : '1');
     applyView();
   }
   if (!hidden) refreshEditors();
@@ -1499,7 +1503,7 @@ function unfold(group) {
   ids.forEach(id => {
     const el = document.getElementById(id);
     if (el) el.classList.remove('gone');
-    winStore().setItem('krk9_study_fold_' + id, '0');
+    winStore().setItem(foldKey(id), '0');
   });
   syncFoldButtons();
 }
