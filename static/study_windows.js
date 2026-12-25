@@ -79,6 +79,8 @@ function movableEnable(box, id) {
 // margen superior: las ventanas nunca tapan la fila de botones (Curso, Página, …)
 function movableMinTop() {
   const tools = document.getElementById('viewTools');
+  // con autohide la fila es una capa fija que se esconde sola: no reserva espacio arriba
+  if (tools && tools.classList.contains('autohide')) return 10;
   const r = tools && tools.getBoundingClientRect();
   return r && r.height ? Math.max(0, Math.round(r.bottom) + 10) : 8;
 }

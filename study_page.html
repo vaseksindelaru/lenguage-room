@@ -59,6 +59,16 @@
                        border-radius:8px; padding:7px 9px; font:inherit; font-size:.85rem; }
   /* fila de botones para ocultar/abrir cada bloque grande de la sala */
   .view-tools { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 14px; }
+  /* autohide: la fila se oculta y reaparece al acercar el cursor al borde superior
+     (como los paneles XFCE en modo «ocultar automáticamente»). Se queda visible
+     mientras el cursor está sobre ella o el foco de teclado está dentro. */
+  .view-tools.autohide { position:fixed; top:0; left:0; right:0; z-index:60;
+    margin:0; padding:8px 14px; align-items:center;
+    background:var(--bg, #16171d); border-bottom:1px solid var(--line);
+    box-shadow:0 4px 14px rgba(0,0,0,.35);
+    transform:translateY(-110%); transition:transform .18s ease; }
+  .view-tools.autohide.shown { transform:none; }
+  .view-tools.autohide + .progress-row { margin-top:0; }
   .view-tools button { background:var(--panel); border:1px solid var(--line); color:var(--txt);
                        border-radius:999px; padding:6px 13px; cursor:pointer; font:inherit; font-size:.85rem; }
   .view-tools button:hover { border-color:var(--blue); }
@@ -586,7 +596,7 @@
   <!-- SALA: una especialidad con sus ramas -->
   <div id="roomView" class="hidden">
     <div class="crumb" id="crumb"></div>
-    <div class="view-tools" id="viewTools"></div>
+    <div class="view-tools autohide" id="viewTools"></div>
     <!-- barra de avance: independiente del curso, se oculta con «Progreso» -->
     <div class="progress-row" id="courseBarWrap">
       <div class="bar"><i id="courseBar"></i></div>
@@ -1432,6 +1442,7 @@ async function openRoom(id) {
   renderCourse(room);
   loadVideo(room);
   renderViewTools(room);
+  viewToolsAutoHide();  // la fila se oculta sola y aparece al acercar el cursor arriba
   // la ventana del vídeo vuelve a su tamaño y sitio aunque el curso esté vacío;
   // después de pintar los botones, para no colocarla encima de ellos
   videoApplyWin();
@@ -1492,8 +1503,9 @@ function viewState(key) {
 function renderViewTools(room) {
   document.getElementById('viewTools').innerHTML = VIEW_PARTS.map(p => {
     const on = viewState(p.key);
+    const how = on ? 'un toque lo oculta' : 'un toque lo muestra';
     return `<button id="vt-${p.key}" data-key="${p.key}" onclick="toggleView('${p.key}')" aria-expanded="${on}"
-      title="${p.label}: un toque lo muestra, otro lo oculta">
+      title="${p.label}: ${how}">
       ${p.icon} ${p.label}<span class="caret">${on ? '⌃' : '⌄'}</span></button>`;
   }).join('') +
   `<span class="vt-sep" aria-hidden="true"></span>
@@ -1502,6 +1514,31 @@ function renderViewTools(room) {
      aria-expanded="false">🏛 Arquitecto</button>`;
   applyView();
   syncRoomActions();
+}
+
+// La fila de botones se oculta sola y reaparece al acercar el cursor al borde superior
+// (igual que los paneles XFCE en «ocultar automáticamente»). Un suave «peek» al cargar
+// enseña dónde está. Con el foco de teclado dentro, se queda visible.
+function viewToolsAutoHide() {
+  const bar = document.getElementById('viewTools');
+  if (!bar || bar.dataset.autohide) return;
+  bar.dataset.autohide = '1';
+  const ZONA = 14; // px desde el borde superior que abren la fila
+  const ocultar = () => {
+    if (!bar.contains(document.activeElement)) bar.classList.remove('shown');
+  };
+  document.addEventListener('mousemove', e => {
+    const r = bar.getBoundingClientRect();
+    // encima de la barra (cuando está desplegada) o en la franja superior: se muestra
+    const sobreBarra = bar.classList.contains('shown') && e.clientY >= r.top - 2 && e.clientY <= r.bottom;
+    if (e.clientY <= ZONA || sobreBarra) bar.classList.add('shown');
+    else ocultar();
+  });
+  bar.addEventListener('focusin', () => bar.classList.add('shown'));
+  bar.addEventListener('focusout', () => setTimeout(ocultar, 0));
+  // un «peek» suave al cargar: enseña dónde vive la fila y se vuelve a esconder
+  bar.classList.add('shown');
+  setTimeout(ocultar, 1500);
 }
 
 // Los dos botones de acción de la fila se marcan activos mientras su panel está abierto.
