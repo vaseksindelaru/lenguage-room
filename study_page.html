@@ -171,6 +171,7 @@
   .vlist-head { display:flex; align-items:center; justify-content:space-between; gap:6px;
                 padding:2px 4px 6px; color:var(--dim); font-size:.68rem;
                 text-transform:uppercase; letter-spacing:.05em; flex:0 0 auto; }
+  .vlist-head .vlist-acts { display:flex; gap:4px; align-items:center; }
   .vlist-head button { background:#151a2b; color:var(--txt); border:1px solid var(--line);
                        border-radius:6px; width:22px; height:22px; font-size:.85rem;
                        line-height:1; cursor:pointer; padding:0; }
@@ -652,7 +653,10 @@
       <div class="video-body">
         <aside class="video-list" id="videoList" aria-label="Vídeos de esta sala">
           <div class="vlist-head"><span>Vídeos de la sala</span>
-            <button type="button" id="videoAddBtn" onclick="toggleVideoPicker()" title="Agregar un vídeo a esta sala (descargado, de YouTube o subido)" aria-expanded="false">＋</button>
+            <span class="vlist-acts">
+              <button type="button" id="videoAddBtn" onclick="toggleVideoPicker()" title="Agregar un vídeo a esta sala (descargado, de YouTube o subido)" aria-expanded="false">＋</button>
+              <button type="button" id="videoListCaret" onclick="toggleVideoList()" title="Ocultar la lista de vídeos" aria-expanded="true">⌃</button>
+            </span>
           </div>
           <div class="vlist-items" id="videoItems"></div>
           <div class="vpick" id="videoPick" hidden>
@@ -2375,10 +2379,21 @@ function videoPlay(name, info, save) {
 function toggleVideoList() {
   const box = document.getElementById('videoBox');
   const off = box.classList.toggle('list-off');
-  const btn = document.getElementById('videoListBtn');
-  btn.setAttribute('aria-expanded', String(!off));
-  btn.title = off ? 'Mostrar la lista de vídeos' : 'Ocultar la lista de vídeos';
+  // las dos formas de ocultar la barra lateral comparten estado: el 🎬 del control
+  // de vídeo y el ⌃ de la cabecera del propio panel
+  syncVideoListButtons(!off);
   try { winStore().setItem('krk9_study_video_list_' + ((S.room && S.room.id) || 'none'), off ? '0' : '1'); } catch (e) {}
+}
+
+function syncVideoListButtons(on) {
+  const btn = document.getElementById('videoListBtn');
+  if (btn) { btn.setAttribute('aria-expanded', String(on)); btn.title = on ? 'Ocultar la lista de vídeos' : 'Mostrar la lista de vídeos'; }
+  const caret = document.getElementById('videoListCaret');
+  if (caret) {
+    caret.setAttribute('aria-expanded', String(on));
+    caret.textContent = on ? '⌃' : '⌄';
+    caret.title = on ? 'Ocultar la lista de vídeos' : 'Mostrar la lista de vídeos';
+  }
 }
 
 function restoreVideoList() {
@@ -2386,8 +2401,7 @@ function restoreVideoList() {
   const box = document.getElementById('videoBox');
   if (!box) return;
   box.classList.toggle('list-off', !on);
-  const btn = document.getElementById('videoListBtn');
-  if (btn) { btn.setAttribute('aria-expanded', String(on)); btn.title = on ? 'Ocultar la lista de vídeos' : 'Mostrar la lista de vídeos'; }
+  syncVideoListButtons(on);
 }
 
 function videoLabel(name) {  // el título original de YouTube si se conoce; si no, el nombre legible
