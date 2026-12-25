@@ -998,6 +998,9 @@ function flushCode(i) {
     // sin espacio: se guarda solo la primera mitad para no perderlo todo
     try { winStore().setItem(autoKey(i), v.slice(0, Math.floor(v.length / 2))); } catch (err) {}
   }
+  // las dos ventanas (cada monitor) comparten el terminal: lo escrito aquí
+  // aparece al momento en la otra, igual que el chat
+  studyBroadcastTerm(i);
 }
 
 // Al salir de la página se escribe lo que quedara pendiente del antirrebote.
@@ -1674,7 +1677,15 @@ function setupStudySync() {
 if (STUDY_BC) STUDY_BC.onmessage = (ev) => {
   const m = ev.data || {};
   if (!S.room || m.room !== S.room.id) return;
-  if (m.type === 'hello') { studyBroadcastChat(); return; }   // la otra ventana acaba de entrar
+  if (m.type === 'hello') {
+    // la otra ventana acaba de entrar: se le manda el chat y el código de cada terminal
+    studyBroadcastChat();
+    Object.keys(S.editors || {}).forEach(k => {
+      const i = parseInt(k.replace(/^t(\d+)Code$/, '$1'), 10);
+      if (Number.isFinite(i)) studyBroadcastTerm(i, true);
+    });
+    return;
+  }
   if (m.type === 'term') { applyBroadcastTerm(m); return; }
   if (m.type !== 'chat') return;
   // los mensajes son del servidor: gana lo que tiene más contenido, nunca se pierde
@@ -3170,11 +3181,12 @@ function listenLesson(btn) {
 // --- sincronización del terminal (dos monitores) ---
 // El código se escribe en el almacén de cada ventana, así que se avisa a la otra
 // al ejecutar y al guardar: la otra ventana recibe el código y su salida.
-function studyBroadcastTerm(i) {
+function studyBroadcastTerm(i, snapshot) {
   if (!STUDY_BC || !S.room) return;
   const run = S.lastRun[i] || null;
   try {
     STUDY_BC.postMessage({type: 'term', room: S.room.id, i, code: codeValue(i),
+      snapshot: !!snapshot,
       output: run ? run.output : (document.getElementById('t' + i + 'Out') || {}).textContent || '',
       ok: run ? true : undefined});
   } catch (e) {}
@@ -3183,9 +3195,21 @@ function studyBroadcastTerm(i) {
 function applyBroadcastTerm(m) {
   S.remoteRun = S.remoteRun || {};
   S.remoteRun[m.i] = {code: m.code, output: m.output};
-  // si el terminal está abierto en esta ventana, se escribe el mismo código
+  let saved = '';
+  try { saved = winStore().getItem(autoKey(m.i)) || ''; } catch (e) {}
+  const hasCode = (m.code || '').trim();
+  // un saludo con la ventana vacía no borra lo que ya hay; si la otra no tiene
+  // nada y esta sí, se le manda lo de aquí (así da igual cuál cargue primero)
+  if (m.snapshot && !hasCode && saved.trim()) { studyBroadcastTerm(m.i, true); return; }
   const ed = S.editors['t' + m.i + 'Code'];
   if (ed && document.activeElement !== ed.getInputField && ed.getValue() !== m.code) ed.setValue(m.code);
+  // lo que llega de la otra ventana se guarda aquí también: al abrir el
+  // terminal más tarde (o tras recargar) aparece lo mismo en los dos monitores
+  if (m.code != null && !m.snapshot) {
+    try { winStore().setItem(autoKey(m.i), m.code); } catch (e) {}
+  } else if (m.snapshot && hasCode) {
+    try { winStore().setItem(autoKey(m.i), m.code); } catch (e) {}
+  }
   const outEl = document.getElementById('t' + m.i + 'Out');
   if (outEl) { outEl.textContent = m.output || '(sin salida)'; outEl.className = 'term-out'; }
 }
