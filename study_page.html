@@ -1401,12 +1401,9 @@ function toggleView(key) {
         b.textContent = '⌄'; b.setAttribute('aria-expanded', 'false');
       });
       unfold('terminal');
-    } else {
-      unfold('branches');
-      document.querySelectorAll('[data-fold^="card"]').forEach(b => {
-        b.textContent = '⌃'; b.setAttribute('aria-expanded', 'true');
-      });
     }
+    // al cerrar el terminal NO se devuelve la tarjeta de contenido: reaparecía
+    // con el primer toque (parecía un error). Vuelve con su propio caret.
   } else if (on && key === 'page') {
     // Página ya enseña el documento entero: la tarjeta de la rama (en python, el
     // registro de conceptos) sobraba debajo. Se pliega; vuelve con su propio caret.
