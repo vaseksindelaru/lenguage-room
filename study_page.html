@@ -1345,8 +1345,9 @@ const VIEW_PARTS = [
 function viewKey(key) { return 'krk9_study_view_' + key + '_' + ((S.room && S.room.id) || 'none'); }
 function foldKey(id) { return 'krk9_study_fold_' + id + '_' + ((S.room && S.room.id) || 'none'); }
 
-// Los paneles de la fila (Curso, Página, Vídeo, Terminal, Asistente, Progreso).
-const PANEL_KEYS = ['course', 'page', 'video', 'terminal', 'chat', 'progress'];
+// Los paneles de la fila (Curso, Página, Vídeo, Terminal, Asistente, Progreso) y
+// la tarjeta de contenido de la rama (branches).
+const PANEL_KEYS = ['course', 'page', 'video', 'terminal', 'chat', 'progress', 'branches'];
 
 function viewState(key) {
   const v = winStore().getItem(viewKey(key));
