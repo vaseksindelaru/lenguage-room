@@ -27,6 +27,9 @@ DOSSIERS = pathlib.Path.home() / "dossiers"
 CONCEPTOS = DOSSIERS / "PYTHON-CONCEPTOS.md"
 STUDY_HTML = pathlib.Path(__file__).parent / "study_page.html"
 STUDY_STORE = pathlib.Path.home() / ".english-bot" / "study_rooms.json"
+# Documento fundacional de cada arquitecto (por sala y rama): texto aparte, no
+# dentro de la ficha de la sala, para no engordar cada /api/study/rooms.
+CONSTITUTION_STORE = pathlib.Path.home() / ".english-bot" / "study_constitutions.json"
 FILES_DIR = pathlib.Path.home() / ".english-bot" / "study_files"
 # vídeos de las lecciones descargados una vez (se sirven desde aquí con soporte de
 # rangos, así el reproductor puede saltar y no depende de YouTube)
@@ -347,8 +350,133 @@ def study_default_prompt() -> str:
     return _SYSTEM
 
 
+# --- documento fundacional de cada arquitecto (CONSTITUCION.md) ---
+# Cada arquitecto tiene el suyo, por sala y por rama: explica por qué existe la
+# sala, cómo funciona su front y su back, y qué puede y qué no puede hacer él.
+def _constitution_key(room: Dict[str, Any], branch_i: int = 0) -> str:
+    b = ((room.get("branches") or [{}])[branch_i] or {})
+    return f"{room['id']}__{b.get('kind') or 'cg'}"
+
+
+def _arch_session_name(room: Optional[Dict[str, Any]], branch_i: int = 0) -> str:
+    """Una sesión de Hermes por arquitecto: `estudiar-<sala>-<rama>-arquitect`."""
+    if not room:
+        return "estudiar-general-arquitect"
+    b = ((room.get("branches") or [{}])[branch_i] or {})
+    return "estudiar-%s-%s-arquitect" % (room["id"], b.get("kind") or "cg")
+
+
+def _constitution_template(room: Dict[str, Any], branch_i: int = 0) -> str:
+    b = ((room.get("branches") or [{}])[branch_i] or {})
+    kind = b.get("kind") or "cg"
+    label = {"cg": "cgAlpha", "py": "Python", "custom": "material propio",
+             "sandbox": "sandbox"}.get(kind, kind)
+    return f"""# CONSTITUCION.md · {room.get('name', '')} / rama {kind}
+
+> Documento fundacional del arquitecto de esta sala. Se guarda por sala y por rama
+> y viaja en cada mensaje que le mandas: si algo aquí ya no es cierto, pídeme que lo
+> corrija (o edítalo en el panel del arquitecto).
+
+## 1. Por qué existe esta sala
+- Materia o problema que abarca: rama {kind} ({label}){(' · capítulo ' + b['chapter']) if b.get('chapter') else ''}.
+- Para qué la quiere el usuario (objetivo): (por definir)
+- Qué duda o trabajo concreto debe resolver: (por definir)
+
+## 2. Qué hay dentro (estado actual)
+- Nombre: {room.get('name', '')}
+- Especialidad: {room.get('specialty', '')}
+- Ramas: {', '.join((x.get('kind') or '') for x in room.get('branches') or [])}
+- Pasos del curso: {len(room.get('steps') or [])}
+
+## 3. Cómo funciona la sala
+- Recibe el material de la rama y lo muestra en el panel de curso (texto y pasos).
+- El asistente responde con el prompt de la sala y el contexto de lo que el usuario ve.
+- El terminal (estilo Colab) ejecuta Python de verdad y su código se guarda solo.
+- Los paneles son ventanas movibles; su estado se guarda por sala y por ventana (dos monitores).
+- El arquitecto (yo) diseño cambios: ramas, nombre, objetivo y prompt; el servidor los valida.
+
+## 4. Mi propósito como arquitecto
+- Entender qué quiere el usuario y proponer cómo mejorar su sala sin romper nada.
+- Combinar ramas, ajustar el diseño, corregir el prompt del asistente y los pasos.
+- Preguntar antes de adivinar: si falta un dato, pido una cosa concreta.
+
+## 5. Mis limitaciones
+- No edito código de la aplicación ni toco ficheros del sistema.
+- No invento capítulos del libro ni material: solo lo que el usuario dé.
+- Propongo; la aplicación aplica y valida lo que propongo.
+"""
+
+
+def _constitutions() -> Dict[str, Any]:
+    try:
+        return json.loads(CONSTITUTION_STORE.read_text())
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _save_constitutions(data: Dict[str, Any]) -> None:
+    CONSTITUTION_STORE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CONSTITUTION_STORE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2))
+    tmp.replace(CONSTITUTION_STORE)
+
+
+def _constitution(room: Optional[Dict[str, Any]], branch_i: int = 0) -> str:
+    """El documento fundacional del arquitecto; si aún no existe, se crea."""
+    if not room:
+        return ""
+    key = _constitution_key(room, branch_i)
+    data = _constitutions()
+    if key not in data:
+        data[key] = {"room": room["id"], "branch": ((room.get("branches") or [{}])[branch_i] or {}).get("kind") or "cg",
+                     "name": room.get("name", ""), "text": _constitution_template(room, branch_i),
+                     "updated": 0}
+        _save_constitutions(data)
+    return data[key].get("text") or ""
+
+
 async def study_prompt_default_handler(request):
     return web.json_response({"ok": True, "prompt": _SYSTEM})
+
+
+async def study_constitution_handler(request):
+    """GET ?room=<id>&branch=<i> → el documento fundacional de ese arquitecto.
+
+    POST {room, branch, text} → lo corrige (el arquitecto lo recibe en cada mensaje).
+    """
+    room_id = request.match_info.get("room_id") or request.query.get("room") or ""
+    room = next((r for r in _all_rooms() if r["id"] == room_id), None)
+    if room is None:
+        return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+    room = _session_room(room)
+    if request.method == "GET":
+        try:
+            branch_i = int(request.query.get("branch") or 0)
+        except ValueError:
+            branch_i = 0
+        branch_i = branch_i if 0 <= branch_i < len(room.get("branches") or []) else 0
+        return web.json_response({"ok": True, "room": room["id"], "branch": branch_i,
+                                  "session": _arch_session_name(room, branch_i),
+                                  "text": _constitution(room, branch_i)})
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    branch_i = body.get("branch")
+    branch_i = branch_i if isinstance(branch_i, int) and 0 <= branch_i < len(room.get("branches") or []) else 0
+    _constitution(room, branch_i)   # asegura la entrada
+    data = _constitutions()
+    key = _constitution_key(room, branch_i)
+    if body.get("reset"):
+        # regenerar el documento de partida con el estado actual de la sala
+        data[key]["text"] = _constitution_template(room, branch_i)
+    else:
+        data[key]["text"] = str(body.get("text") or "")[:40000]
+    data[key]["name"] = room.get("name", "")
+    import time as _t
+    data[key]["updated"] = int(_t.time())
+    _save_constitutions(data)
+    return web.json_response({"ok": True, "text": data[key]["text"]})
 
 
 def _chapter_text(chapter: str, kind: str) -> str:
@@ -1105,9 +1233,11 @@ async def study_rooms_delete_handler(request):
 async def study_design_handler(request):
     """Chat que diseña una sala: el LLM propone la ficha y la valida el servidor.
 
-    Corre en su propia sesión de Hermes (`estudiar-cgalpha-arquitect`, creada si
-    no existe) para que el arquitecto no comparta contexto con el asistente de
-    la sala. Sin toolsets de terminal o de ficheros: solo propone.
+    Corre en su propia sesión de Hermes (una por sala y rama:
+    `estudiar-<sala>-<rama>-arquitect`, creada si no existe) para que el
+    arquitecto no comparta contexto con el asistente de la sala. Sin toolsets de
+    terminal o de ficheros: solo propone. Su documento fundacional (CONSTITUCION.md)
+    viaja en cada mensaje, así que la orientación no depende de la memoria de la sesión.
     """
     from hermes_bridge import ask_hermes_session
 
@@ -1118,8 +1248,17 @@ async def study_design_handler(request):
     message = (body.get("message") or "").strip()
     history = body.get("history") or []
     draft = body.get("draft") or {}
+    room_id = (body.get("room") or "").strip()
     if not message:
         return web.json_response({"ok": False, "error": "message requerido"}, status=400)
+
+    room = next((r for r in _all_rooms() if r["id"] == room_id), None) if room_id else None
+    if room:
+        room = _session_room(room)
+    branch_i = body.get("branch")
+    branch_i = branch_i if isinstance(branch_i, int) and 0 <= branch_i < len((room or {}).get("branches") or []) else 0
+    constitution = _constitution(room, branch_i) if room else ""
+    session_name = _arch_session_name(room, branch_i)
 
     caps = ", ".join(sorted({c["id"] for c in _chapters()})) or "ninguno"
     system = (
@@ -1142,6 +1281,8 @@ async def study_design_handler(request):
         "material): la app mostrará qué falta. Usa SALA: null solo si no sabes nada aún.\n"
         "Borrador actual (puede venir vacío): " + json.dumps(draft, ensure_ascii=False)
     )
+    if constitution:
+        system += "\n\n--- Documento fundacional de esta sala (CONSTITUCION.md) ---\n" + constitution
     turns = [{"role": "system", "content": system}]
     for h in history[-8:]:
         role = "assistant" if h.get("role") == "assistant" else "user"
@@ -1150,7 +1291,7 @@ async def study_design_handler(request):
     # el puente manda el texto con --query-file: se pasa la conversación entera en texto
     convo = "\n\n".join(f"[{t['role']}]\n{t['content']}" for t in turns[1:])
     res = await asyncio.to_thread(ask_hermes_session, system + "\n\n--- conversación ---\n\n" + convo,
-                                 "estudiar-cgalpha-arquitect")
+                                 session_name)
     if not res.get("ok"):
         return web.json_response({"ok": False, "error": res.get("error") or "sin respuesta"}, status=502)
 
@@ -1172,6 +1313,7 @@ async def study_design_handler(request):
                 room, problem = _validate_draft(prop)
     return web.json_response({"ok": True, "say": say, "room": room, "problem": problem,
                               "provider": res.get("engine"), "model": res.get("session_name"),
+                              "constitution": constitution,
                               "latency_ms": res.get("latency_ms")})
 
 
@@ -1484,6 +1626,8 @@ def register_study_routes(app):
     app.router.add_get("/studying-room/new", study_create_page_handler)
     app.router.add_get("/api/study/data", study_data_handler)
     app.router.add_get("/api/study/prompt", study_prompt_default_handler)
+    app.router.add_get("/api/study/constitution/{room_id}", study_constitution_handler)
+    app.router.add_post("/api/study/constitution/{room_id}", study_constitution_handler)
     app.router.add_get("/api/study/material", study_material_handler)
     app.router.add_get("/api/study/videos", study_videos_handler)
     app.router.add_get("/api/study/video/{name}", study_video_handler)

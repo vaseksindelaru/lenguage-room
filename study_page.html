@@ -404,6 +404,18 @@
   .arch-box .arch-head { font-weight:600; font-size:.8rem; color:var(--dim); margin-bottom:8px;
     display:flex; align-items:center; gap:6px; cursor:move; user-select:none; touch-action:none; }
   .arch-box .arch-head:hover { color:var(--txt); }
+  .arch-box .arch-doc-tools { margin-left:auto; display:flex; gap:6px; cursor:default; }
+  .arch-box .arch-doc-tools .mini-btn { font-weight:400; font-size:.72rem; padding:3px 8px; }
+  .arch-box .arch-doc-tools .mini-btn.on { border-color:var(--blue); color:var(--txt); }
+  .arch-box .arch-constitution { display:flex; flex-direction:column; gap:6px; border:1px solid var(--line);
+    border-radius:10px; padding:8px; background:var(--panel2); }
+  .arch-box .arch-constitution[hidden] { display:none; }
+  .arch-box .arch-constitution-head { display:flex; align-items:center; gap:6px; font-size:.76rem; color:var(--dim); }
+  .arch-box .arch-const-tools { margin-left:auto; display:flex; gap:6px; }
+  .arch-box .arch-constitution textarea { width:100%; box-sizing:border-box; min-height:180px; max-height:40vh;
+    resize:vertical; background:var(--panel); color:var(--txt); border:1px solid var(--line);
+    border-radius:8px; padding:8px; font:12px/1.45 ui-monospace, monospace; }
+  .arch-box .arch-constitution .hint { color:var(--dim); font-size:.7rem; }
   .arch-box .arch-form { display:flex; gap:8px; padding:12px 0 0; border-top:1px solid var(--line);
     background:linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(0,0,0,.12) 100%);
     flex:0 0 auto; max-height:55%; min-height:0; }
@@ -706,7 +718,23 @@
 
       <div class="room-actions" hidden></div>
     <div class="arch-box" id="archBox" hidden>
-      <div class="arch-head">🏛 Arquitecto de la sala</div>
+      <div class="arch-head">🏛 Arquitecto de la sala
+        <span class="arch-doc-tools">
+          <button type="button" id="archPromptBtn" class="mini-btn" title="Prompt del asistente de estudio (corregible)" onclick="showRoomPrompt()">⚙ Prompt</button>
+          <button type="button" id="archConstBtn" class="mini-btn" title="CONSTITUCION.md: el documento fundacional de este arquitecto (por qué existe la sala, cómo funciona, qué puede hacer)" onclick="showConstitution()">📜 Constitución</button>
+        </span>
+      </div>
+      <div class="arch-constitution" id="archConstitution" hidden>
+        <div class="arch-constitution-head">📜 CONSTITUCION.md · <span id="archConstName"></span>
+          <span class="arch-const-tools">
+            <button type="button" class="mini-btn" onclick="saveConstitution()">Guardar</button>
+            <button type="button" class="mini-btn" onclick="resetConstitution()">Regenerar</button>
+            <button type="button" class="mini-btn" onclick="hideConstitution()">⌃</button>
+          </span>
+        </div>
+        <textarea id="archConstText" spellcheck="false"></textarea>
+        <div class="hint" id="archConstHint">Se guarda por sala y rama; el arquitecto lo recibe en cada mensaje.</div>
+      </div>
       <div class="quick">
         <button type="button" onclick="archQuick('Combina estudio-cgalpha cap.03.2 con estudio de python en esta sala.')">Mezclar cgAlpha 03.2 + Python</button>
         <button type="button" onclick="archQuick('Rediseña la sala para que quede más clara: qué veo arriba, qué es plegable y dónde encuentro el progreso.')">Mejorar el diseño</button>
@@ -733,6 +761,15 @@
       <div id="contentCol">
         <div id="branchPanels"></div>
       </div>
+      <div class="prompt-box" id="promptBox" hidden>
+        <div class="prompt-head">⚙ Prompt del asistente</div>
+        <textarea id="promptText" spellcheck="false"></textarea>
+        <div class="row">
+          <span class="hint" id="promptHint">Lo que digas aquí gobierna este asistente en esta sala.</span>
+          <button type="button" class="mini-btn" onclick="resetPrompt()">Restaurar</button>
+          <button type="button" class="mini-btn" onclick="savePrompt()">Guardar</button>
+        </div>
+      </div>
       <div class="chat-box" id="chatBox">
         <div class="chat-head">
           <span class="ch-title" id="chatTitle">💬 Asistente de estudio</span>
@@ -740,7 +777,6 @@
           <span class="chat-tools">
             <button type="button" id="chatNewBtn" title="Nueva conversación" onclick="newChat()">＋</button>
             <button type="button" id="chatListBtn" title="Conversaciones guardadas" onclick="toggleChatList()">☰</button>
-            <button type="button" id="chatPromptBtn" title="Prompt inicial del asistente (corregible)" onclick="togglePromptBox()">⚙</button>
             <button type="button" id="chatVoiceBtn" title="Leer también en voz alta cada respuesta" onclick="toggleVoice()">🔊</button>
             <span class="panel-zoom" data-zoom="chat">
               <button type="button" onclick="panelZoom('chat', -1)" title="Reducir el texto del chat">−</button>
@@ -751,15 +787,6 @@
           </span>
         </div>
         <div class="chat-list" id="chatList" hidden></div>
-        <div class="prompt-box" id="promptBox" hidden>
-          <div class="prompt-head">⚙ Prompt de esta sala</div>
-          <textarea id="promptText" spellcheck="false"></textarea>
-          <div class="row">
-            <span class="hint" id="promptHint">Lo que digas aquí gobierna este asistente en esta sala.</span>
-            <button type="button" class="mini-btn" onclick="resetPrompt()">Restaurar</button>
-            <button type="button" class="mini-btn" onclick="savePrompt()">Guardar</button>
-          </div>
-        </div>
         <div class="chat-log" id="chatLog"></div>
         <form class="chat-form" onsubmit="sendChat(event)">
           <div class="composer">
@@ -1228,9 +1255,6 @@ function toggleArchitect() {
       `. Dime qué mejorar: combinar ramas, cambiar el diseño, el prompt del asistente, los pasos del curso…`);
   }
   if (!box.hidden) {
-    // arquitecto y prompt comparten el mismo espacio: se abre uno a la vez
-    const p = document.getElementById('promptBox');
-    if (p && !p.hidden) togglePromptBox();
     movableApply('archBox');   // coloca la ventana y nunca tapa la fila de botones
     const log = document.getElementById('archLog');
     log.scrollTop = log.scrollHeight;
@@ -1240,13 +1264,15 @@ function toggleArchitect() {
 }
 
 // Restaura los paneles Arquitecto y Prompt (se dejaron abiertos o cerrados la vez anterior)
-function restoreArchPrompt() {
+async function restoreArchPrompt() {
   const arch = document.getElementById('archBox');
   const prompt = document.getElementById('promptBox');
   const a = winStore().getItem(viewKey('arch'));
   const p = winStore().getItem(viewKey('prompt'));
   if (a === '1' && arch && arch.hidden) toggleArchitect();
-  else if (p === '1' && prompt && prompt.hidden) togglePromptBox();
+  if (p === '1' && prompt && prompt.hidden) togglePromptBox();
+  // el documento fundacional se reabre al final: showConstitution pide su texto al servidor
+  if (winStore().getItem(viewKey('constitution')) === '1') await showConstitution(true);
 }
 
 function archMsg(role, text) {
@@ -1278,7 +1304,7 @@ async function archSend(ev) {
   document.getElementById('archLog').appendChild(pending);
   try {
     const r = await fetch('/api/study/design', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({message:text, history:ARCH_HISTORY.slice(-6),
+      body: JSON.stringify({message:text, history:ARCH_HISTORY.slice(-6), room: S.room && S.room.id, branch: S.branch,
         draft:{name:S.room.name, branches:(S.room.branches || []).map(b => b.kind)}})});
     const j = await r.json();
     if (!j.ok) throw new Error(j.error || 'sin respuesta');
@@ -1328,6 +1354,54 @@ function showRoomPrompt() {
   document.getElementById('promptText').scrollIntoView({behavior:'smooth', block:'center'});
   document.getElementById('promptText').focus();
   syncRoomActions();
+}
+
+// --- CONSTITUCION.md: documento fundacional de este arquitecto ---
+// Se guarda por sala y rama; el arquitecto lo recibe en cada mensaje.
+async function showConstitution(force) {
+  const box = document.getElementById('archConstitution');
+  if (!box.hidden && !force) { hideConstitution(); return; }
+  const ta = document.getElementById('archConstText');
+  document.getElementById('archConstName').textContent = S.room ? S.room.name : '';
+  try {
+    const r = await fetch('/api/study/constitution/' + encodeURIComponent(S.room.id) + '?branch=' + S.branch);
+    const j = await r.json();
+    ta.value = j.text || '';
+    document.getElementById('archConstHint').textContent = j.session
+      ? 'Se guarda por sala y rama; el arquitecto lo recibe en cada mensaje (sesión ' + j.session + ').'
+      : 'Se guarda por sala y rama; el arquitecto lo recibe en cada mensaje.';
+  } catch (e) { ta.value = 'No se pudo cargar el documento.'; }
+  box.hidden = false;
+  document.getElementById('archConstBtn').classList.add('on');
+  winStore().setItem(viewKey('constitution'), '1');   // se reabre al recargar
+  ta.focus();
+}
+
+function hideConstitution() {
+  document.getElementById('archConstitution').hidden = true;
+  document.getElementById('archConstBtn').classList.remove('on');
+  winStore().setItem(viewKey('constitution'), '0');
+}
+
+async function saveConstitution() {
+  const text = document.getElementById('archConstText').value;
+  try {
+    await fetch('/api/study/constitution/' + encodeURIComponent(S.room.id), {method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({branch: S.branch, text})});
+    document.getElementById('archConstHint').textContent = 'Guardado. El arquitecto lo recibe en cada mensaje.';
+  } catch (e) { document.getElementById('archConstHint').textContent = 'No se pudo guardar.'; }
+}
+
+async function resetConstitution() {
+  // regenera el documento de partida (se pierde lo editado, por eso se avisa antes)
+  if (!confirm('¿Regenerar CONSTITUCION.md? Se perderán tus cambios en este documento.')) return;
+  try {
+    const r = await fetch('/api/study/constitution/' + encodeURIComponent(S.room.id), {method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({branch: S.branch, reset: true})});
+    const j = await r.json();
+    if (j.ok) document.getElementById('archConstText').value = j.text || '';
+    document.getElementById('archConstHint').textContent = 'Regenerado. El arquitecto lo recibe en cada mensaje.';
+  } catch (e) { document.getElementById('archConstHint').textContent = 'No se pudo regenerar.'; }
 }
 
 // ---------------------------------------------------------------- SALA
@@ -1421,10 +1495,7 @@ function renderViewTools(room) {
   `<span class="vt-sep" aria-hidden="true"></span>
    <button id="vt-arch" class="vt-action" onclick="toggleArchitect()"
      title="Room's architect · Mejorar esta sala con el arquitecto: combinar ramas, diseño, prompt, pasos"
-     aria-expanded="false">🏛 Arquitecto</button>
-   <button id="vt-prompt" class="vt-action" onclick="showRoomPrompt()"
-     title="Room's prompt · Ver y corregir el prompt inicial del asistente en esta sala"
-     aria-expanded="false">⚙ Prompt</button>`;
+     aria-expanded="false">🏛 Arquitecto</button>`;
   applyView();
   syncRoomActions();
 }
@@ -1432,11 +1503,11 @@ function renderViewTools(room) {
 // Los dos botones de acción de la fila se marcan activos mientras su panel está abierto.
 function syncRoomActions() {
   const arch = document.getElementById('archBox');
-  const prompt = document.getElementById('promptBox');
   const a = document.getElementById('vt-arch');
-  const p = document.getElementById('vt-prompt');
   if (a && arch) { a.classList.toggle('on', !arch.hidden); a.setAttribute('aria-expanded', String(!arch.hidden)); }
-  if (p && prompt) { p.classList.toggle('on', !prompt.hidden); p.setAttribute('aria-expanded', String(!prompt.hidden)); }
+  const pa = document.getElementById('archPromptBtn');
+  const prompt = document.getElementById('promptBox');
+  if (pa && prompt) pa.classList.toggle('on', !prompt.hidden);
 }
 
 function toggleView(key) {
@@ -1712,10 +1783,8 @@ function togglePromptBox() {
   const box = document.getElementById('promptBox');
   box.hidden = !box.hidden;
   winStore().setItem(viewKey('prompt'), box.hidden ? '0' : '1');   // se recuerda al recargar
-  document.getElementById('chatPromptBtn').classList.toggle('on', !box.hidden);
   if (!box.hidden) {
-    const arch = document.getElementById('archBox');
-    if (arch && !arch.hidden) toggleArchitect();
+    // los dos son ventanas flotantes independientes: pueden estar abiertos a la vez
     renderPromptBox(true);
     // el panel del prompt también es ventana flotante: se coloca al mostrarse
     if (typeof movableSetup === 'function') movableSetup('promptBox');
