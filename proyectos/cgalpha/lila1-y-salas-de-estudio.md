@@ -118,7 +118,27 @@ sesión de una sala desde su panel (como ya se hace con la constitución).
 Antes de tocar código: escribir el documento fundacional de lila1 y revisarlo
 con el Operador.
 
-## 10. Por qué esto sirve más allá de las salas
+## 11. Implementado (2026-12-26)
+
+- Perfil lila: sesión `lila1-cgalpha` en el perfil `cgalpha` de Hermes
+  (session_id 20261226_014612_200808).
+- Documento fundacional: `study_constitutions.json` → `lila1__cgalpha`
+  (fuente: proyectos/cgalpha/lila1-constitucion.md).
+- Puente en el servidor (study_routes.py): `ask_lila(question, session_name)`
+  con la cola interna (un lock por sesión; salas distintas en paralelo) y, en
+  `/api/study/chat`, si la sala es `cgalpha` el asistente pregunta primero a
+  lila1 y traduce su respuesta. La respuesta lleva `lila` (bool) y
+  `lila_error`. Si lila1 falla, el asistente responde solo (nunca rompe el chat).
+- Herramientas de lila1: `file,web` (lectura). Nunca `terminal`.
+- Modelo: `KRK9_LILA_MODEL` (el arranque de pc1 exporta `subq`, porque el perfil
+  cgalpha apunta a OpenRouter y ernie `:free` ya no existe; el perfil quedó con
+  `baidu/ernie-5.5-flash-preview` como predeterminado).
+- Verificado: chat de la sala cgalpha → `lila: true` con fuentes
+  (AGENTS.md:35-36); dos peticiones simultáneas en la misma sala → ambas ok, sin
+  SESSION_NOT_OWNED; sala python → `lila: false` (no le toca).
+- `KRK9_LILA_ROOM`, `KRK9_LILA_PROFILE`, `KRK9_LILA_TIMEOUT` (240 s) ajustan.
+
+## 12. Por qué esto sirve más allá de las salas
 
 La misma lógica (experto con fuentes + traductor + algoritmo de comunicación
 entre agentes) no es solo crear harnesses desde cero: también sirve para

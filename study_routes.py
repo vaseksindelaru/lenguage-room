@@ -10,6 +10,7 @@
 import asyncio
 import html as html_lib
 import json
+import logging
 import os
 import pathlib
 import re
@@ -18,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import uuid
 from typing import Any, Dict, List, Optional
 
@@ -30,6 +32,74 @@ STUDY_STORE = pathlib.Path.home() / ".english-bot" / "study_rooms.json"
 # Documento fundacional de cada arquitecto (por sala y rama): texto aparte, no
 # dentro de la ficha de la sala, para no engordar cada /api/study/rooms.
 CONSTITUTION_STORE = pathlib.Path.home() / ".english-bot" / "study_constitutions.json"
+
+# --- lila1: el experto tecnico de cgAlpha de la sala cgalpha -------------------
+# Cada sala tiene su propia sesion de Hermes (lila1-<sala>) en el perfil cgalpha:
+# nunca una lila1 compartida, porque una sesion solo la usa un proceso a la vez.
+logger = logging.getLogger("study_routes")
+LILA_ROOM = os.environ.get("KRK9_LILA_ROOM", "cgalpha")
+LILA_PROFILE = os.environ.get("KRK9_LILA_PROFILE", "cgalpha")
+LILA_TIMEOUT = int(os.environ.get("KRK9_LILA_TIMEOUT", "240"))
+# modelo de lila1: por defecto el del perfil cgalpha; KRK9_LILA_MODEL lo cambia
+# (p. ej. "subq" cuando OpenRouter no tiene créditos)
+LILA_MODEL = os.environ.get("KRK9_LILA_MODEL", "")
+_lila_locks: Dict[str, threading.Lock] = {}
+_lila_locks_guard = threading.Lock()
+
+
+def ask_lila(question: str, session_name: str, timeout: int = LILA_TIMEOUT) -> Dict[str, Any]:
+    """Pregunta a lila1 (bloquea: el llamador lo corre en un hilo).
+
+    Cola interna: el lock de cada sesion hace que, si dos peticiones de la misma
+    sala llegan a la vez, se atiendan de una en una en vez de fallar con
+    SESSION_NOT_OWNED. Salas distintas tienen locks distintos y van en paralelo.
+    """
+    text = (question or "").strip()
+    if not text:
+        return {"ok": False, "error": "La pregunta para lila1 está vacía."}
+    with _lila_locks_guard:
+        lock = _lila_locks.setdefault(session_name, threading.Lock())
+    with lock:  # la cola: aquí se espera el turno de esta sala
+        workdir = pathlib.Path.home() / ".english-bot" / "lila_chat"
+        workdir.mkdir(parents=True, exist_ok=True)
+        qfile = workdir / f".query-{uuid.uuid4().hex[:8]}.txt"
+        qfile.write_text(text, encoding="utf-8")
+        try:
+            os.chmod(str(qfile), 0o600)
+        except OSError:
+            pass
+        hermes = os.environ.get("KRK9_HERMES_BIN", "hermes")
+        # Solo lectura: file (leer el repo y la wiki) y web. NUNCA terminal.
+        cmd = [hermes, "-p", LILA_PROFILE, "chat", "--query-file", str(qfile),
+               "--oneshot", "-Q", "-t", "file,web", "--source", "krk9",
+               "--continue", session_name, "--create-if-missing"]
+        if LILA_MODEL:
+            cmd += ["-m", LILA_MODEL]
+        t0 = time.time()
+        try:
+            proc = subprocess.run(cmd, cwd=str(workdir), capture_output=True,
+                                  text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": f"lila1 no respondió en {timeout} s."}
+        finally:
+            try:
+                qfile.unlink()
+            except OSError:
+                pass
+        out = (proc.stdout or "").strip()
+        err = (proc.stderr or "").strip()
+        session_id = ""
+        lines = out.splitlines()
+        if lines and lines[-1].startswith("session_id:"):
+            session_id = lines[-1].split(":", 1)[1].strip()
+            out = "\n".join(lines[:-1]).strip()
+        if proc.returncode != 0 and not out:
+            return {"ok": False, "error": (err or out or f"Hermes terminó con código {proc.returncode}")[:600],
+                    "latency_ms": int((time.time() - t0) * 1000)}
+        return {"ok": True, "reply": out, "session": session_name, "session_id": session_id,
+                "latency_ms": int((time.time() - t0) * 1000)}
+
+
 FILES_DIR = pathlib.Path.home() / ".english-bot" / "study_files"
 # vídeos de las lecciones descargados una vez (se sirven desde aquí con soporte de
 # rangos, así el reproductor puede saltar y no depende de YouTube)
@@ -937,6 +1007,33 @@ async def study_chat_handler(request):
             "«You said: », and then answer in the lines that follow.")})
     turns.append({"role": "user", "content": message})
 
+    # lila1: en la sala cgalpha el asistente responde apoyándose en lila1 (experto
+    # técnico de cgAlpha, sesión propia lila1-<sala> del perfil cgalpha). lila1
+    # responde con fuentes; el asistente lo traduce al lenguaje del alumno.
+    lila_used, lila_error = False, ""
+    if room and room.get("id") == LILA_ROOM:
+        try:
+            ctx_txt = ctx.strip()[:8000]
+            lila_q = (f"Pregunta del alumno (técnica): {message}\n\n"
+                      f"Contexto de la sala:\n{ctx_txt}\n\n"
+                      "Responde con fuentes (ruta:línea, capítulo, state.db, doc de NAF).")
+            lila_res = await asyncio.wait_for(
+                asyncio.to_thread(ask_lila, lila_q, f"lila1-{room['id']}"), timeout=LILA_TIMEOUT)
+            if lila_res.get("ok") and (lila_res.get("reply") or "").strip():
+                lila_used = True
+                turns.append({"role": "system", "content": (
+                    "Respuesta técnica del experto lila1 (tu fuente principal; cítala y "
+                    "tradúcela a un lenguaje sencillo para el alumno, sin contradecirla):\n"
+                    + lila_res["reply"][:6000])})
+            else:
+                lila_error = lila_res.get("error") or "lila1 no respondió"
+        except asyncio.TimeoutError:
+            lila_error = f"lila1 no respondió en {LILA_TIMEOUT} s"
+        except Exception as exc:  # noqa: BLE001
+            lila_error = f"lila1: {exc}"
+        if lila_error:
+            logger.warning("lila1 no disponible, responde el asistente solo: %s", lila_error)
+
     from llm_client import call_openrouter_meta
     try:
         res = await call_openrouter_meta(turns, max_tokens=1200)
@@ -965,6 +1062,7 @@ async def study_chat_handler(request):
         _save_room(room)
     return web.json_response({"ok": True, "reply": reply, "echo": echo, "provider": res.get("provider"),
                               "model": res.get("model"), "latency_ms": res.get("latency_ms"),
+                              "lila": lila_used, "lila_error": lila_error,
                               "section": section, "chat_id": chat["id"] if chat else "",
                               "chats": room.get("chats") if room else []})
 
