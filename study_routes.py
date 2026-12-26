@@ -40,9 +40,9 @@ logger = logging.getLogger("study_routes")
 LILA_ROOM = os.environ.get("KRK9_LILA_ROOM", "cgalpha")
 LILA_PROFILE = os.environ.get("KRK9_LILA_PROFILE", "cgalpha")
 LILA_TIMEOUT = int(os.environ.get("KRK9_LILA_TIMEOUT", "240"))
-# modelo de lila1: por defecto el del perfil cgalpha; KRK9_LILA_MODEL lo cambia
-# (p. ej. "subq" cuando OpenRouter no tiene créditos)
-LILA_MODEL = os.environ.get("KRK9_LILA_MODEL", "")
+# modelo de lila1: por defecto subq (el perfil cgalpha ya tiene subq-savant-1.4
+# como predeterminado); KRK9_LILA_MODEL="" lo deja al del perfil
+LILA_MODEL = os.environ.get("KRK9_LILA_MODEL", "subq")
 _lila_locks: Dict[str, threading.Lock] = {}
 _lila_locks_guard = threading.Lock()
 

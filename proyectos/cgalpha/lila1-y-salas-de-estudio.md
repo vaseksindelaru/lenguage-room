@@ -70,6 +70,18 @@ mucho no deje sin turno a las demás (turnos por sala, no una cola única FIFO).
 La traducción la hace el asistente de la sala, no lila1: así se ajusta a cada
 alumno sin tocar a lila1.
 
+## 4.1 La calidad de lila1 está en lo que consulta, no en su «personalidad»
+
+Un experto que cita se puede verificar; uno que improvisa no. Por eso:
+
+- lila1 responde con fuentes del repo cgalpha-transform (ruta:línea),
+  state.db y los documentos de NAF. No responde de memoria.
+- Toda respuesta termina con un reporte de fuentes: cada cita y qué afirma.
+- Si algo no está en las fuentes que puede leer, lo dice («esto no está en
+  AGENTS.md, no lo voy a inventar») en vez de rellenarlo.
+- El asistente de la sala cita a lila1 como su fuente principal y no la
+  contradice al traducir.
+
 ## 5. Documento fundacional de lila1
 
 Cada lila1 lleva su propio documento fundacional (como el arquitecto de las
@@ -130,9 +142,10 @@ con el Operador.
   lila1 y traduce su respuesta. La respuesta lleva `lila` (bool) y
   `lila_error`. Si lila1 falla, el asistente responde solo (nunca rompe el chat).
 - Herramientas de lila1: `file,web` (lectura). Nunca `terminal`.
-- Modelo: `KRK9_LILA_MODEL` (el arranque de pc1 exporta `subq`, porque el perfil
-  cgalpha apunta a OpenRouter y ernie `:free` ya no existe; el perfil quedó con
-  `baidu/ernie-5.5-flash-preview` como predeterminado).
+- Modelo: subq (subq-savant-1.4, proveedor custom) es el predeterminado del
+  perfil cgalpha y también el de lila1 (`KRK9_LILA_MODEL`, por defecto "subq";
+  vacío = el del perfil). Antes el perfil apuntaba a OpenRouter con
+  baidu/ernie-5.5-flash-preview:free, que ya no existe.
 - Verificado: chat de la sala cgalpha → `lila: true` con fuentes
   (AGENTS.md:35-36); dos peticiones simultáneas en la misma sala → ambas ok, sin
   SESSION_NOT_OWNED; sala python → `lila: false` (no le toca).
