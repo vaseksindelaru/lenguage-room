@@ -632,6 +632,17 @@
       </div>
     </div>
 
+    <!-- perfil del alumno y últimas dudas (fase 1): una franja pequeña que se abre a demanda -->
+    <div class="course" id="learnerBox">
+      <div class="course-head">
+        <button class="bar-btn" onclick="toggleLearner()"><span id="learnerCaret">⌄</span> 🎚 Perfil · <b id="learnerLevels">–</b></button>
+      </div>
+      <div class="course-body hidden" id="learnerBody">
+        <div class="course-text" id="learnerProfile"></div>
+        <ul class="steps" id="learnerDoubts"></ul>
+      </div>
+    </div>
+
     <!-- la página estudio-cgalpha, en su propia ventana con capítulo, secciones y controles -->
     <div class="page-panel hidden" id="pageBox">
       <div class="page-head">
@@ -3790,6 +3801,31 @@ window.addEventListener('DOMContentLoaded', () => {
     fit();
   }
 });
+// Perfil del alumno y diario de dudas: franja pequeña, se carga solo al abrirla.
+async function loadLearner() {
+  try {
+    const [p, d] = await Promise.all([
+      fetch('/api/study/profile').then(r => r.json()),
+      fetch('/api/study/doubts?limit=10').then(r => r.json()),
+    ]);
+    const subs = (p.profile && p.profile.subjects) || {};
+    const names = Object.entries(subs);
+    document.getElementById('learnerLevels').textContent =
+      names.map(([k, v]) => `${k} ${v.level}`).join(' · ') || 'sin datos';
+    document.getElementById('learnerProfile').innerHTML = names.map(([k, v]) => {
+      const temas = Object.entries(v.topics || {}).map(([t, x]) => `${esc(t)} ${esc(x.level)}`).join(', ');
+      return `<div><b>${esc(k)}</b>: ${esc(v.level)}` + (temas ? ` <span class="muted">(${temas})</span>` : '') + '</div>';
+    }).join('') || '<span class="muted">Aún no hay materias: el arquitecto las añade (a sugerencia de Lila, Jenny o AR49).</span>';
+    document.getElementById('learnerDoubts').innerHTML = ((d.doubts) || []).map(x =>
+      `<li><code>${esc(x.route || '')}</code> ${esc(x.question || '')}</li>`).join('');
+  } catch (e) { /* la página nunca depende de esto */ }
+}
+function toggleLearner() {
+  const b = document.getElementById('learnerBody');
+  const hidden = b.classList.toggle('hidden');
+  document.getElementById('learnerCaret').textContent = hidden ? '⌄' : '⌃';
+  if (!hidden) loadLearner();
+}
 loadData();
 </script>
 </body>

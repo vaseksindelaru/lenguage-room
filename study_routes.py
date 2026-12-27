@@ -692,6 +692,301 @@ def _guides_context() -> str:
     return "\n\n".join(out)
 
 
+# --- Perfil del alumno y diario de dudas (fase 1) -----------------------------
+# El perfil es uno solo por alumno, no por sala: las materias son temas y cada
+# materia o tema se añade más adelante por el arquitecto, a sugerencia de Lila,
+# Jenny o AR49 (p. ej. para cgalpha: los módulos suscritos al bus).
+# El diario es solo-añadir (jsonl) y guarda las dudas resueltas.
+PROFILE_STORE = pathlib.Path.home() / ".english-bot" / "study_profile.json"
+DOUBTS_STORE = pathlib.Path.home() / ".english-bot" / "study_doubts.jsonl"
+# Misma escala que aprender idiomas, para cualquier materia.
+LEVELS = ("A1", "A2", "B1", "B2", "C1", "C2")
+# Ruta de una duda: quién respondió y a quién consultó.
+#   /lila · /jenny · /ar49 (por sí solo) · /ar49/lila · /ar49/jenny (consultando)
+DOUBT_ROUTES = ("/lila", "/jenny", "/ar49", "/ar49/lila", "/ar49/jenny")
+
+_profile_lock = threading.Lock()
+
+
+def _profile() -> Dict[str, Any]:
+    """Perfil del alumno (nivel por materia y tema + historial de cambios)."""
+    try:
+        data = json.loads(PROFILE_STORE.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            data.setdefault("subjects", {})
+            data.setdefault("history", [])
+            return data
+    except (OSError, json.JSONDecodeError):
+        pass
+    return {"version": 1, "subjects": {}, "history": []}
+
+
+def _save_profile(data: Dict[str, Any]) -> None:
+    """Guarda el perfil con respaldo fechado del anterior (como las salas)."""
+    PROFILE_STORE.parent.mkdir(parents=True, exist_ok=True)
+    if PROFILE_STORE.exists():
+        stamp = time.strftime("%Y%m%dT%H%M%S")
+        shutil.copy2(PROFILE_STORE, PROFILE_STORE.with_name(PROFILE_STORE.name + f".bak-{stamp}"))
+    tmp = PROFILE_STORE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(PROFILE_STORE)
+
+
+def _level_change(data: Dict[str, Any], subject: str, topic: str, level: str,
+                  agent: str = "", note: str = "") -> Dict[str, Any]:
+    """Aplica un nivel A1..C2 a una materia (o a uno de sus temas) y lo apunta."""
+    level = (level or "").strip().upper()
+    if level not in LEVELS:
+        raise ValueError(f"nivel inválido: {level!r} (usa {'/'.join(LEVELS)})")
+    subj = (subject or "").strip().lower()
+    if not subj:
+        raise ValueError("materia requerida")
+    s = data["subjects"].setdefault(subj, {"level": "A1", "topics": {}})
+    s.setdefault("topics", {})
+    if topic and topic.strip():
+        t = s["topics"].setdefault(topic.strip().lower(), {"level": "A1", "times": 0})
+        t["level"] = level
+        t["times"] = int(t.get("times") or 0) + 1
+    else:
+        s["level"] = level
+    entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "agent": agent, "subject": subj,
+             "topic": (topic or "").strip().lower(), "level": level, "note": (note or "")[:300]}
+    data["history"].append(entry)
+    return entry
+
+
+def _append_doubt(entry: Dict[str, Any]) -> None:
+    DOUBTS_STORE.parent.mkdir(parents=True, exist_ok=True)
+    with DOUBTS_STORE.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def _doubts(limit: int = 20, subject: str = "") -> List[Dict[str, Any]]:
+    """Últimas dudas del diario, más recientes primero."""
+    out: List[Dict[str, Any]] = []
+    if not DOUBTS_STORE.exists():
+        return out
+    with DOUBTS_STORE.open(encoding="utf-8") as f:
+        for line in f:
+            try:
+                d = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if subject and d.get("subject") != subject:
+                continue
+            out.append(d)
+    return out[-max(1, limit):][::-1]
+
+
+def _learner_context() -> str:
+    """Nivel del alumno y sus últimas dudas resueltas: lo recibe cada asistente."""
+    data = _profile()
+    parts = []
+    subs = data.get("subjects") or {}
+    if subs:
+        lines = []
+        for name, s in subs.items():
+            temas = ", ".join(f"{t} {v.get('level', '')}" for t, v in (s.get("topics") or {}).items())
+            lines.append(f"- {name}: {s.get('level', 'A1')}" + (f" (temas: {temas})" if temas else ""))
+        parts.append("Nivel del alumno (escala A1–C2, adapta la dificultad a él):\n" + "\n".join(lines))
+    ds = _doubts(limit=8)
+    if ds:
+        parts.append("Últimas dudas resueltas (no las repitas; síguelas):\n" + "\n".join(
+            f"- [{d.get('subject', '')}] {d.get('question', '')[:160]}" for d in ds))
+    return "\n\n".join(parts)
+
+
+def _profile_summary() -> str:
+    """Materias y temas del perfil en una línea (lo lee el arquitecto)."""
+    subs = _profile().get("subjects") or {}
+    if not subs:
+        return "aún no hay materias"
+    parts = []
+    for name, s in subs.items():
+        temas = ", ".join((s.get("topics") or {}).keys())
+        parts.append(f"{name} {s.get('level', 'A1')}" + (f" [{temas}]" if temas else ""))
+    return "; ".join(parts)
+
+
+def _apply_subjects(items) -> List[Dict[str, str]]:
+    """Crea en el perfil las materias o temas que propone el arquitecto (A1 si son nuevos)."""
+    if not isinstance(items, list):
+        return []
+    done: List[Dict[str, str]] = []
+    with _profile_lock:
+        data = _profile()
+        for it in items[:10]:
+            if not isinstance(it, dict):
+                continue
+            subj = str(it.get("subject") or "").strip().lower()
+            topic = str(it.get("topic") or "").strip().lower()
+            if not subj:
+                continue
+            new_subj = subj not in data["subjects"]
+            s = data["subjects"].setdefault(subj, {"level": "A1", "topics": {}})
+            s.setdefault("topics", {})
+            new_topic = bool(topic) and topic not in s["topics"]
+            if topic:
+                s["topics"].setdefault(topic, {"level": "A1", "times": 0})
+            pair = {"subject": subj, "topic": topic,
+                    "created": "sí" if (new_subj or new_topic) else "ya estaba"}
+            if pair not in done:
+                done.append(pair)
+        if done:
+            _save_profile(data)
+    return done
+
+
+# Lo que el asistente puede anotar al final de su respuesta (bloques que el
+# servidor guarda y quita del texto visible).
+_ANNOTATE_HINT = (
+    "Anotación (opcional, al final de tu respuesta):\n"
+    "Si de verdad aclaraste una duda, añade UNA línea ```duda {json}``` con "
+    '{"question","answer","route","subject","topic"} (los cinco campos; route es OBLIGATORIA). '
+    'route: "/lila", "/jenny", "/ar49", "/ar49/lila" (AR49 consultó a Lila) o "/ar49/jenny" '
+    "(AR49 consultó a Jenny).\n"
+    "Si eres evaluador (Lila o Jenny) también puedes ajustar el nivel con ```perfil "
+    '{"subject","topic","level","note"}``` (nivel A1–C2).\n'
+    "No lo uses para charla normal: solo dudas resueltas y niveles cambiados."
+)
+
+_BLOCK_RE = re.compile(r"```(duda|perfil)\s*(\{.*?\})\s*```", re.DOTALL)
+
+
+def _take_blocks(text: str):
+    """Separa los bloques ```duda```/```perfil``` de la respuesta visible.
+
+    Devuelve (texto sin bloques, dudas, perfiles). Un bloque mal formado no
+    rompe la respuesta: se queda como texto.
+    """
+    doubts: List[Dict[str, Any]] = []
+    profiles: List[Dict[str, Any]] = []
+
+    def _repl(m):
+        raw = m.group(2)
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            return m.group(0)
+        if not isinstance(data, dict):
+            return m.group(0)
+        (doubts if m.group(1) == "duda" else profiles).append(data)
+        return ""
+
+    clean = _BLOCK_RE.sub(_repl, text)
+    return clean.strip(), doubts, profiles
+
+
+def _apply_blocks(doubts: List[Dict[str, Any]], profiles: List[Dict[str, Any]],
+                  room_name: str = "") -> Dict[str, Any]:
+    """Guarda lo que el asistente anotó: dudas resueltas y ajustes de nivel."""
+    saved: Dict[str, Any] = {"doubts": 0, "levels": 0, "errors": []}
+    for d in doubts:
+        route = (d.get("route") or "").strip()
+        if route not in DOUBT_ROUTES:
+            # El modelo a veces se deja la ruta: si dijo quién respondió, se usa eso.
+            agent = (d.get("agent") or "").strip().lower()
+            if agent in ("lila", "jenny", "ar49"):
+                route = "/" + agent
+        if route not in DOUBT_ROUTES:
+            saved["errors"].append(f"ruta inválida: {d.get('route')!r}")
+            logger.warning("duda descartada por ruta inválida: %s",
+                           json.dumps(d, ensure_ascii=False)[:300])
+            continue
+        _append_doubt({
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "room": room_name,
+            "agent": (d.get("agent") or route.strip("/").split("/")[0]).strip(),
+            "route": route,
+            "subject": (d.get("subject") or "").strip().lower(),
+            "topic": (d.get("topic") or "").strip().lower(),
+            "question": (d.get("question") or "").strip()[:500],
+            "answer": (d.get("answer") or "").strip()[:1000],
+            "resolved": True,
+        })
+        saved["doubts"] += 1
+    if profiles:
+        with _profile_lock:
+            data = _profile()
+            for p in profiles:
+                try:
+                    _level_change(data, p.get("subject", ""), p.get("topic", ""), p.get("level", ""),
+                                  (p.get("agent") or "").strip(), p.get("note", ""))
+                    saved["levels"] += 1
+                except ValueError as exc:
+                    saved["errors"].append(str(exc))
+            _save_profile(data)
+    return saved
+
+
+async def study_profile_handler(request):
+    """GET → perfil del alumno; POST {subject, topic?, level, agent?, note?} → ajusta nivel."""
+    if request.method == "GET":
+        return web.json_response({"ok": True, "profile": _profile(), "levels": list(LEVELS)})
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    with _profile_lock:
+        data = _profile()
+        try:
+            entry = _level_change(data, body.get("subject", ""), body.get("topic", ""),
+                                  body.get("level", ""), body.get("agent", ""), body.get("note", ""))
+        except ValueError as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+        _save_profile(data)
+    return web.json_response({"ok": True, "entry": entry, "profile": data})
+
+
+async def study_subjects_handler(request):
+    """POST {subject, topic?} → el arquitecto añade una materia o un tema.
+
+    Las materias se proponen más adelante (Lila, Jenny o AR49) y las añade el
+    arquitecto; aquí solo se crean con nivel A1 de partida.
+    """
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    subj = (body.get("subject") or "").strip().lower()
+    topic = (body.get("topic") or "").strip().lower()
+    if not subj:
+        return web.json_response({"ok": False, "error": "materia requerida"}, status=400)
+    with _profile_lock:
+        data = _profile()
+        s = data["subjects"].setdefault(subj, {"level": "A1", "topics": {}})
+        s.setdefault("topics", {})
+        if topic:
+            s["topics"].setdefault(topic, {"level": "A1", "times": 0})
+        _save_profile(data)
+    return web.json_response({"ok": True, "profile": data})
+
+
+async def study_doubts_handler(request):
+    """GET ?limit=&subject= → diario de dudas; POST {question, answer, route, ...} → anota una."""
+    if request.method == "GET":
+        q = request.query
+        try:
+            limit = int(q.get("limit") or 20)
+        except ValueError:
+            limit = 20
+        return web.json_response({"ok": True, "routes": list(DOUBT_ROUTES),
+                                  "doubts": _doubts(limit, (q.get("subject") or "").strip().lower())})
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    route = (body.get("route") or "").strip()
+    if route not in DOUBT_ROUTES:
+        return web.json_response({"ok": False, "error": f"ruta inválida: {route!r} (usa {' '.join(DOUBT_ROUTES)})"}, status=400)
+    if not (body.get("question") or "").strip():
+        return web.json_response({"ok": False, "error": "question requerida"}, status=400)
+    saved = _apply_blocks([{**body, "resolved": True}], [], body.get("room", ""))
+    if saved["errors"]:
+        return web.json_response({"ok": False, "error": "; ".join(saved["errors"])}, status=400)
+    return web.json_response({"ok": True, "saved": saved["doubts"]})
+
+
 async def study_video_handler(request):
     """GET /api/study/video/{name} → el vídeo de la lección (con rangos, para saltar).
 
@@ -1097,6 +1392,10 @@ async def study_chat_handler(request):
     # Las guías de los tres capítulos van siempre: el asistente de cualquier
     # sala responde del curso completo, no solo del capítulo abierto.
     ctx += _guides_context() + "\n\n"
+    # Perfil del alumno y últimas dudas resueltas (fase 1): cada asistente los recibe.
+    _learner = _learner_context()
+    if _learner:
+        ctx += _learner + "\n\n"
     if chapter:
         ctx += _python_context(chapter) + "\n\n"
     if len(ctx) > 60000:  # no llenar el prompt sin límite (3 guías + python.md entran)
@@ -1131,6 +1430,7 @@ async def study_chat_handler(request):
             "natural English (fix grammar, spelling and word order; keep its meaning). "
             "Reply with the corrected sentence only on the first line, prefixed with "
             "«You said: », and then answer in the lines that follow.")})
+    turns.append({"role": "system", "content": _ANNOTATE_HINT})
     turns.append({"role": "user", "content": message})
 
     # lila1: en la sala cgalpha el asistente responde apoyándose en lila1 (experto
@@ -1183,6 +1483,10 @@ async def study_chat_handler(request):
         return web.json_response({"ok": False, "error": res.get("error") or "sin respuesta"}, status=502)
 
     reply, echo = res["text"], ""
+    # Bloques ```duda```/```perfil``` que anotó el asistente: se guardan y se quitan del texto.
+    reply, _doubt_blocks, _profile_blocks = _take_blocks(reply)
+    _blocks_saved = _apply_blocks(_doubt_blocks, _profile_blocks, room["name"] if room else "")
+    raw_clean = reply
     if repeat:
         # La primera línea es la repetición corregida: se separa para mostrarla aparte.
         first, _, rest = reply.partition("\n")
@@ -1194,7 +1498,7 @@ async def study_chat_handler(request):
     if chat:
         import time as _t
         chat.setdefault("messages", []).append({"role": "user", "content": message})
-        chat["messages"].append({"role": "assistant", "content": res["text"]})
+        chat["messages"].append({"role": "assistant", "content": raw_clean})
         if chat.get("title") in ("", "Nueva conversación"):
             chat["title"] = (message.splitlines()[0] or "Conversación")[:60]
         chat["updated"] = int(_t.time())
@@ -1203,6 +1507,7 @@ async def study_chat_handler(request):
     return web.json_response({"ok": True, "reply": reply, "echo": echo, "provider": res.get("provider"),
                               "model": res.get("model"), "latency_ms": res.get("latency_ms"),
                               "lila": lila_used, "lila_error": lila_error,
+                              "blocks": _blocks_saved,
                               "cites_verified": len(lila_cites["verified"]),
                               "cites_unverified": len(lila_cites["unverified"]),
                               "section": section, "chat_id": chat["id"] if chat else "",
@@ -1534,6 +1839,11 @@ async def study_design_handler(request):
         "- lila1, experto de cgAlpha: en salas con rama cg corre en una sesión de Hermes con"
         " acceso a ficheros y responde con citas verificadas.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos."
+        f"\n\nPerfil del alumno (materias y temas, escala A1–C2): {_profile_summary()}\n"
+        "Si al diseñar ves que falta una materia o un tema (p. ej. para cgalpha, un módulo del "
+        "bus), propónlo añadiendo a la ficha la clave subjects: una lista de "
+        "[{\"subject\": \"...\", \"topic\": \"...\"}] (topic puede ir vacío). El servidor crea "
+        "en el perfil lo que no exista, con nivel A1; no repitas lo que ya está."
     )
     if constitution:
         system += "\n\n--- Documento fundacional de esta sala (CONSTITUCION.md) ---\n" + constitution
@@ -1554,6 +1864,7 @@ async def study_design_handler(request):
     room_m = re.search(r"SALA:\s*(.*)", text, re.S)
     say = (say_m.group(1) if say_m else text).strip()
     room, problem = None, None
+    subjects_added: List[Dict[str, str]] = []
     if room_m:
         raw = room_m.group(1).strip().strip("`")
         if raw.lower().startswith("null") or not raw:
@@ -1565,7 +1876,10 @@ async def study_design_handler(request):
                 prop, problem = None, "la ficha no era JSON válido"
             if prop is not None:
                 room, problem = _validate_draft(prop)
+                # materias o temas que propone el arquitecto: se validan aquí, no él
+                subjects_added = _apply_subjects(prop.get("subjects"))
     return web.json_response({"ok": True, "say": say, "room": room, "problem": problem,
+                              "subjects": subjects_added,
                               "provider": res.get("engine"), "model": res.get("session_name"),
                               "constitution": constitution,
                               "latency_ms": res.get("latency_ms")})
@@ -1930,6 +2244,11 @@ def register_study_routes(app):
     app.router.add_post("/api/study/rooms/{room_id}/prompt", study_room_prompt_handler)
     app.router.add_post("/api/study/rooms/{room_id}/branches", study_room_branch_handler)
     app.router.add_post("/api/study/chat", study_chat_handler)
+    app.router.add_get("/api/study/profile", study_profile_handler)
+    app.router.add_post("/api/study/profile", study_profile_handler)
+    app.router.add_post("/api/study/subjects", study_subjects_handler)
+    app.router.add_get("/api/study/doubts", study_doubts_handler)
+    app.router.add_post("/api/study/doubts", study_doubts_handler)
     app.router.add_post("/api/study/run", study_run_handler)
     app.router.add_post("/api/study/stt", study_stt_handler)
     app.router.add_post("/api/study/complete", study_complete_handler)
