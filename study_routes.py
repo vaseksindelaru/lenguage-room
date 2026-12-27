@@ -707,18 +707,25 @@ DOUBT_ROUTES = ("/lila", "/jenny", "/ar49", "/ar49/lila", "/ar49/jenny")
 
 _profile_lock = threading.Lock()
 
+# Reglas de puntuación: ajustables con el tiempo sin tocar código (POST /api/study/rules).
+DEFAULT_RULES = {"max_score": 5, "pass_score": 3, "up_streak": 3, "down_streak": 2}
+
 
 def _profile() -> Dict[str, Any]:
-    """Perfil del alumno (nivel por materia y tema + historial de cambios)."""
+    """Perfil del alumno (nivel por materia y tema, reglas de puntuación + historial)."""
+    data: Dict[str, Any] = {}
     try:
         data = json.loads(PROFILE_STORE.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            data.setdefault("subjects", {})
-            data.setdefault("history", [])
-            return data
     except (OSError, json.JSONDecodeError):
-        pass
-    return {"version": 1, "subjects": {}, "history": []}
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    data.setdefault("version", 1)
+    data.setdefault("subjects", {})
+    data.setdefault("history", [])
+    rules = data.get("rules") if isinstance(data.get("rules"), dict) else {}
+    data["rules"] = {**DEFAULT_RULES, **{k: v for k, v in rules.items() if k in DEFAULT_RULES}}
+    return data
 
 
 def _save_profile(data: Dict[str, Any]) -> None:
@@ -752,6 +759,72 @@ def _level_change(data: Dict[str, Any], subject: str, topic: str, level: str,
     entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "agent": agent, "subject": subj,
              "topic": (topic or "").strip().lower(), "level": level, "note": (note or "")[:300]}
     data["history"].append(entry)
+    return entry
+
+
+def _next_level(level: str, step: int) -> str:
+    """Nivel vecino en la escala A1..C2 (sin salirse)."""
+    try:
+        i = LEVELS.index(level)
+    except ValueError:
+        i = 0
+    return LEVELS[max(0, min(len(LEVELS) - 1, i + step))]
+
+
+def _score(data: Dict[str, Any], ev: Dict[str, Any], agent: str = "") -> Dict[str, Any]:
+    """Puntúa una respuesta y mueve el nivel con la racha (reglas del perfil).
+
+    El nivel no lo cambia el modelo: lo decide aquí la racha. Lanza ValueError si
+    la ruta, la materia o la puntuación no son válidas.
+    """
+    route = (ev.get("route") or "").strip()
+    if route not in DOUBT_ROUTES:
+        raise ValueError(f"ruta inválida: {route!r} (usa {' '.join(DOUBT_ROUTES)})")
+    subj = (ev.get("subject") or "").strip().lower()
+    if not subj:
+        raise ValueError("materia requerida")
+    topic = (ev.get("topic") or "").strip().lower()
+    rules = data["rules"]
+    max_score = int(rules["max_score"])
+    try:
+        score = int(ev.get("score"))
+    except (TypeError, ValueError):
+        raise ValueError("score debe ser un número entero")
+    if not 0 <= score <= max_score:
+        raise ValueError(f"score fuera de 0..{max_score}")
+    s = data["subjects"].setdefault(subj, {"level": "A1", "topics": {}})
+    s.setdefault("topics", {})
+    node = s["topics"].setdefault(topic, {"level": "A1", "times": 0}) if topic else s
+    node.setdefault("level", "A1")
+    sc = node.setdefault("scores", {"attempts": 0, "passes": 0, "fails": 0, "streak": 0})
+    passed = score >= int(rules["pass_score"])
+    sc["attempts"] = int(sc.get("attempts") or 0) + 1
+    key = "passes" if passed else "fails"
+    sc[key] = int(sc.get(key) or 0) + 1
+    streak = int(sc.get("streak") or 0)
+    streak = (max(streak, 0) + 1) if passed else (min(streak, 0) - 1)
+    sc["streak"] = streak
+    sc["last"] = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "score": score, "max": max_score,
+                  "route": route, "agent": agent, "note": (ev.get("note") or "")[:300]}
+    before = node["level"]
+    moved = ""
+    if passed and streak >= int(rules["up_streak"]):
+        node["level"], moved, sc["streak"] = _next_level(before, 1), "sube", 0
+    elif not passed and -streak >= int(rules["down_streak"]):
+        node["level"], moved, sc["streak"] = _next_level(before, -1), "baja", 0
+    entry = {"ts": sc["last"]["ts"], "agent": agent, "subject": subj, "topic": topic,
+             "score": score, "max": max_score, "route": route,
+             "level_before": before, "level_after": node["level"], "moved": moved}
+    data["history"].append(entry)
+    return entry
+
+
+def _apply_eval(ev: Dict[str, Any], agent: str = "") -> Dict[str, Any]:
+    """Puntúa con bloqueo del perfil y lo guarda (con respaldo)."""
+    with _profile_lock:
+        data = _profile()
+        entry = _score(data, ev, agent)
+        _save_profile(data)
     return entry
 
 
@@ -845,43 +918,41 @@ _ANNOTATE_HINT = (
     '{"question","answer","route","subject","topic"} (los cinco campos; route es OBLIGATORIA). '
     'route: "/lila", "/jenny", "/ar49", "/ar49/lila" (AR49 consultó a Lila) o "/ar49/jenny" '
     "(AR49 consultó a Jenny).\n"
-    "Si eres evaluador (Lila o Jenny) también puedes ajustar el nivel con ```perfil "
-    '{"subject","topic","level","note"}``` (nivel A1–C2).\n'
+    "Si eres evaluador (Lila, Jenny o AR49) también puedes ajustar el nivel con ```perfil "
+    '{"subject","topic","level","note"}``` (nivel A1–C2), y si puntúas una respuesta añade '
+    '```evalua {"subject","topic","score","max","route","note"}``` (score 0..max; route como en duda).\n'
     "No lo uses para charla normal: solo dudas resueltas y niveles cambiados."
 )
 
-_BLOCK_RE = re.compile(r"```(duda|perfil)\s*(\{.*?\})\s*```", re.DOTALL)
+_BLOCK_RE = re.compile(r"```(duda|perfil|evalua)\s*(\{.*?\})\s*```", re.DOTALL)
 
 
 def _take_blocks(text: str):
-    """Separa los bloques ```duda```/```perfil``` de la respuesta visible.
+    """Separa los bloques ```duda```/```perfil```/```evalua``` de la respuesta visible.
 
-    Devuelve (texto sin bloques, dudas, perfiles). Un bloque mal formado no
-    rompe la respuesta: se queda como texto.
+    Devuelve (texto sin bloques, {"duda": [...], "perfil": [...], "evalua": [...]}).
+    Un bloque mal formado no rompe la respuesta: se queda como texto.
     """
-    doubts: List[Dict[str, Any]] = []
-    profiles: List[Dict[str, Any]] = []
+    blocks: Dict[str, List[Dict[str, Any]]] = {"duda": [], "perfil": [], "evalua": []}
 
     def _repl(m):
-        raw = m.group(2)
         try:
-            data = json.loads(raw)
+            data = json.loads(m.group(2))
         except json.JSONDecodeError:
             return m.group(0)
         if not isinstance(data, dict):
             return m.group(0)
-        (doubts if m.group(1) == "duda" else profiles).append(data)
+        blocks[m.group(1)].append(data)
         return ""
 
     clean = _BLOCK_RE.sub(_repl, text)
-    return clean.strip(), doubts, profiles
+    return clean.strip(), blocks
 
 
-def _apply_blocks(doubts: List[Dict[str, Any]], profiles: List[Dict[str, Any]],
-                  room_name: str = "") -> Dict[str, Any]:
-    """Guarda lo que el asistente anotó: dudas resueltas y ajustes de nivel."""
-    saved: Dict[str, Any] = {"doubts": 0, "levels": 0, "errors": []}
-    for d in doubts:
+def _apply_blocks(blocks: Dict[str, List[Dict[str, Any]]], room_name: str = "") -> Dict[str, Any]:
+    """Guarda lo que el asistente anotó: dudas resueltas, niveles y puntuaciones."""
+    saved: Dict[str, Any] = {"doubts": 0, "levels": 0, "evals": 0, "errors": []}
+    for d in blocks.get("duda") or []:
         route = (d.get("route") or "").strip()
         if route not in DOUBT_ROUTES:
             # El modelo a veces se deja la ruta: si dijo quién respondió, se usa eso.
@@ -905,7 +976,8 @@ def _apply_blocks(doubts: List[Dict[str, Any]], profiles: List[Dict[str, Any]],
             "resolved": True,
         })
         saved["doubts"] += 1
-    if profiles:
+    profiles, evals = blocks.get("perfil") or [], blocks.get("evalua") or []
+    if profiles or evals:
         with _profile_lock:
             data = _profile()
             for p in profiles:
@@ -913,6 +985,12 @@ def _apply_blocks(doubts: List[Dict[str, Any]], profiles: List[Dict[str, Any]],
                     _level_change(data, p.get("subject", ""), p.get("topic", ""), p.get("level", ""),
                                   (p.get("agent") or "").strip(), p.get("note", ""))
                     saved["levels"] += 1
+                except ValueError as exc:
+                    saved["errors"].append(str(exc))
+            for ev in evals:
+                try:
+                    _score(data, ev, (ev.get("agent") or "").strip())
+                    saved["evals"] += 1
                 except ValueError as exc:
                     saved["errors"].append(str(exc))
             _save_profile(data)
@@ -981,10 +1059,45 @@ async def study_doubts_handler(request):
         return web.json_response({"ok": False, "error": f"ruta inválida: {route!r} (usa {' '.join(DOUBT_ROUTES)})"}, status=400)
     if not (body.get("question") or "").strip():
         return web.json_response({"ok": False, "error": "question requerida"}, status=400)
-    saved = _apply_blocks([{**body, "resolved": True}], [], body.get("room", ""))
+    saved = _apply_blocks({"duda": [body]}, body.get("room", ""))
     if saved["errors"]:
         return web.json_response({"ok": False, "error": "; ".join(saved["errors"])}, status=400)
     return web.json_response({"ok": True, "saved": saved["doubts"]})
+
+
+async def study_evaluate_handler(request):
+    """POST {subject, topic?, score, note?, route} → puntúa y mueve el nivel con la racha."""
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    try:
+        entry = _apply_eval(body, (body.get("agent") or "").strip())
+    except ValueError as exc:
+        return web.json_response({"ok": False, "error": str(exc)}, status=400)
+    return web.json_response({"ok": True, "entry": entry, "profile": _profile()})
+
+
+async def study_rules_handler(request):
+    """GET/POST de las reglas de puntuación (se ajustan con el tiempo, sin tocar código)."""
+    if request.method == "GET":
+        return web.json_response({"ok": True, "rules": _profile()["rules"]})
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    with _profile_lock:
+        data = _profile()
+        for k, v in body.items():
+            if k in DEFAULT_RULES and isinstance(v, int) and not isinstance(v, bool):
+                data["rules"][k] = v
+        r = data["rules"]
+        r["max_score"] = max(1, int(r["max_score"]))
+        r["pass_score"] = max(0, min(int(r["pass_score"]), int(r["max_score"])))
+        r["up_streak"] = max(1, int(r["up_streak"]))
+        r["down_streak"] = max(1, int(r["down_streak"]))
+        _save_profile(data)
+    return web.json_response({"ok": True, "rules": data["rules"]})
 
 
 async def study_video_handler(request):
@@ -1484,8 +1597,8 @@ async def study_chat_handler(request):
 
     reply, echo = res["text"], ""
     # Bloques ```duda```/```perfil``` que anotó el asistente: se guardan y se quitan del texto.
-    reply, _doubt_blocks, _profile_blocks = _take_blocks(reply)
-    _blocks_saved = _apply_blocks(_doubt_blocks, _profile_blocks, room["name"] if room else "")
+    reply, _blocks = _take_blocks(reply)
+    _blocks_saved = _apply_blocks(_blocks, room["name"] if room else "")
     raw_clean = reply
     if repeat:
         # La primera línea es la repetición corregida: se separa para mostrarla aparte.
@@ -2249,6 +2362,9 @@ def register_study_routes(app):
     app.router.add_post("/api/study/subjects", study_subjects_handler)
     app.router.add_get("/api/study/doubts", study_doubts_handler)
     app.router.add_post("/api/study/doubts", study_doubts_handler)
+    app.router.add_post("/api/study/evaluate", study_evaluate_handler)
+    app.router.add_get("/api/study/rules", study_rules_handler)
+    app.router.add_post("/api/study/rules", study_rules_handler)
     app.router.add_post("/api/study/run", study_run_handler)
     app.router.add_post("/api/study/stt", study_stt_handler)
     app.router.add_post("/api/study/complete", study_complete_handler)

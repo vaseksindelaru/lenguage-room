@@ -636,6 +636,7 @@
     <div class="course" id="learnerBox">
       <div class="course-head">
         <button class="bar-btn" onclick="toggleLearner()"><span id="learnerCaret">⌄</span> 🎚 Perfil · <b id="learnerLevels">–</b></button>
+        <button class="bar-btn" onclick="learnerExam()" title="Pide al evaluador un examen corto del tema y que puntúe">🎯 Evaluar</button>
       </div>
       <div class="course-body hidden" id="learnerBody">
         <div class="course-text" id="learnerProfile"></div>
@@ -3802,6 +3803,14 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 });
 // Perfil del alumno y diario de dudas: franja pequeña, se carga solo al abrirla.
+let _learnerSubs = [];
+function _scoreLine(x) {
+  const sc = x.scores || {};
+  if (!sc.attempts) return '';
+  const racha = sc.streak || 0;
+  const last = sc.last ? ` · última ${sc.last.score}/${sc.last.max}` : '';
+  return ` <span class="muted">racha ${racha > 0 ? '+' + racha : racha} · ${sc.passes || 0}/${sc.attempts}${last}</span>`;
+}
 async function loadLearner() {
   try {
     const [p, d] = await Promise.all([
@@ -3810,12 +3819,17 @@ async function loadLearner() {
     ]);
     const subs = (p.profile && p.profile.subjects) || {};
     const names = Object.entries(subs);
+    _learnerSubs = names.map(([k]) => k);
     document.getElementById('learnerLevels').textContent =
       names.map(([k, v]) => `${k} ${v.level}`).join(' · ') || 'sin datos';
-    document.getElementById('learnerProfile').innerHTML = names.map(([k, v]) => {
-      const temas = Object.entries(v.topics || {}).map(([t, x]) => `${esc(t)} ${esc(x.level)}`).join(', ');
-      return `<div><b>${esc(k)}</b>: ${esc(v.level)}` + (temas ? ` <span class="muted">(${temas})</span>` : '') + '</div>';
-    }).join('') || '<span class="muted">Aún no hay materias: el arquitecto las añade (a sugerencia de Lila, Jenny o AR49).</span>';
+    const rules = (p.profile && p.profile.rules) || {};
+    document.getElementById('learnerProfile').innerHTML = (names.map(([k, v]) => {
+      const temas = Object.entries(v.topics || {}).map(([t, x]) =>
+        `${esc(t)} ${esc(x.level)}${_scoreLine(x)}`).join('<br>');
+      return `<div><b>${esc(k)}</b>: ${esc(v.level)}${_scoreLine(v)}` +
+        (temas ? `<div class="muted" style="margin-left:1em">${temas}</div>` : '') + '</div>';
+    }).join('') || '<span class="muted">Aún no hay materias: el arquitecto las añade (a sugerencia de Lila, Jenny o AR49).</span>') +
+      (rules.max_score ? `<div class="muted">reglas: 0-${rules.max_score}, aprueba ${rules.pass_score}, +${rules.up_streak} sube / ${rules.down_streak} baja</div>` : '');
     document.getElementById('learnerDoubts').innerHTML = ((d.doubts) || []).map(x =>
       `<li><code>${esc(x.route || '')}</code> ${esc(x.question || '')}</li>`).join('');
   } catch (e) { /* la página nunca depende de esto */ }
@@ -3825,6 +3839,12 @@ function toggleLearner() {
   const hidden = b.classList.toggle('hidden');
   document.getElementById('learnerCaret').textContent = hidden ? '⌄' : '⌃';
   if (!hidden) loadLearner();
+}
+function learnerExam() {
+  const inp = document.getElementById('chatInput');
+  const subj = _learnerSubs[0] || 'mi materia actual';
+  inp.value = `Examíname: 3 preguntas cortas sobre ${subj}, según mi nivel. Puntúa cada respuesta con tu bloque evalua.`;
+  inp.focus();
 }
 loadData();
 </script>
