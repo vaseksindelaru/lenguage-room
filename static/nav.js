@@ -17,7 +17,7 @@
         ],
         [
             { id: 'projects',   label: '📁 Proyectos',  href: '/projects' },
-            { id: 'study',      label: '📖 Sala de estudio', href: '/studying-room' },
+            { id: 'study',      label: '🎓 Cage Classrooms', href: '/studying-room?home=1' },
             { id: 'ideas',      label: '💡 Ideas',      href: '/ideas' },
             { id: 'charts',     label: '📈 Charts',     href: '/charts' },
         ],

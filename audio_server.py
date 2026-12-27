@@ -45,6 +45,15 @@ VOICE_WEBHOOK_URL = load_voice_webhook_url()
 
 logger = logging.getLogger("audio-server")
 
+# Registro de accesos (aiohttp.access) a un fichero: así se ven las peticiones
+# reales del navegador (p. ej. un bucle de recarga) sin llenar la terminal.
+_access = logging.getLogger("aiohttp.access")
+if not _access.handlers:
+    _access.setLevel(logging.INFO)
+    _fh = logging.FileHandler(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".pids", "access.log"))
+    _fh.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+    _access.addHandler(_fh)
+
 async def websocket_handler(request):
     """WebSocket endpoint for browser audio playback."""
     ws = web.WebSocketResponse()

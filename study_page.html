@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="/static/codemirror/codemirror.min.css">
 <link rel="stylesheet" href="/static/codemirror/addon/hint/show-hint.min.css">
 <link rel="stylesheet" href="/static/codemirror/addon/dialog/dialog.min.css">
-<title>📖 Sala de estudio · KRK-9</title>
+<title>🎓 Cage Classrooms · KRK-9</title>
 <style>
   :root { --bg:#10131a; --panel:#171b25; --panel2:#1d2230; --line:#2a3142; --txt:#e8ecf4; --dim:#94a0b8;
           --blue:#5865f2; --blue2:#4752c4; --yellow:#ffc83d; --green:#3ba55d; --red:#e5544b; }
@@ -44,6 +44,7 @@
   .room-card .prog { color:var(--dim); font-size:.78rem; }
   .room-name { font-weight:700; margin-top:6px; }
   .room-spec { color:var(--dim); font-size:.76rem; font-family:ui-monospace, Consolas, monospace; margin-top:3px; }
+  .room-sub { color:var(--txt); font-size:.8rem; opacity:.85; margin-top:2px; }
   .room-tag { display:inline-block; margin-top:7px; font-size:.7rem; color:var(--dim);
               border:1px solid var(--line); border-radius:999px; padding:1px 8px; }
   .home-hint { color:var(--dim); margin:16px 0; }
@@ -584,7 +585,7 @@
   <div id="homeView">
     <header class="top">
       <div>
-        <h1>📖 Sala de estudio</h1>
+        <h1>🎓 Cage Classrooms</h1>
         <p>Estudiar cgAlpha y Python con el asistente, sin salir de KRK-9.</p>
       </div>
       <a class="new-room" href="/studying-room/new"><span class="spark">✨</span> Crear sala</a>
@@ -836,9 +837,9 @@
 <script src="/static/codemirror/addon/selection/active-line.min.js"></script>
 <script>
 const KIND = {
-  cg:     {icon: '📚', label: 'cgAlpha'},
+  cg:     {icon: '🧠', label: 'cgAlpha'},
   py:     {icon: '🐍', label: 'Python'},
-  custom: {icon: '✎', label: 'Apuntes'},
+  custom: {icon: '🧩', label: 'Apuntes'},
   sandbox:{icon: '🧪', label: 'Sandbox'},
 };
 
@@ -1209,17 +1210,19 @@ async function loadData() {
     try { PROMPT_DEFAULT = (await (await fetch('/api/study/prompt')).json()).prompt || ''; }
     catch (e) { PROMPT_DEFAULT = ''; }
   }
-  renderHome();
   const params = new URLSearchParams(location.search);
   const id = params.get('room');
-  if (id) { openRoom(id); return; }
+  if (id) { renderHome(); openRoom(id); return; }
   // Vuelve donde lo dejaste: la última sala abierta (salvo si se pidió el inicio con ?home=1).
+  // Se comprueba ANTES de pintar la rejilla: si no, el inicio parpadea y salta de golpe.
   if (!params.get('home')) {
     const last = lastSession();
     if (last && last.room) {
       location.replace('/studying-room?room=' + encodeURIComponent(last.room) + '&b=' + (last.branch || 0) + (WIN_MODE ? '&win=' + WIN_MODE : '') + (WIN_PERSIST ? '&persist=1' : ''));
+      return;
     }
   }
+  renderHome();
 }
 
 // Lo último que se tenía abierto, para devolver al usuario exactamente ahí.
@@ -1247,12 +1250,13 @@ function saveSession(branch) {
 function renderHome() {
   const grid = document.getElementById('roomsGrid');
   grid.innerHTML = S.rooms.map(r => {
-    const icons = (r.kinds || []).map(k => (KIND[k] || {}).icon || '📚').join(' ');
+    const icons = r.icon || '🐤';
     const prog = r.steps ? `<span class="prog">${r.done}/${r.steps}</span>` : '';
     const chats = r.chats ? `<span class="room-tag">💬 ${r.chats}</span>` : '';
     return `<a class="room-card" href="${roomUrl(r.id)}">
       <div class="room-card-top"><span>${icons}</span>${prog}${chats}</div>
       <div class="room-name">${esc(r.name)}</div>
+      ${r.subtitle ? `<div class="room-sub">${esc(r.subtitle)}</div>` : ''}
       <div class="room-spec">${esc(r.specialty || '')}</div>
       ${r.builtin ? '<span class="room-tag">básica</span>' : ''}
     </a>`;
@@ -1429,7 +1433,14 @@ async function openRoom(id) {
     const j = await (await fetch('/api/study/rooms/' + encodeURIComponent(id))).json();
     if (j.ok) room = j.room;
   } catch (e) { room = null; }
-  if (!room) { location.href = '/studying-room'; return; }
+  if (!room) {
+    // La sala guardada ya no existe (se borró o se movió): se olvida antes de
+    // volver al inicio. Si no, loadData vuelve a redirigir a ella y la página
+    // entra en un bucle de parpadeo entre el inicio y la sala desaparecida.
+    try { winStore().removeItem('krk9_study_session'); } catch (e) {}
+    location.href = '/studying-room?home=1';
+    return;
+  }
   S.room = room;
   S.branch = 0;
   S.chapter = null;
@@ -1441,7 +1452,7 @@ async function openRoom(id) {
   S.history = S.chats[id];
   document.getElementById('homeView').classList.add('hidden');
   document.getElementById('roomView').classList.remove('hidden');
-  document.title = room.name + ' · Sala de estudio · KRK-9';
+  document.title = room.name + ' · Cage Classrooms · KRK-9';
   renderCrumb(room);
   renderCourse(room);
   loadVideo(room);
@@ -1466,9 +1477,9 @@ async function openRoom(id) {
 function renderCrumb(room) {
   const opts = S.rooms.map(r => `<option value="${esc(r.id)}" ${r.id === room.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
   document.getElementById('crumb').innerHTML =
-    `<a href="/studying-room?home=1${WIN_MODE ? '&win=' + WIN_MODE : ''}${WIN_PERSIST ? '&persist=1' : ''}">← Sala de estudio</a>
+    `<a href="/studying-room?home=1${WIN_MODE ? '&win=' + WIN_MODE : ''}${WIN_PERSIST ? '&persist=1' : ''}">← Cage Classrooms</a>
      <span class="sep">/</span>
-     <strong>${esc(room.name)}</strong>
+     <strong>${esc(room.icon || '🐤')} ${esc(room.name)}</strong>
      <span class="spec">${esc(room.specialty || '')}</span>
      <span class="room-tools">
        <select onchange="if(this.value) location.href=roomUrl(this.value)">
@@ -1482,7 +1493,7 @@ const VIEW_PARTS = [
   {key: 'course', icon: '🗺', label: 'Curso'},
   {key: 'page', icon: '📖', label: 'Página'},
   {key: 'video', icon: '🎬', label: 'Vídeo'},
-  {key: 'terminal', icon: '🐍', label: 'Terminal'},
+  {key: 'terminal', icon: '⌨️', label: 'Terminal'},
   {key: 'chat', icon: '💬', label: 'Asistente'},
   {key: 'progress', icon: '📈', label: 'Progreso'},
 ];
@@ -3265,12 +3276,24 @@ function speakBtn(text, label) {
 }
 
 let SPEAK_AUDIO = null;
+// Lo que suena ahora y su origen: el barge-in (hablar encima) lo corta.
+let SPEAK_NOW = null;   // {audio, onStop}
+
+function stopSpeaking() {
+  if (SPEAK_AUDIO) {
+    try { SPEAK_AUDIO.pause(); } catch (e) {}
+    SPEAK_AUDIO = null;
+  }
+  if (SPEAK_NOW && SPEAK_NOW.onStop) { try { SPEAK_NOW.onStop(); } catch (e) {} }
+  SPEAK_NOW = null;
+}
 
 async function speak(text, btn) {
-  if (SPEAK_AUDIO) { SPEAK_AUDIO.pause(); SPEAK_AUDIO = null; }
+  stopSpeaking();
   const old = btn.textContent;
   btn.textContent = '⏳…';
   btn.disabled = true;
+  const restore = () => { btn.textContent = old; btn.disabled = false; btn.onclick = () => speak(text, btn); };
   try {
     const r = await fetch('/api/study/tts', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({text, rate: winStore().getItem('krk9_tts_rate') || '+0%'})});
@@ -3282,16 +3305,79 @@ async function speak(text, btn) {
     }
     const blob = await r.blob();
     SPEAK_AUDIO = new Audio(URL.createObjectURL(blob));
-    SPEAK_AUDIO.onended = () => { btn.textContent = old; btn.disabled = false; };
-    SPEAK_AUDIO.onerror = () => { btn.textContent = old; btn.disabled = false; };
+    SPEAK_AUDIO.onended = restore;
+    SPEAK_AUDIO.onerror = restore;
+    SPEAK_NOW = {audio: SPEAK_AUDIO, onStop: restore};
     await SPEAK_AUDIO.play();
     btn.textContent = '⏹ Stop';
     btn.disabled = false;
-    btn.onclick = () => { SPEAK_AUDIO && SPEAK_AUDIO.pause(); SPEAK_AUDIO = null; btn.textContent = old; btn.onclick = () => speak(text, btn); };
+    btn.onclick = () => { stopSpeaking(); restore(); };
   } catch (e) {
     btn.textContent = old;
     btn.disabled = false;
   }
+}
+
+// ─── Lectura por frases (streaming) ─────────────────────────────
+// El servidor sintetiza frase a frase y las manda por el mismo flujo; aquí se
+// encolan y suenan en orden, así la primera frase se oye sin esperar a todas.
+let SPEAK_QUEUE = null;   // {audio, queue, busy, stopped}
+
+function speakStream(text, btn) {
+  stopSpeaking();
+  const old = btn.textContent;
+  const state = SPEAK_QUEUE = {queue: [], busy: false, stopped: false, audio: null};
+  const restore = () => { if (btn.__spk === state) { btn.textContent = old; btn.disabled = false; btn.onclick = () => speakStream(text, btn); } };
+  const playNext = async () => {
+    if (state.busy || state.stopped) return;
+    const next = state.queue.shift();
+    if (!next) { if (state.done) { restore(); SPEAK_QUEUE = null; } return; }
+    state.busy = true;
+    const a = new Audio(URL.createObjectURL(next));
+    state.audio = a;
+    SPEAK_AUDIO = a;
+    a.onended = a.onerror = () => { state.busy = false; playNext(); };
+    try { await a.play(); } catch (e) { state.busy = false; }
+  };
+  const feed = (blob) => { state.queue.push(blob); playNext(); };
+  btn.__spk = state;
+  btn.textContent = '⏳…';
+  btn.disabled = true;
+  fetch('/api/study/tts', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({text, stream: true, rate: winStore().getItem('krk9_tts_rate') || '+0%'})})
+    .then(async r => {
+      if (!r.ok || !r.body) { restore(); return; }
+      // NDJSON: una línea por frase ya sintetizada {i, b64}; la última {done}.
+      const reader = r.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const {value, done} = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, {stream: true});
+        let nl;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+          if (!line) continue;
+          try {
+            const j = JSON.parse(line);
+            if (j.b64) {
+              const bin = atob(j.b64);
+              const bytes = new Uint8Array(bin.length);
+              for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+              feed(new Blob([bytes], {type:'audio/mpeg'}));
+            }
+          } catch (e) {}
+        }
+      }
+      state.done = true;
+      if (!state.busy && !state.queue.length) { restore(); SPEAK_QUEUE = null; }
+    })
+    .catch(() => restore());
+  SPEAK_NOW = {audio: null, onStop: restore};
+  btn.textContent = '⏹ Stop';
+  btn.disabled = false;
+  btn.onclick = () => { stopSpeaking(); if (SPEAK_QUEUE) SPEAK_QUEUE.stopped = true; restore(); };
 }
 
 function listenLesson(btn) {
@@ -3414,7 +3500,7 @@ function askAboutCode(i) {
 }
 
 async function sendChat(ev) {
-  ev.preventDefault();
+  if (ev) ev.preventDefault();
   const input = document.getElementById('chatInput');
   const text = input.value.trim();
   if (!text) return;
@@ -3460,6 +3546,17 @@ async function sendChat(ev) {
       const m = document.createElement('span'); m.className='meta';
       m.textContent = [j.provider, j.model, j.latency_ms ? j.latency_ms + ' ms' : ''].filter(Boolean).join(' · ');
       pending.appendChild(m);
+      if (j.lila) {
+        // Reporte de fuentes de lila1: cuántas citas se comprobaron contra el repo.
+        const l = document.createElement('span'); l.className='meta';
+        l.textContent = '🏛 lila · fuentes: ' + (j.cites_verified || 0) + ' verificadas'
+          + (j.cites_unverified ? ' · ' + j.cites_unverified + ' sin verificar' : '');
+        pending.appendChild(l);
+      } else if (j.lila_error) {
+        const l = document.createElement('span'); l.className='meta';
+        l.textContent = '🏛 lila no disponible: ' + j.lila_error;
+        pending.appendChild(l);
+      }
       pending.appendChild(speakBtn(j.reply));
       if (chat) {
         chat.messages.push({role:'assistant', content:j.reply});
@@ -3470,7 +3567,7 @@ async function sendChat(ev) {
         renderChatList();
         studyBroadcastChat();   // la otra ventana ve el par pregunta/respuesta al momento
       }
-      if (S.room.voice) speak(j.reply, pending.querySelector('.speak'));
+      if (S.room.voice) speakStream(j.reply, pending.querySelector('.speak'));
     } else {
       pending.className = 'msg err';
       pending.textContent = 'Error: ' + (j.error || 'desconocido');
@@ -3538,6 +3635,7 @@ async function startMic(btn, input) {
     recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     recorder.onstop = async () => {
       stream.getTracks().forEach(t => t.stop());
+      if (MIC && MIC.meter) MIC.meter.close();
       btn.classList.remove('rec');
       const blob = new Blob(chunks, {type: (mime || 'audio/webm').split(';')[0]});
       if (!blob.size) return;
@@ -3557,6 +3655,11 @@ async function startMic(btn, input) {
         } else if (j.error) {
           addMsg('err', 'No se entendió el audio: ' + j.error);
         }
+        // Terminado el dictado, se envía solo (es lo que se espera al hablar).
+        if (btn.dataset.autosend === '1' && input.value.trim()) {
+          delete btn.dataset.autosend;
+          if (input.id === 'chatInput') sendChat(); else if (input.id === 'archInput') archSend();
+        }
       } catch (e) {
         addMsg('err', 'No se pudo transcribir: el servidor no responde.');
       } finally {
@@ -3567,6 +3670,18 @@ async function startMic(btn, input) {
     };
     recorder.start();
     MIC = {recorder, stop: () => recorder.state === 'recording' && recorder.stop()};
+    // Endpointing: al dejar de hablar se para la grabación sola (como el Voice
+    // Chat de Hermes). El umbral se calibra con el ruido de la sala en silencio,
+    // no con un valor fijo: silencio = 600 ms; si el texto parece a medias,
+    // espera hasta 1400 ms.
+    if (winStore().getItem('krk9_mic_autostop') !== '0') {
+      // Sin transcripción en vivo, lo que hay en el campo es la mejor pista de
+      // por dónde va la frase (decide entre el silencio corto y el largo).
+      MIC_LAST_TEXT = input.value || '';
+      micEndpointing(stream, recorder);
+    }
+    // En salas con voz activa, terminar de hablar envía el mensaje solo.
+    if (input.id === 'chatInput' && S.room && S.room.voice) btn.dataset.autosend = '1';
     btn.classList.add('rec');
     btn.title = 'Grabando… pulsa otra vez para parar y transcribir';
   } catch (e) {
@@ -3574,6 +3689,80 @@ async function startMic(btn, input) {
     MIC = null;
   }
 }
+
+// ─── Endpointing del micrófono ──────────────────────────────────
+// Mismo criterio que el Voice Chat de Hermes (voice-endpointing.ts): una frase
+// terminada termina en 600 ms de silencio; una que se queda a medias
+// ("and…", "um…", "the…") espera hasta 1400 ms. El "silencio" no es RMS cero:
+// se mide el suelo de ruido durante 400 ms y se habla cuando el nivel lo supera.
+const MIC_ENDPOINT_MS = 600;
+const MIC_ENDPOINT_MAX_MS = 1400;
+const MIC_TRAILING_INCOMPLETE = new Set(['a','about','actually','after','ah','an','and','as','at','because','before','but','by','cause','er','erm','for','from','hmm','if','in','into','is','like','mm','my','of','on','or','our','so','than','that','the','their','then','to','uh','um','unless','until','was','what','when','where','which','while','with','your']);
+const MIC_COMPLETE_OPENERS = new Set(['are','call','can','check','could','did','do','does','find','give','how','is','open','play','read','remind','search','send','set','should','show','start','tell','turn','was','what','when','where','which','who','why','will','would']);
+
+function micUtteranceShape(text) {
+  const t = (text || '').trim();
+  if (!t) return 'incomplete';
+  if (/[,;:\-–—…]$/.test(t)) return 'incomplete';
+  const ws = t.toLowerCase().replace(/[’']s\b/g, '').split(/[^\p{L}\p{N}']+/u).filter(Boolean);
+  if (!ws.length) return 'incomplete';
+  if (MIC_TRAILING_INCOMPLETE.has(ws[ws.length - 1])) return 'incomplete';
+  return /[.!?。！？]["'”’)\]]*$/u.test(t) || MIC_COMPLETE_OPENERS.has(ws[0]) ? 'complete' : 'incomplete';
+}
+
+// Lo último que entendió whisper de la grabación en curso: decide el umbral.
+let MIC_LAST_TEXT = '';
+
+function micEndpointing(stream, recorder) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = ctx.createMediaStreamSource(stream);
+    const an = ctx.createAnalyser();
+    an.fftSize = 2048;
+    src.connect(an);
+    const buf = new Float32Array(an.fftSize);
+    const floorSamples = [];
+    let noise = 0, calmSince = 0, lastLoud = performance.now(), started = performance.now();
+    // Barge-in (la lógica del _BargeDetector de Hermes): si el asistente está
+    // hablando y el alumno habla encima, se corta la voz; mientras suena, el
+    // umbral no cuenta el altavoz como voz del alumno (gracia de 500 ms).
+    let sustained = 0, barged = false;
+    const timer = setInterval(() => {
+      if (recorder.state !== 'recording') { clearInterval(timer); ctx.close(); return; }
+      an.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const rms = Math.sqrt(sum / buf.length);
+      const now = performance.now();
+      // primer 400 ms: solo se aprende el ruido de fondo
+      if (now - started < 400) {
+        floorSamples.push(rms);
+        noise = Math.max(0.0015, (floorSamples.reduce((s, v) => s + v, 0) / floorSamples.length) * 3);
+        return;
+      }
+      if (!barged && SPEAK_NOW) {
+        sustained = rms > noise ? sustained + 1 : 0;
+        if (sustained >= 4) { barged = true; stopSpeaking(); }   // habló encima: se calla
+        else { lastLoud = now; calmSince = 0; return; }          // mientras suena, no se cierra el turno
+      }
+      if (rms > noise) { lastLoud = now; calmSince = 0; return; }
+      if (!calmSince) calmSince = now;
+      // Sin texto conocido aún no hay frase que juzgar: se es más prudente
+      // (2200 ms) para no cortar a quien piensa a mitad de la frase.
+      const shape = micUtteranceShape(MIC_LAST_TEXT);
+      const hold = shape === 'complete' ? MIC_ENDPOINT_MS
+                 : ((MIC_LAST_TEXT || '').trim() ? MIC_ENDPOINT_MAX_MS : 2200);
+      if (now - started >= 800 && now - calmSince >= hold && now - lastLoud >= hold) {
+        clearInterval(timer);
+        ctx.close();
+        if (recorder.stop) recorder.stop();   // el MediaRecorder real (o el de prueba)
+        if (MIC && MIC.stop) MIC.stop();
+      }
+    }, 100);
+    if (MIC) MIC.meter = {close: () => { clearInterval(timer); try { ctx.close(); } catch (e) {} }};
+  } catch (e) { /* sin endpointing: el botón sigue parando a mano */ }
+}
+
 // El campo crece con el texto: así se revisa el mensaje entero antes de enviarlo.
 (function autoGrowChatInput() {
   const ta = document.getElementById('chatInput');

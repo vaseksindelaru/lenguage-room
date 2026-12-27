@@ -118,8 +118,19 @@ def ask_hermes_session(text: str, session_name: str, timeout: int = TIMEOUT) -> 
     try:
         proc = subprocess.run(cmd, cwd=str(WORKDIR), capture_output=True,
                               text=True, timeout=timeout)
-        out = (proc.stdout or "").strip()
         err = (proc.stderr or "").strip()
+        if proc.returncode != 0 and "creation overrides are unsupported on resume" in err:
+            # La sesión ya existía: al reanudar Hermes no deja cambiar -t ni el
+            # modelo (la sesión conserva los suyos). Se reintenta sin esos flags.
+            retry = list(cmd)
+            for flag in ("-t", "-m"):
+                if flag in retry:
+                    i = retry.index(flag)
+                    del retry[i:i + 2]
+            proc = subprocess.run(retry, cwd=str(WORKDIR), capture_output=True,
+                                  text=True, timeout=timeout)
+            err = (proc.stderr or "").strip()
+        out = (proc.stdout or "").strip()
         session_id = ""
         lines = out.splitlines()
         if lines and lines[-1].startswith("session_id:"):

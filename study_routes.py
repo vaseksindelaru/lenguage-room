@@ -8,6 +8,8 @@
 """
 
 import asyncio
+import base64
+import hashlib
 import html as html_lib
 import json
 import logging
@@ -46,6 +48,80 @@ LILA_MODEL = os.environ.get("KRK9_LILA_MODEL", "subq")
 _lila_locks: Dict[str, threading.Lock] = {}
 _lila_locks_guard = threading.Lock()
 
+# ledger de lila1: una linea JSONL por consulta (como `hermes receipts`), para
+# poder auditar que respondio, con que modelo, cuanto tardo y cuantas fuentes
+# cito y cuantas se pudieron verificar en el repo.
+LILA_LEDGER = pathlib.Path.home() / ".english-bot" / "lila_chat" / "ledger.jsonl"
+_FUENTE_RE = re.compile(
+    r"(?P<path>(?:~|\.{0,2}/)?[\w./-]+\.(?:py|md|json|jsonl|html|js|ts|tsx|yaml|yml|txt|css|sh|sql|toml|cfg|ini))"
+    r"(?::(?P<line>\d+)(?:-(?P<end>\d+))?)?")
+
+
+def _lila_ledger(entry: Dict[str, Any]) -> None:
+    """Añade una linea al ledger de lila1 (nunca rompe la respuesta)."""
+    try:
+        LILA_LEDGER.parent.mkdir(parents=True, exist_ok=True)
+        with LILA_LEDGER.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError as exc:
+        logger.warning("No se pudo escribir el ledger de lila1: %s", exc)
+
+
+def _lila_roots() -> List[pathlib.Path]:
+    """Dónde puede citar lila1: su repo y la wiki que comparte con KRK-9."""
+    roots = [pathlib.Path(__file__).resolve().parent]
+    wiki = pathlib.Path(os.environ.get("KRK9_WIKI_ROOT", str(pathlib.Path.home() / "wiki-llm")))
+    if wiki.is_dir():
+        roots.append(wiki)
+    return roots
+
+
+def verify_citations(reply: str) -> Dict[str, List[Dict[str, Any]]]:
+    """Comprueba las fuentes citadas por lila1 (ruta:linea) contra el disco.
+
+    Devuelve {verified, unverified}: cada una con path, line, end y reason.
+    Solo verifica rutas que existen bajo el repo de KRK-9 o la wiki; una cita
+    a un archivo inexistente o a una linea fuera de rango queda sin verificar.
+    Es lo que hace verificable a un experto que cita (el recibo de Hermes).
+    """
+    roots = _lila_roots()
+    verified: List[Dict[str, Any]] = []
+    unverified: List[Dict[str, Any]] = []
+    seen = set()
+    for m in _FUENTE_RE.finditer(reply or ""):
+        raw = m.group("path")
+        key = (raw, m.group("line"), m.group("end"))
+        if key in seen:
+            continue
+        seen.add(key)
+        path = pathlib.Path(os.path.expanduser(raw))
+        if not path.is_absolute():
+            path = next((r / raw for r in roots if (r / raw).exists()), roots[0] / raw)
+        item = {"path": raw, "line": int(m.group("line") or 0),
+                "end": int(m.group("end") or m.group("line") or 0), "reason": ""}
+        try:
+            real = path.resolve()
+            inside = any(real == r.resolve() or r.resolve() in real.parents for r in roots)
+            if not inside:
+                item["reason"] = "fuera del repo"
+                unverified.append(item)
+            elif not real.is_file():
+                item["reason"] = "no existe"
+                unverified.append(item)
+            elif item["line"]:
+                total = sum(1 for _ in real.open("rb"))
+                if item["end"] > total:
+                    item["reason"] = f"línea {item['end']} > {total}"
+                    unverified.append(item)
+                else:
+                    verified.append(item)
+            else:
+                verified.append(item)
+        except OSError as exc:
+            item["reason"] = str(exc)[:80]
+            unverified.append(item)
+    return {"verified": verified, "unverified": unverified}
+
 
 def ask_lila(question: str, session_name: str, timeout: int = LILA_TIMEOUT) -> Dict[str, Any]:
     """Pregunta a lila1 (bloquea: el llamador lo corre en un hilo).
@@ -70,16 +146,24 @@ def ask_lila(question: str, session_name: str, timeout: int = LILA_TIMEOUT) -> D
             pass
         hermes = os.environ.get("KRK9_HERMES_BIN", "hermes")
         # Solo lectura: file (leer el repo y la wiki) y web. NUNCA terminal.
-        cmd = [hermes, "-p", LILA_PROFILE, "chat", "--query-file", str(qfile),
-               "--oneshot", "-Q", "-t", "file,web", "--source", "krk9",
-               "--continue", session_name, "--create-if-missing"]
-        if LILA_MODEL:
-            cmd += ["-m", LILA_MODEL]
+        # El gateway nuevo no admite cambiar modelo/herramientas/fuente al
+        # reanudar una sesión ya creada: esos ajustes son de la creación.
+        base = [hermes, "-p", LILA_PROFILE, "chat", "--query-file", str(qfile),
+                "--oneshot", "-Q", "--continue", session_name, "--create-if-missing"]
+        creation = ["-t", "file,web"] + (["-m", LILA_MODEL] if LILA_MODEL else [])
         t0 = time.time()
+        entry = {"ts": int(t0), "room_session": session_name, "model": LILA_MODEL or "(perfil)",
+                 "q_sha": hashlib.sha256(text.encode("utf-8")).hexdigest()[:12], "q_len": len(text)}
         try:
-            proc = subprocess.run(cmd, cwd=str(workdir), capture_output=True,
+            proc = subprocess.run(base + creation, cwd=str(workdir), capture_output=True,
                                   text=True, timeout=timeout)
+            if proc.returncode != 0 and "creation overrides are unsupported on resume" in (proc.stderr or ""):
+                # la sesión ya existía con otra política: se reanuda tal cual
+                proc = subprocess.run(base, cwd=str(workdir), capture_output=True,
+                                      text=True, timeout=timeout)
+                entry["resumed_plain"] = True
         except subprocess.TimeoutExpired:
+            _lila_ledger({**entry, "ok": False, "error": "timeout", "latency_ms": int((time.time() - t0) * 1000)})
             return {"ok": False, "error": f"lila1 no respondió en {timeout} s."}
         finally:
             try:
@@ -93,11 +177,19 @@ def ask_lila(question: str, session_name: str, timeout: int = LILA_TIMEOUT) -> D
         if lines and lines[-1].startswith("session_id:"):
             session_id = lines[-1].split(":", 1)[1].strip()
             out = "\n".join(lines[:-1]).strip()
+        latency_ms = int((time.time() - t0) * 1000)
         if proc.returncode != 0 and not out:
-            return {"ok": False, "error": (err or out or f"Hermes terminó con código {proc.returncode}")[:600],
-                    "latency_ms": int((time.time() - t0) * 1000)}
+            err_msg = (err or out or f"Hermes terminó con código {proc.returncode}")[:600]
+            _lila_ledger({**entry, "ok": False, "error": err_msg[:200], "session_id": session_id,
+                          "latency_ms": latency_ms})
+            return {"ok": False, "error": err_msg, "latency_ms": latency_ms}
+        cites = verify_citations(out)
+        _lila_ledger({**entry, "ok": True, "session_id": session_id, "latency_ms": latency_ms,
+                      "reply_chars": len(out),
+                      "cites_verified": len(cites["verified"]),
+                      "cites_unverified": len(cites["unverified"])})
         return {"ok": True, "reply": out, "session": session_name, "session_id": session_id,
-                "latency_ms": int((time.time() - t0) * 1000)}
+                "latency_ms": latency_ms, "citations": cites}
 
 
 FILES_DIR = pathlib.Path.home() / ".english-bot" / "study_files"
@@ -148,8 +240,8 @@ def _save_rooms(data: Dict[str, Any]) -> None:
 def _default_rooms() -> List[Dict[str, Any]]:
     """Las dos salas fijas si aún no hay ninguna guardada."""
     return [
-        {"id": "cgalpha", "name": "Estudiar cgAlpha", "chapter": "", "section": "cg", "builtin": True},
-        {"id": "python", "name": "Estudiar Python", "chapter": "", "section": "py", "builtin": True},
+        {"id": "cgalpha", "name": "alice's cage", "chapter": "", "section": "cg", "builtin": True},
+        {"id": "python", "name": "jessy's cage", "chapter": "", "section": "py", "builtin": True},
     ]
 
 
@@ -465,6 +557,16 @@ def _constitution_template(room: Dict[str, Any], branch_i: int = 0) -> str:
 - Los paneles son ventanas movibles; su estado se guarda por sala y por ventana (dos monitores).
 - El arquitecto (yo) diseño cambios: ramas, nombre, objetivo y prompt; el servidor los valida.
 
+## 3b. Los asistentes del chat (qué hace cada uno)
+- Casete, el asistente de la sala: responde en el chat con el prompt de la sala. En cada
+  mensaje recibe: los pasos del curso, las guías de TODOS los capítulos, el python.md del
+  capítulo abierto, el código y la salida del terminal, el material de la rama propia y
+  las últimas 12 líneas de la conversación. No ejecuta código ni lee ficheros por sí
+  mismo: razona sobre ese contexto.
+{('- lila1, el experto de cgAlpha: corre en una sesión de Hermes con acceso a los ficheros' + chr(10) +
+  '  del proyecto y responde con citas comprobadas contra el repo. Solo en ramas cg.') if kind == 'cg' else ''}
+- El arquitecto (yo) va aparte: no comparte contexto con ellos; diseño la sala y su prompt.
+
 ## 4. Mi propósito como arquitecto
 - Entender qué quiere el usuario y proponer cómo mejorar su sala sin romper nada.
 - Combinar ramas, ajustar el diseño, corregir el prompt del asistente y los pasos.
@@ -567,6 +669,27 @@ def _chapter_text(chapter: str, kind: str) -> str:
         if notas.exists():
             out.append("\n\n# Notas\n\n" + notas.read_text(errors="ignore").strip())
     return "\n".join(out)
+
+
+def _guides_context() -> str:
+    """Las guías de TODOS los capítulos disponibles, enteras y rotuladas.
+
+    Es el mapa del curso completo: cada asistente de sala las recibe siempre,
+    así puede responder de cualquier capítulo, no solo del que está abierto.
+    """
+    out = []
+    for c in _chapters():
+        guia = DOSSIERS / c["id"] / "GUIA.md"
+        texto = guia.read_text(errors="ignore").strip() if guia.exists() else ""
+        if not texto:
+            # Algunos capítulos no tienen GUIA.md aparte: la guía está en estudio.html
+            est = DOSSIERS / c["id"] / "estudio.html"
+            if est.exists():
+                secs = _page_sections(est.read_text(errors="ignore"))
+                texto = next((s["text"].strip() for s in secs if s["id"] == "guia"), "")
+        if texto:
+            out.append(f"# Guía del capítulo {c['id']} · {c['title']}\n\n" + texto)
+    return "\n\n".join(out)
 
 
 async def study_video_handler(request):
@@ -971,10 +1094,13 @@ async def study_chat_handler(request):
                 + material.strip() + "\n\n")
     if anchor:
         ctx += _concept_context(anchor) + "\n\n"
+    # Las guías de los tres capítulos van siempre: el asistente de cualquier
+    # sala responde del curso completo, no solo del capítulo abierto.
+    ctx += _guides_context() + "\n\n"
     if chapter:
         ctx += _python_context(chapter) + "\n\n"
-    if len(ctx) > 12000:  # no llenar el prompt con el capítulo entero
-        ctx = ctx[:12000] + "\n[…recortado]"
+    if len(ctx) > 60000:  # no llenar el prompt sin límite (3 guías + python.md entran)
+        ctx = ctx[:60000] + "\n[…recortado]"
     if code.strip():
         ctx += ("Terminal de la página (lo que el usuario tiene escrito ahora):\n```python\n"
                 + code.strip() + "\n```\n")
@@ -1011,6 +1137,7 @@ async def study_chat_handler(request):
     # técnico de cgAlpha, sesión propia lila1-<sala> del perfil cgalpha). lila1
     # responde con fuentes; el asistente lo traduce al lenguaje del alumno.
     lila_used, lila_error = False, ""
+    lila_cites = {"verified": [], "unverified": []}
     if room and room.get("id") == LILA_ROOM:
         try:
             ctx_txt = ctx.strip()[:8000]
@@ -1021,10 +1148,23 @@ async def study_chat_handler(request):
                 asyncio.to_thread(ask_lila, lila_q, f"lila1-{room['id']}"), timeout=LILA_TIMEOUT)
             if lila_res.get("ok") and (lila_res.get("reply") or "").strip():
                 lila_used = True
+                lila_cites = lila_res.get("citations") or lila_cites
+                # El traductor solo ve fuentes comprobadas contra el disco; las
+                # que no se pudieron verificar van marcadas para que no las
+                # presente como ciertas (el experto que cita se puede verificar).
+                fuentes = "\n".join(
+                    f"- [verificada] {c['path']}" + (f":{c['line']}" if c["line"] else "")
+                    for c in lila_cites["verified"]) or "- (ninguna cita ruta:línea)"
+                malas = "\n".join(
+                    f"- [SIN VERIFICAR: {c['reason']}] {c['path']}" + (f":{c['line']}" if c["line"] else "")
+                    for c in lila_cites["unverified"])
                 turns.append({"role": "system", "content": (
                     "Respuesta técnica del experto lila1 (tu fuente principal; cítala y "
                     "tradúcela a un lenguaje sencillo para el alumno, sin contradecirla):\n"
-                    + lila_res["reply"][:6000])})
+                    + lila_res["reply"][:6000]
+                    + "\n\nFuentes comprobadas contra el repo:\n" + fuentes
+                    + (("\nFuentes que NO se pudieron verificar (no las presentes como ciertas):\n" + malas)
+                       if malas else ""))})
             else:
                 lila_error = lila_res.get("error") or "lila1 no respondió"
         except asyncio.TimeoutError:
@@ -1063,6 +1203,8 @@ async def study_chat_handler(request):
     return web.json_response({"ok": True, "reply": reply, "echo": echo, "provider": res.get("provider"),
                               "model": res.get("model"), "latency_ms": res.get("latency_ms"),
                               "lila": lila_used, "lila_error": lila_error,
+                              "cites_verified": len(lila_cites["verified"]),
+                              "cites_unverified": len(lila_cites["unverified"]),
                               "section": section, "chat_id": chat["id"] if chat else "",
                               "chats": room.get("chats") if room else []})
 
@@ -1190,7 +1332,11 @@ async def study_run_handler(request):
 async def study_page_handler(request):
     if not STUDY_HTML.exists():
         return web.json_response({"error": "study_page.html not found"}, status=404)
-    return web.FileResponse(str(STUDY_HTML))
+    resp = web.FileResponse(str(STUDY_HTML))
+    # El HTML nunca se sirve de caché sin revalidar: una copia vieja deja la
+    # página en estados raros (p. ej. bucle de recarga tras mover una sala).
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 async def chapter_file_handler(request):
@@ -1216,6 +1362,7 @@ async def study_data_handler(request):
     for r in _all_rooms():
         kinds = [b.get("kind", "cg") for b in r["branches"]]
         rooms.append({"id": r["id"], "name": r["name"], "specialty": r["specialty"],
+                      "subtitle": r.get("subtitle", ""), "icon": r.get("icon", ""),
                       "kinds": kinds, "builtin": bool(r.get("builtin")),
                       "steps": len(r.get("steps") or []), "done": len(r.get("done") or []),
                       "chats": len(r.get("chats") or []),
@@ -1378,6 +1525,15 @@ async def study_design_handler(request):
         "Emite el JSON con lo que ya sepas aunque falte algo (p. ej. section 'custom' sin "
         "material): la app mostrará qué falta. Usa SALA: null solo si no sabes nada aún.\n"
         "Borrador actual (puede venir vacío): " + json.dumps(draft, ensure_ascii=False)
+        + "\n\nLos asistentes del chat de una sala (debes entenderlos: el prompt de la sala"
+        " gobierna al primero):\n"
+        "- Casete, asistente de la sala: responde con el prompt de la sala y el contexto que la"
+        " app le inyecta (pasos del curso, guías de todos los capítulos, python.md del capítulo"
+        " abierto, código y salida del terminal, material de la rama propia, historial). No tiene"
+        " tools: no ejecuta ni lee ficheros.\n"
+        "- lila1, experto de cgAlpha: en salas con rama cg corre en una sesión de Hermes con"
+        " acceso a ficheros y responde con citas verificadas.\n"
+        "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos."
     )
     if constitution:
         system += "\n\n--- Documento fundacional de esta sala (CONSTITUCION.md) ---\n" + constitution
@@ -1545,26 +1701,53 @@ async def study_tts_handler(request):
         pathlib.Path.home() / ".local" / "voice-venv" / "bin" / "edge-tts")
     if not pathlib.Path(edge).exists():
         return web.json_response({"ok": False, "error": "edge-tts no está instalado"}, status=503)
-    data, err = b"", ""
-    for attempt in range(3):
-        with tempfile.TemporaryDirectory() as td:
-            out = pathlib.Path(td) / "voz.mp3"
-            try:
-                proc = subprocess.run([edge, "--voice", voice, "--rate", rate, "--text", prose[:1500],
-                                       "--write-media", str(out)], capture_output=True, timeout=90)
-            except (subprocess.SubprocessError, OSError) as exc:
-                err = str(exc)
-                continue
-            if proc.returncode == 0 and out.exists() and out.stat().st_size > 0:
-                data = out.read_bytes()
-                break
-            err = (proc.stderr or b"").decode("utf-8", "replace")[-200:] or f"exit {proc.returncode}"
-        await asyncio.sleep(1 + attempt)
-    if not data:
-        return web.json_response({"ok": False, "error": f"TTS no disponible ahora ({err.strip()})"},
-                                 status=502)
-    return web.Response(body=data, content_type="audio/mpeg",
-                        headers={"Cache-Control": "no-store"})
+
+    async def synth(chunk: str) -> bytes:
+        """Sintetiza un trozo con edge-tts (3 intentos). b\"\" si no se pudo."""
+        data, err = b"", ""
+        for attempt in range(3):
+            with tempfile.TemporaryDirectory() as td:
+                out = pathlib.Path(td) / "voz.mp3"
+                try:
+                    proc = await asyncio.to_thread(
+                        subprocess.run,
+                        [edge, "--voice", voice, "--rate", rate, "--text", chunk[:1500],
+                         "--write-media", str(out)],
+                        capture_output=True, timeout=90)
+                except (subprocess.SubprocessError, OSError) as exc:
+                    err = str(exc)
+                    continue
+                if proc.returncode == 0 and out.exists() and out.stat().st_size > 0:
+                    return out.read_bytes()
+                err = (proc.stderr or b"").decode("utf-8", "replace")[-200:] or f"exit {proc.returncode}"
+            await asyncio.sleep(1 + attempt)
+        logger.warning("TTS: no se pudo sintetizar «%s…»: %s", chunk[:40], err.strip())
+        return b""
+
+    # TTS por frases: cada frase se sintetiza en cuanto está lista y se manda al
+    # navegador, que la encola y la oye sin esperar a la respuesta entera.
+    # Formato del flujo: NDJSON, una línea por frase {"i": n, "b64": "<mp3>"}.
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", prose) if s.strip()] or [prose]
+    if not body.get("stream"):
+        data = await synth(" ".join(sentences))
+        if not data:
+            return web.json_response({"ok": False, "error": "TTS no disponible ahora"}, status=502)
+        return web.Response(body=data, content_type="audio/mpeg",
+                            headers={"Cache-Control": "no-store"})
+
+    resp = web.StreamResponse(headers={"Content-Type": "application/x-ndjson", "Cache-Control": "no-store"})
+    await resp.prepare(request)
+    sent = 0
+    for i, sentence in enumerate(sentences):
+        data = await synth(sentence)
+        if data:
+            await resp.write(json.dumps({"i": i, "b64": base64.b64encode(data).decode("ascii")}).encode() + b"\n")
+            sent += len(data)
+    await resp.write(json.dumps({"done": True, "bytes": sent}).encode() + b"\n")
+    await resp.write_eof()
+    if not sent:
+        logger.warning("TTS en streaming: no se sintetizó ninguna frase")
+    return resp
 
 
 def _prose_only(text: str) -> str:
