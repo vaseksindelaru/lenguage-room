@@ -1627,6 +1627,33 @@ def _doctor() -> Dict[str, Any]:
         f"{len(_lesson_files())} lecciones, {con_bak} versiones respaldadas, "
         f"{vencidas} para repasar" + (f" · sin frontmatter: {sin_id}" if sin_id else ""))
 
+    # respaldo: los ficheros clave de la app contra su espejo (KRK9_MIRROR o el de siempre)
+    mirror = pathlib.Path(os.environ.get("KRK9_MIRROR") or "/home/vaclav/24.12.2026-git/sala-estudio")
+    if not mirror.is_dir():
+        add("respaldo", "ok", "sin carpeta de respaldo")
+    else:
+        import hashlib
+        app_dir = pathlib.Path(__file__).resolve().parent
+        claves = ["study_routes.py", "study_page.html", "entry_page.html", "krk9_harness.py",
+                  "krk9_cli.py", "static/study_windows.js", "static/nav_submenu.js"]
+        igual, distinto, falta = 0, [], []
+        for name in claves:
+            a = app_dir / name
+            b = mirror / name
+            if not b.is_file():          # el espejo guarda static/* en su raíz
+                b = mirror / pathlib.Path(name).name
+            if not a.is_file():
+                continue
+            if not b.is_file():
+                falta.append(name)
+            elif hashlib.sha256(a.read_bytes()).hexdigest() == hashlib.sha256(b.read_bytes()).hexdigest():
+                igual += 1
+            else:
+                distinto.append(name)
+        add("respaldo", "warn" if (distinto or falta) else "ok",
+            f"{igual} ficheros al día" + (f" · distintos: {distinto}" if distinto else "")
+            + (f" · sin copia: {falta}" if falta else ""))
+
     # almacenes JSONL varios
     for cid, store in (("tareas", TASKS_STORE), ("exámenes", EXAMS_STORE),
                        ("mensajes", MESSAGES_STORE), ("reuniones", MEETINGS_STORE),
