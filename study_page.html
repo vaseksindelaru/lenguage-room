@@ -565,6 +565,14 @@
               color:#a9e3b2; background:#080a10; }
   .term-out.err { color:#ff9c94; }
   .term-out:empty { display:none; }
+  .room-search { padding: 8px 16px 0; }
+  .room-search input { width: 100%; max-width: 520px; padding: 6px 10px; border-radius: 8px;
+                       border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; }
+  .sr-group { margin: 6px 0 0; font-size: .82rem; max-width: 720px; }
+  .sr-item { margin: 2px 0 0 12px; }
+  .sr-item span { display: block; color: var(--muted); margin-left: 12px;
+                  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sr-empty { margin-top: 6px; color: var(--muted); font-size: .82rem; }
   .term-note { margin:4px 0 0; padding:4px 8px; border-radius:6px; font-size:.8rem; }
   .term-note.ok { color: var(--green); background: rgba(35,165,90,.12); }
   .term-note.mid { color: var(--yellow); background: rgba(250,166,26,.12); }
@@ -639,6 +647,11 @@
   <!-- SALA: una especialidad con sus ramas -->
   <div id="roomView" class="hidden">
     <div class="crumb" id="crumb"></div>
+    <div class="room-search hidden" id="roomSearchRow">
+      <input id="roomSearch" type="search" placeholder="🔎 buscar en la sala: lecciones, curso, dudas"
+             oninput="scheduleSearch()">
+      <div id="roomSearchOut"></div>
+    </div>
     <div class="view-tools autohide" id="viewTools"></div>
     <!-- barra de avance: independiente del curso, se oculta con «Progreso» -->
     <div class="progress-row" id="courseBarWrap">
@@ -1583,6 +1596,8 @@ async function openRoom(id) {
   }
   S.room = room;
   S.branch = 0;
+  const searchRow = document.getElementById('roomSearchRow');
+  if (searchRow) searchRow.classList.remove('hidden');
   S.chapter = null;
   S.chapterMaterial = null;
   S.anchor = null;
@@ -1613,6 +1628,31 @@ async function openRoom(id) {
   setupStudySync();    // lo que se comparte con la otra ventana (dos monitores)
   checkOpenExam();     // si quedó un examen abierto en esta sala, aparece su barra
   saveSession();
+}
+
+// Buscar en la sala: filtra lecciones, curso y dudas mientras escribes.
+let searchTimer = null;
+function scheduleSearch() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(runSearch, 350);
+}
+
+async function runSearch() {
+  const q = (document.getElementById('roomSearch') || {}).value || '';
+  const out = document.getElementById('roomSearchOut');
+  if (!out) return;
+  if (q.trim().length < 2) { out.innerHTML = ''; return; }
+  const rid = (S.room && S.room.id) || '';
+  try {
+    const j = await (await fetch(`/api/study/search?q=${encodeURIComponent(q)}&room=${encodeURIComponent(rid)}`)).json();
+    if (!j.ok) { out.textContent = j.error || 'no se pudo buscar'; return; }
+    out.innerHTML = j.total ? j.groups.map(g => `
+      <div class="sr-group"><b>${esc(g.kind)}</b>
+        ${g.items.map(it => `<div class="sr-item">${esc(it.title || it.name || it.subject || '')}
+          ${(it.matches || (it.question ? [it.question] : [])).map(l => `<span>${esc(l)}</span>`).join('')}
+        </div>`).join('')}
+      </div>`).join('') : '<div class="sr-empty">sin resultados</div>';
+  } catch (e) { out.textContent = 'no se pudo buscar'; }
 }
 
 function renderCrumb(room) {

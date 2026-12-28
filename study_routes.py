@@ -3543,6 +3543,70 @@ async def study_session_handler(request):
     return web.json_response({"ok": True, "steps": steps, "count": len(steps)})
 
 
+# --- Buscar en la sala: lecciones, curso y dudas --------------------------------
+# Un índice al vuelo sobre lo que ya está guardado. Determinista, sin LLM.
+SEARCH_ENABLED = os.environ.get("KRK9_SEARCH", "1") != "0"
+
+
+def _search(q: str, room: str = "", limit: int = 6) -> Dict[str, Any]:
+    ql = (q or "").strip().lower()
+    out: Dict[str, Any] = {"query": (q or "").strip(), "total": 0, "groups": []}
+    if len(ql) < 2:
+        return out
+
+    def lines_of(text: str) -> List[str]:
+        return [l.strip()[:160] for l in (text or "").splitlines() if ql in l.lower()][:3]
+
+    hits = []
+    for p in _lesson_files():
+        m = _read_lesson(p)
+        matches = lines_of(m.get("text") or "")
+        if not matches and ql in (m.get("title") or "").lower():
+            matches = [m.get("title") or ""]
+        if matches:
+            hits.append({"id": m.get("id"), "title": m.get("title"),
+                         "subject": m.get("subject"), "matches": matches})
+    if hits:
+        out["groups"].append({"kind": "lecciones", "items": hits[:limit]})
+
+    hits = []
+    for r in _all_rooms():
+        if room and r["id"] != room:
+            continue
+        for b in r.get("branches") or []:
+            matches = lines_of(b.get("material") or "")
+            if matches:
+                hits.append({"room": r["id"], "name": r.get("name"),
+                             "branch": b.get("kind"), "matches": matches})
+    if hits:
+        out["groups"].append({"kind": "curso", "items": hits[:limit]})
+
+    hits = []
+    for d in reversed(_doubts(limit=500)):
+        qq = d.get("question") or ""
+        if ql in qq.lower() or ql in (d.get("answer") or "").lower():
+            hits.append({"subject": d.get("subject"), "question": qq[:200],
+                         "ts": d.get("ts")})
+        if len(hits) >= limit:
+            break
+    if hits:
+        out["groups"].append({"kind": "dudas", "items": hits})
+
+    out["total"] = sum(len(g["items"]) for g in out["groups"])
+    return out
+
+
+async def study_search_handler(request):
+    """GET ?q=&room= → lecciones, curso y dudas que contienen q (2+ letras)."""
+    if not SEARCH_ENABLED:
+        return web.json_response({"ok": False, "error": "búsqueda apagada (KRK9_SEARCH=0)"},
+                                 status=404)
+    q = request.query.get("q", "")
+    room = request.query.get("room", "")
+    res = _search(q, room)
+    return web.json_response({"ok": True, **res})
+
+
 async def _review_lesson(request, lesson: Dict[str, Any], body: Dict[str, Any]):
     """Consulta a la experta que toca y guarda su veredicto; revisada si aprueban todas."""
     subject = lesson.get("subject") or "general"
@@ -4339,6 +4403,7 @@ def register_study_routes(app):
     app.router.add_get("/api/study/mistakes", study_mistakes_handler)
     app.router.add_get("/api/study/history", study_history_handler)
     app.router.add_get("/api/study/session", study_session_handler)
+    app.router.add_get("/api/study/search", study_search_handler)
     app.router.add_post("/api/study/complete", study_complete_handler)
     app.router.add_get("/api/study/files", study_files_handler)
     app.router.add_get("/api/study/files/{name}", study_file_get_handler)
