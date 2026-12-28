@@ -9,6 +9,7 @@ const MOVABLE_DEFAULT = {
   pageBox: {w: 700, h: 340, top: 52, left: 60},
   term: {w: 620, h: 260, top: 104, left: 96},
   chatBox: {w: 400, h: 380, top: 0, left: null},   // null = pegado a la derecha
+  learnerBox: {w: 520, h: 320, top: 156, left: 132},
 };
 
 const MOVABLE_MIN = {w: 320, h: 160};
@@ -257,7 +258,7 @@ function movableSetup(id) {
 
 // prepara todos los paneles movibles de la sala (el vídeo ya tiene lo suyo)
 function movableSetupAll() {
-  const ids = ['courseBox', 'pageBox', 'chatBox', 'archBox', 'promptBox'];
+  const ids = ['courseBox', 'pageBox', 'chatBox', 'archBox', 'promptBox', 'learnerBox'];
   document.querySelectorAll('.term-block').forEach((el) => { if (el.id) ids.push(el.id); });
   ids.forEach(movableSetup);
   window.addEventListener('resize', () => ids.forEach((id) => {

@@ -669,13 +669,13 @@
       </div>
     </div>
 
-    <!-- perfil del alumno y últimas dudas (fase 1): una franja pequeña que se abre a demanda -->
-    <div class="course" id="learnerBox">
+    <!-- perfil del alumno y últimas dudas: se abre con su botón de la fila y es una ventana como las demás -->
+    <div class="course hidden" id="learnerBox">
       <div class="course-head">
-        <button class="bar-btn" onclick="toggleLearner()"><span id="learnerCaret">⌄</span> 🎚 Perfil · <b id="learnerLevels">–</b></button>
-        <button class="bar-btn" onclick="learnerExam()" title="Pide al evaluador un examen corto del tema y que puntúe" data-i18n="study.evaluate">🎯 Evaluar</button>
+        <strong>🎚 Perfil · <b id="learnerLevels">–</b></strong>
+        <button class="fold" onclick="toggleView('perfil')" aria-expanded="true" title="Ocultar el perfil">⌃</button>
       </div>
-      <div class="course-body hidden" id="learnerBody">
+      <div class="course-body" id="learnerBody">
         <div class="course-text" id="learnerProfile"></div>
         <ul class="steps" id="learnerDoubts"></ul>
       </div>
@@ -1627,6 +1627,7 @@ const VIEW_PARTS = [
   {key: 'terminal', icon: '⌨️', label: 'Terminal'},
   {key: 'chat', icon: '💬', label: 'Asistente'},
   {key: 'progress', icon: '📈', label: 'Progreso'},
+  {key: 'perfil', icon: '🎚', label: 'Perfil'},
 ];
 
 // El estado de los paneles es de CADA sala: las claves llevan el id de la sala
@@ -1636,7 +1637,7 @@ function foldKey(id) { return 'krk9_study_fold_' + id + '_' + ((S.room && S.room
 
 // Los paneles de la fila (Curso, Página, Vídeo, Terminal, Asistente, Progreso) y
 // la tarjeta de contenido de la rama (branches).
-const PANEL_KEYS = ['course', 'page', 'video', 'terminal', 'chat', 'progress', 'branches'];
+const PANEL_KEYS = ['course', 'page', 'video', 'terminal', 'chat', 'progress', 'perfil', 'branches'];
 
 function viewState(key) {
   const v = winStore().getItem(viewKey(key));
@@ -1655,6 +1656,8 @@ function renderViewTools(room) {
       ${p.icon} ${p.label}<span class="caret">${on ? '⌃' : '⌄'}</span></button>`;
   }).join('') +
   `<span class="vt-sep" aria-hidden="true"></span>
+   <button id="vt-eval" class="vt-action" onclick="learnerExam()"
+     title="Pide al evaluador un examen corto del tema y que puntúe" data-i18n="study.evaluate">🎯 Evaluar</button>
    <button id="vt-arch" class="vt-action" onclick="toggleArchitect()"
      title="Room's architect · Mejorar esta sala con el arquitecto: combinar ramas, diseño, prompt, pasos"
      aria-expanded="false">🏛 Arquitecto</button>`;
@@ -1766,6 +1769,19 @@ function applyView() {
   document.getElementById('roomView').classList.toggle('no-branches', !viewState('branches'));
   document.getElementById('roomView').classList.toggle('hide-term', !viewState('terminal'));
   document.getElementById('chatBox').classList.toggle('hidden', !viewState('chat'));
+  // el perfil es una ventana más: se abre con su botón y se puede mover/redimensionar
+  const learner = viewState('perfil');
+  const learnerBox = document.getElementById('learnerBox');
+  learnerBox.classList.toggle('hidden', !learner);
+  if (learner) {
+    if (learnerBox.dataset.opened !== '1') {
+      learnerBox.dataset.opened = '1';
+      movableSetup('learnerBox');
+      loadLearner();
+    }
+  } else {
+    learnerBox.dataset.opened = '';
+  }
   document.querySelector('.grid').style.gridTemplateColumns = viewState('chat') ? '' : '1fr';
   VIEW_PARTS.forEach(p => {
     const b = document.getElementById('vt-' + p.key);
@@ -4309,10 +4325,8 @@ async function loadLearner() {
   } catch (e) { /* la página nunca depende de esto */ }
 }
 function toggleLearner() {
-  const b = document.getElementById('learnerBody');
-  const hidden = b.classList.toggle('hidden');
-  document.getElementById('learnerCaret').textContent = hidden ? '⌄' : '⌃';
-  if (!hidden) loadLearner();
+  // compatibilidad: el perfil ahora es un panel de la fila (viewTools)
+  toggleView('perfil');
 }
 // Apelación de una nota: el alumno rebate con su prueba y la experta decide.
 async function appealNote(subject) {

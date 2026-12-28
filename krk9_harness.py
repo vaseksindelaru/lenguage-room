@@ -298,7 +298,7 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
                 lines.append(f"• {t['subject']}: {t['doubts']} dudas sin lección")
             if r["count"] == 0:
                 lines.append("Nada vencido: al día.")
-            lines.append("Abrir: http://localhost:8081/estudio")
+            lines.append("Abrir: http://localhost:8081/studying-room")
             return _cmd_resp("\n".join(lines))
         if cmd == "nivel":
             prof = sr._profile()
