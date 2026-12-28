@@ -48,6 +48,9 @@ LESSON_REVIEWERS = {"python": ["jenny"], "cgalpha": ["lila"], "cgalpha-naf": ["l
 # El Aula del dashboard resume las tres jaulas (asistente ↔ experta).
 AULA_ENABLED = os.environ.get("KRK9_AULA", "1") != "0"
 CAGES = (("cgalpha", "Alice", "Lila"), ("python", "Jessy", "Jenny"), ("sr-3943aa9a", "Lara", "AR49"))
+# Repaso espaciado: una lección leída vuelve a los 1, 3, 7 y 21 días (ajustable).
+REPASO_ENABLED = os.environ.get("KRK9_REPASO", "1") != "0"
+REPASO_DAYS = [int(x) for x in os.environ.get("KRK9_REPASO_DIAS", "1,3,7,21").split(",") if x.strip().isdigit()] or [1, 3, 7, 21]
 
 # --- lila1: el experto tecnico de cgAlpha de la sala cgalpha -------------------
 # Cada sala tiene su propia sesion de Hermes (lila1-<sala>) en el perfil cgalpha:
@@ -2059,7 +2062,8 @@ async def study_aula_handler(request):
               "assistant": a, "expert": e, "ready": rid in rooms} for rid, a, e in CAGES]
     return web.json_response({"ok": True, "levels": levels, "doubts": doubts, "lessons": lessons,
                               "tasks": tasks, "history": list(history.values()),
-                              "cages": cages, "rules": prof.get("rules")})
+                              "cages": cages, "rules": prof.get("rules"),
+                              "repaso": _repaso() if REPASO_ENABLED else {}})
 
 
 # --- lecciones de repaso (AR49 las escribe, las expertas las revisan) ---------
@@ -2116,6 +2120,47 @@ def _find_lesson(lesson_id: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+def _reschedule(lesson: Dict[str, Any]) -> None:
+    """Reprograma el próximo repaso: 1→3→7→21 días; una lección rechazada vuelve a 1."""
+    import datetime
+    n = int(lesson.get("review_count") or 0)
+    rejected = any(not (r or {}).get("ok") for r in (lesson.get("reviews") or {}).values())
+    days = REPASO_DAYS[0] if rejected else REPASO_DAYS[min(n, len(REPASO_DAYS) - 1)]
+    lesson["next_review"] = (datetime.date.today() + datetime.timedelta(days=days)).isoformat()
+    lesson["review_count"] = n + 1
+
+
+def _repaso() -> Dict[str, Any]:
+    """Lo que toca hoy: lecciones vencidas y materias con dudas que aún no tienen lección."""
+    import datetime
+    today = datetime.date.today().isoformat()
+    due: List[Dict[str, Any]] = []
+    subjects = set()
+    for p in _lesson_files():
+        m = _read_lesson(p)
+        subjects.add(m.get("subject") or "")
+        if ((m.get("state") or "") in ("revisada", "leida")
+                and (m.get("next_review") or "") <= today):
+            due.append({"id": m.get("id"), "title": m.get("title"), "subject": m.get("subject"),
+                        "state": m.get("state"), "next_review": m.get("next_review") or "",
+                        "review_count": m.get("review_count") or 0})
+    sin: Dict[str, int] = {}
+    for d in _doubts(50):
+        subj = (d.get("subject") or "").strip().lower()
+        if subj and subj not in subjects and subj != "general":
+            sin[subj] = sin.get(subj, 0) + 1
+    return {"today": today, "due": due,
+            "topics_without_lesson": [{"subject": k, "doubts": v} for k, v in sorted(sin.items())],
+            "count": len(due) + len(sin)}
+
+
+async def study_repaso_handler(request):
+    """GET → lo que toca repasar hoy (lecciones vencidas y materias sin lección)."""
+    if not REPASO_ENABLED:
+        return web.json_response({"ok": False, "error": "repaso apagado (KRK9_REPASO=0)"}, status=404)
+    return web.json_response({"ok": True, **_repaso()})
+
+
 async def study_lessons_handler(request):
     """GET → lecciones (resumen) · POST {room, subject?, id?} → AR49 escribe una."""
     if request.method == "GET":
@@ -2126,7 +2171,8 @@ async def study_lessons_handler(request):
             if subject and (m.get("subject") or "") != subject:
                 continue
             items.append({k: m.get(k) for k in ("id", "title", "subject", "level", "state",
-                                               "created", "version", "doubts")})
+                                               "created", "version", "doubts", "next_review",
+                                               "review_count")})
         return web.json_response({"ok": True, "lessons": items})
     if not LESSONS_ENABLED:
         return web.json_response({"ok": False, "error": "lecciones apagadas (KRK9_STUDY_LESSONS=0)"},
@@ -2211,8 +2257,12 @@ async def study_lesson_handler(request):
     if state not in ("leida", "sustituida"):
         return web.json_response({"ok": False, "error": "estado inválido"}, status=400)
     lesson["state"] = state
+    if state == "leida" and REPASO_ENABLED:
+        _reschedule(lesson)   # leída = ya repasada: vuelve a los 1/3/7/21 días
     _write_lesson(lesson, lesson.pop("body"), pathlib.Path(lesson["path"]))
-    return web.json_response({"ok": True, "lesson": {"id": lesson["id"], "state": state}})
+    return web.json_response({"ok": True, "lesson": {"id": lesson["id"], "state": state,
+                                                    "next_review": lesson.get("next_review") or "",
+                                                    "review_count": lesson.get("review_count") or 0}})
 
 
 async def _review_lesson(request, lesson: Dict[str, Any], body: Dict[str, Any]):
@@ -2484,6 +2534,9 @@ async def study_design_handler(request):
         "- El Aula del dashboard (/api/study/aula y la sección «🎓 Aula» de entry_page.html)"
         " resume las tres jaulas: niveles, últimas dudas, lecciones pendientes, tareas y notas."
         " Resume y enlaza, NO duplica las jaulas. KRK9_AULA=0 la apaga.\n"
+        "- Repaso espaciado: una lección marcada leída se reprograma a 1/3/7/21 días"
+        " (KRK9_REPASO_DIAS); una rechazada vuelve a 1. GET /api/study/repaso y el Aula muestran"
+        " lo vencido. KRK9_REPASO=0 lo apaga.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos."
         f"\n\nPerfil del alumno (materias y temas, escala A1–C2): {_profile_summary()}\n"
         "Si al diseñar ves que falta una materia o un tema (p. ej. para cgalpha, un módulo del "
@@ -2903,6 +2956,7 @@ def register_study_routes(app):
     app.router.add_post("/api/study/tasks/reveal", study_task_reveal_handler)
     app.router.add_get("/api/study/tasks", study_tasks_handler)
     app.router.add_get("/api/study/aula", study_aula_handler)
+    app.router.add_get("/api/study/repaso", study_repaso_handler)
     app.router.add_get("/api/study/lessons", study_lessons_handler)
     app.router.add_post("/api/study/lessons", study_lessons_handler)
     app.router.add_get("/api/study/lessons/{lesson_id}", study_lesson_handler)

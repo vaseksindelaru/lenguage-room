@@ -573,6 +573,7 @@
   .badge { padding:1px 8px; border-radius:9px; font-size:.72rem; background:#2a3142; color:#cbd5e6; }
   .badge.revisada { background:#1e4030; color:#8fe0b0; } .badge.leida { background:#20304a; color:#9cc4f0; }
   .badge.borrador { background:#43391e; color:#e8c07a; }
+  .badge.vencida { background:#4a2030; color:#f0a0b0; }
   .lesson-view { margin-top:8px; border:1px solid var(--line); border-radius:8px; background:#0d1018; padding:8px 10px; }
   .lesson-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px; }
   .lesson-body { max-height:46vh; overflow:auto; font-size:.88rem; white-space:pre-wrap; color:#d7e2f0; }
@@ -3539,10 +3540,15 @@ async function loadLessons(i) {
     const r = await fetch('/api/study/lessons');
     const j = await r.json();
     const items = j.lessons || [];
+    // lo vencido primero: una lección revisada/leída con el repaso cumplido
+    const hoy = new Date().toISOString().slice(0, 10);
+    const vencida = l => (l.state === 'revisada' || l.state === 'leida') && (!l.next_review || l.next_review <= hoy);
+    items.sort((a, b) => (vencida(b) ? 1 : 0) - (vencida(a) ? 1 : 0));
     box.innerHTML = items.length ? items.map(l => `
       <div class="lesson-row">
         <button class="btn ghost" onclick="openLesson(${i}, '${esc(l.id)}')" title="Abrir la lección">📄</button>
         <span class="lesson-title">${esc(l.title || l.id)}</span>
+        ${vencida(l) ? '<span class="badge vencida" title="toca repasarla">⏰</span>' : ''}
         <span class="badge ${esc(l.state || '')}">${esc(l.state || '')}</span>
         <span class="muted">${esc(l.subject || '')} · v${l.version || 1}</span>
       </div>`).join('')

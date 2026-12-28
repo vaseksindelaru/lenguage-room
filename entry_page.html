@@ -307,6 +307,10 @@
   .aula-dudas summary { cursor: pointer; color: #8b95b5; }
   .aula-dudas div { padding: 2px 0; }
   .aula .muted { color: #8b95b5; }
+  .aula-repaso { margin-bottom: 10px; padding: 8px 12px; border-radius: 10px; background: rgba(88,101,242,.12);
+                 border: 1px solid rgba(88,101,242,.35); font-size: .82rem; color: #dbe2ff; }
+  .aula-repaso a { color: #9cc4f0; text-decoration: none; }
+  .aula-repaso a:hover { text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -760,8 +764,14 @@ async function renderAula() {
   const dudas = (d.doubts || []).map(x =>
     `<div>· ${escHtml((x.ts || '').slice(0, 10))} <span class="muted">${escHtml(x.route || '')}</span> ${escHtml(x.question || '')}</div>`
   ).join('');
+  const rep = d.repaso || {};
+  const repaso = rep.count ? `<div class="aula-repaso">⏰ hoy toca repasar: ${rep.count}
+    ${(rep.due || []).map(l => `· <a href="/studying-room?room=sr-3943aa9a&b=0">${escHtml(l.title || l.id)}</a>`).join('')}
+    ${(rep.topics_without_lesson || []).map(t => `· <a href="/studying-room?room=sr-3943aa9a&b=0">${escHtml(t.subject)} (${t.doubts} dudas sin lección)</a>`).join('')}
+  </div>` : '';
   box.innerHTML = `
     <div class="aula-head"><h2>🎓 Aula</h2><span>lo que pasa en las tres jaulas · resumen, no copia</span></div>
+    ${repaso}
     <div class="aula-grid">${cards || '<div class="aula-empty">sin jaulas</div>'}</div>
     ${hist ? `<div class="aula-hist">📈 notas: ${hist}</div>` : ''}
     ${dudas ? `<details class="aula-dudas"><summary>🕘 últimas dudas</summary>${dudas}</details>` : ''}`;
