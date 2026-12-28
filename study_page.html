@@ -563,6 +563,19 @@
               color:#a9e3b2; background:#080a10; }
   .term-out.err { color:#ff9c94; }
   .term-out:empty { display:none; }
+  /* lecciones de repaso de la tercera sala */
+  .lessons { margin-top:12px; padding-top:10px; border-top:1px solid var(--line); }
+  .lessons-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px; }
+  .lesson-list { display:flex; flex-direction:column; gap:4px; }
+  .lesson-row { display:flex; gap:8px; align-items:center; padding:4px 6px; border:1px solid var(--line);
+                border-radius:6px; background:#141926; font-size:.85rem; }
+  .lesson-title { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .badge { padding:1px 8px; border-radius:9px; font-size:.72rem; background:#2a3142; color:#cbd5e6; }
+  .badge.revisada { background:#1e4030; color:#8fe0b0; } .badge.leida { background:#20304a; color:#9cc4f0; }
+  .badge.borrador { background:#43391e; color:#e8c07a; }
+  .lesson-view { margin-top:8px; border:1px solid var(--line); border-radius:8px; background:#0d1018; padding:8px 10px; }
+  .lesson-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px; }
+  .lesson-body { max-height:46vh; overflow:auto; font-size:.88rem; white-space:pre-wrap; color:#d7e2f0; }
   /* tarea del asistente: escrita en el terminal, sin ejecutar; explicación tras la salida real */
   .tarea-note { margin:6px 0; padding:6px 10px; border-left:3px solid #e8c07a; background:#1a1f2c;
                 border-radius:4px; font-size:.85rem; color:#e8c07a; }
@@ -3106,6 +3119,15 @@ function branchHtml(b, i) {
       <button class="btn ghost" onclick="copiarMaterial(${i})">Copiar</button>
       <span class="muted" id="cuSent${i}" style="align-self:center;font-size:.8rem;"></span>
     </div>
+    <div class="lessons" id="lessons${i}">
+      <div class="lessons-head">
+        <strong>📝 Lecciones de repaso</strong>
+        <span class="muted" style="font-size:.78rem;">las escribe AR49 desde tus dudas</span>
+        <button class="btn ghost" id="genLesson${i}" onclick="genLesson(${i})" style="margin-left:auto;">Generar lección</button>
+      </div>
+      <div id="lessonList${i}" class="lesson-list"></div>
+      <div id="lessonView${i}" class="lesson-view hidden"></div>
+    </div>
   </div>`;
 }
 
@@ -3121,6 +3143,7 @@ function renderBranches(room) {
     if (b.kind === 'custom') {
       const el = document.getElementById('cuMaterial' + i);
       el.value = winStore().getItem('krk9_study_material_' + room.id + '_' + i) ?? b.material ?? '';
+      loadLessons(i);
     }
   });
   // ahora que existen los paneles de las ramas, restaurar cuáles estaban plegados
@@ -3506,6 +3529,83 @@ async function revealTask(i, btn) {
   } catch (e) {
     btn.disabled = false; btn.textContent = '🔍 Revelar la explicación';
   }
+}
+
+// --- lecciones de repaso (tercera sala) --------------------------------------
+async function loadLessons(i) {
+  const box = document.getElementById('lessonList' + i);
+  if (!box) return;
+  try {
+    const r = await fetch('/api/study/lessons');
+    const j = await r.json();
+    const items = j.lessons || [];
+    box.innerHTML = items.length ? items.map(l => `
+      <div class="lesson-row">
+        <button class="btn ghost" onclick="openLesson(${i}, '${esc(l.id)}')" title="Abrir la lección">📄</button>
+        <span class="lesson-title">${esc(l.title || l.id)}</span>
+        <span class="badge ${esc(l.state || '')}">${esc(l.state || '')}</span>
+        <span class="muted">${esc(l.subject || '')} · v${l.version || 1}</span>
+      </div>`).join('')
+      : '<span class="muted">Aún no hay lecciones: genera la primera desde tus dudas.</span>';
+  } catch (e) { box.textContent = 'No se pudieron cargar las lecciones.'; }
+}
+
+async function genLesson(i, id) {
+  // Sin id: lección nueva desde las últimas dudas. Con id: nueva versión de esa
+  // lección (la anterior queda en .bak, como en el libro).
+  const btn = document.getElementById('genLesson' + i);
+  btn.disabled = true; btn.textContent = '⏳ AR49 escribe…';
+  try {
+    const r = await fetch('/api/study/lessons', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({room: S.room.id, id: id || ''})});
+    const j = await r.json();
+    if (!j.ok) alert('No se pudo generar: ' + (j.error || 'sin respuesta'));
+    else openLesson(i, j.lesson.id);
+  } catch (e) { alert('Error de red al generar la lección.'); }
+  btn.disabled = false; btn.textContent = 'Generar lección';
+  loadLessons(i);
+}
+
+async function openLesson(i, id) {
+  const view = document.getElementById('lessonView' + i);
+  try {
+    const r = await fetch('/api/study/lessons/' + encodeURIComponent(id));
+    const j = await r.json();
+    if (!j.ok) { view.classList.remove('hidden'); view.textContent = j.error || 'No se pudo abrir.'; return; }
+    const l = j.lesson;
+    const rev = Object.entries(l.reviews || {}).map(([k, v]) => k + ': ' + (v.ok ? '✔ aprobada' : '✘ rechazada')).join(' · ') || 'sin revisar';
+    view.classList.remove('hidden');
+    view.innerHTML = `<div class="lesson-head"><strong>${esc(l.title || l.id)}</strong>
+      <span class="badge ${esc(l.state || '')}">${esc(l.state || '')}</span>
+      <span class="muted">${esc(l.subject || '')} · v${l.version || 1} · ${esc(rev)}</span>
+      <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn ghost" onclick="reviewLesson(${i}, '${esc(l.id)}')">Revisar</button>
+        <button class="btn ghost" onclick="markLesson(${i}, '${esc(l.id)}', 'leida')">Marcar leída</button>
+        <button class="btn ghost" onclick="genLesson(${i}, '${esc(l.id)}')" title="Genera una versión nueva mejorando esta (la anterior se respalda)">Regenerar</button>
+      </span></div>
+      <div class="lesson-body">${mdToHtml(l.body || '')}</div>`;
+  } catch (e) { view.classList.remove('hidden'); view.textContent = 'Error de red al abrir la lección.'; }
+}
+
+async function reviewLesson(i, id) {
+  const view = document.getElementById('lessonView' + i);
+  const btn = [...view.querySelectorAll('button')].find(b => b.textContent === 'Revisar');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ revisa…'; }
+  try {
+    const r = await fetch('/api/study/lessons/' + encodeURIComponent(id) + '/review',
+      {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({room: S.room.id})});
+    const j = await r.json();
+    if (!j.ok) alert('No se pudo revisar: ' + (j.error || 'sin respuesta'));
+  } catch (e) { alert('Error de red al revisar.'); }
+  openLesson(i, id); loadLessons(i);
+}
+
+async function markLesson(i, id, state) {
+  try {
+    await fetch('/api/study/lessons/' + encodeURIComponent(id),
+      {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({state})});
+  } catch (e) {}
+  openLesson(i, id); loadLessons(i);
 }
 
 function clearCode(i) {

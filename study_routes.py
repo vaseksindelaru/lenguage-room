@@ -38,6 +38,13 @@ CONSTITUTION_STORE = pathlib.Path.home() / ".english-bot" / "study_constitutions
 # por evento (propuesta, ejecución); la última gana. KRK9_STUDY_TASKS=0 las apaga.
 TASKS_STORE = pathlib.Path.home() / ".english-bot" / "study_tasks.jsonl"
 TASKS_ENABLED = os.environ.get("KRK9_STUDY_TASKS", "1") != "0"
+# Lecciones de repaso: AR49 las escribe desde el diario de dudas y las revisan
+# las expertas. Viven aparte del libro: son datos de la app, no repo editorial.
+LESSONS_DIR = pathlib.Path.home() / ".english-bot" / "study_lessons"
+LESSONS_ENABLED = os.environ.get("KRK9_STUDY_LESSONS", "1") != "0"
+LESSONS_MIN_DOUBTS = int(os.environ.get("KRK9_LESSONS_MIN_DOUBTS", "3"))
+# Quién debe aprobar una lección según su materia (todas las listadas).
+LESSON_REVIEWERS = {"python": ["jenny"], "cgalpha": ["lila"], "cgalpha-naf": ["lila", "jenny"]}
 
 # --- lila1: el experto tecnico de cgAlpha de la sala cgalpha -------------------
 # Cada sala tiene su propia sesion de Hermes (lila1-<sala>) en el perfil cgalpha:
@@ -2011,6 +2018,205 @@ async def study_tasks_handler(request):
     return web.json_response({"ok": True, "tasks": items})
 
 
+# --- lecciones de repaso (AR49 las escribe, las expertas las revisan) ---------
+
+def _lesson_files() -> List[pathlib.Path]:
+    """Todos los .md de lecciones (fuera de respaldos .bak)."""
+    if not LESSONS_DIR.is_dir():
+        return []
+    return sorted((p for p in LESSONS_DIR.rglob("*.md") if ".bak" not in p.name),
+                  key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+def _read_lesson(path: pathlib.Path) -> Dict[str, Any]:
+    """Frontmatter (una línea `clave: valor` con el valor en JSON) + cuerpo."""
+    text = path.read_text(encoding="utf-8")
+    meta: Dict[str, Any] = {}
+    body = text
+    if text.startswith("---\n") and "\n---\n" in text:
+        head, body = text[4:].split("\n---\n", 1)
+        for line in head.splitlines():
+            if ":" not in line:
+                continue
+            key, raw = line.split(":", 1)
+            try:
+                meta[key.strip()] = json.loads(raw.strip())
+            except json.JSONDecodeError:
+                meta[key.strip()] = raw.strip()
+    meta["path"] = str(path)
+    meta.setdefault("id", path.stem)
+    meta["body"] = body.strip()
+    return meta
+
+
+def _write_lesson(meta: Dict[str, Any], body: str, path: Optional[pathlib.Path] = None) -> pathlib.Path:
+    """Escribe (o reescribe con respaldo) una lección: frontmatter + markdown."""
+    LESSONS_DIR.mkdir(parents=True, exist_ok=True)
+    if path is None:
+        path = LESSONS_DIR / (meta["subject"] or "general") / (meta["id"] + ".md")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        # como el libro: nunca se pierde la versión anterior
+        bak = path.with_name(path.name + ".bak-" + time.strftime("%Y%m%d-%H%M%S"))
+        shutil.copy2(path, bak)
+    head = "\n".join(f"{k}: {json.dumps(v, ensure_ascii=False)}"
+                    for k, v in meta.items() if k not in ("body", "path"))
+    path.write_text(f"---\n{head}\n---\n\n{body.strip()}\n", encoding="utf-8")
+    return path
+
+
+def _find_lesson(lesson_id: str) -> Optional[Dict[str, Any]]:
+    for p in _lesson_files():
+        if p.stem == lesson_id:
+            return _read_lesson(p)
+    return None
+
+
+async def study_lessons_handler(request):
+    """GET → lecciones (resumen) · POST {room, subject?, id?} → AR49 escribe una."""
+    if request.method == "GET":
+        subject = (request.query.get("subject") or "").strip().lower()
+        items = []
+        for p in _lesson_files():
+            m = _read_lesson(p)
+            if subject and (m.get("subject") or "") != subject:
+                continue
+            items.append({k: m.get(k) for k in ("id", "title", "subject", "level", "state",
+                                               "created", "version", "doubts")})
+        return web.json_response({"ok": True, "lessons": items})
+    if not LESSONS_ENABLED:
+        return web.json_response({"ok": False, "error": "lecciones apagadas (KRK9_STUDY_LESSONS=0)"},
+                                 status=503)
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    room = next((r for r in _all_rooms() if r["id"] == (body.get("room") or "")), None)
+    if room is None:
+        return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+    subject = (body.get("subject") or "").strip().lower()
+    doubts = _doubts(12, subject)
+    if len(doubts) < LESSONS_MIN_DOUBTS:
+        return web.json_response({"ok": False,
+                                  "error": f"hacen falta al menos {LESSONS_MIN_DOUBTS} dudas resueltas"
+                                           f" en el diario (hay {len(doubts)})"}, status=400)
+    digest = "\n".join(
+        f"- [{d.get('ts', '')[:10]}] ({d.get('route') or d.get('agent') or '?'} · {d.get('subject') or '?'}"
+        f" · {d.get('topic') or '-'}) {d.get('question') or ''} → {(d.get('answer') or '')[:160]}"
+        for d in doubts)
+    prev = _find_lesson(body.get("id") or "") if body.get("id") else None
+    prev_txt = (f"\n\nVersión anterior que mejoras (no la repitas tal cual):\n```\n{prev['body'][:4000]}\n```"
+                if prev else "")
+    prompt = (
+        "Eres AR49, experto del método de transformación del libro cgAlpha→NAF que también escribe "
+        "lecciones de repaso para el alumno.\n\n"
+        f"Perfil del alumno (nivel por materia y tema): {_profile_summary()}\n\n"
+        f"Dudas resueltas recientes del diario:\n{digest}\n\n"
+        "Escribe UNA lección de repaso en español, máximo 600 palabras, con este esqueleto:\n"
+        "# <título corto>\n## Qué fallaba\n## La idea que lo explica\n## Ejemplo mínimo\n"
+        "## Ejercicio (con un hueco TODO)\n## Dudas que cubre (lista las preguntas del diario)\n\n"
+        "Envuélvela exactamente entre las marcas <<<LECCION y LECCION>>> (nada fuera de ellas):\n"
+        "<<<LECCION\n# ...\nLECCION>>>" + prev_txt)
+    from hermes_bridge import ask_hermes_session
+    try:
+        res = await asyncio.wait_for(
+            asyncio.to_thread(ask_hermes_session, prompt, f"ar49-{room['id']}"), timeout=AR49_TIMEOUT)
+    except asyncio.TimeoutError:
+        return web.json_response({"ok": False, "error": f"AR49 no respondió en {AR49_TIMEOUT} s"},
+                                 status=504)
+    except Exception as exc:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": f"AR49: {exc}"}, status=500)
+    reply = (res.get("reply") or "") if res.get("ok") else ""
+    if "<<<LECCION" not in reply or "LECCION>>>" not in reply:
+        return web.json_response({"ok": False, "error": "AR49 no devolvió la lección entre las marcas",
+                                  "raw": reply[:1500]}, status=502)
+    lesson = reply.split("<<<LECCION", 1)[1].split("LECCION>>>", 1)[0].strip()
+    title = next((ln[2:].strip() for ln in lesson.splitlines()
+                  if ln.startswith("# ")), subject or "lección")
+    now = time.strftime("%Y-%m-%dT%H:%M:%S")
+    meta = {"id": prev["id"] if prev else time.strftime("%Y%m%d-%H%M%S"),
+            "title": title[:120], "subject": subject or "general",
+            "created": (prev or {}).get("created") or now, "updated": now,
+            "doubts": [d.get("question") or "" for d in doubts][:12],
+            "state": "borrador", "reviews": (prev or {}).get("reviews") or {},
+            "version": int((prev or {}).get("version") or 0) + 1}
+    path = _write_lesson(meta, lesson, pathlib.Path(prev["path"]) if prev else None)
+    return web.json_response({"ok": True, "lesson": {k: meta[k] for k in
+                                                    ("id", "title", "subject", "state", "version")},
+                              "path": str(path)})
+
+
+async def study_lesson_handler(request):
+    """GET → una lección completa · POST {state} → marca leída · POST review → veredicto."""
+    lesson_id = request.match_info["lesson_id"]
+    lesson = _find_lesson(lesson_id)
+    if lesson is None:
+        return web.json_response({"ok": False, "error": "lección no encontrada"}, status=404)
+    if request.method == "GET":
+        return web.json_response({"ok": True, "lesson": {k: lesson.get(k) for k in
+                                                        ("id", "title", "subject", "level", "state",
+                                                         "created", "updated", "version", "reviews",
+                                                         "doubts", "body")}})
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    if request.path.endswith("/review"):
+        return await _review_lesson(request, lesson, body)
+    state = (body.get("state") or "").strip()
+    if state not in ("leida", "sustituida"):
+        return web.json_response({"ok": False, "error": "estado inválido"}, status=400)
+    lesson["state"] = state
+    _write_lesson(lesson, lesson.pop("body"), pathlib.Path(lesson["path"]))
+    return web.json_response({"ok": True, "lesson": {"id": lesson["id"], "state": state}})
+
+
+async def _review_lesson(request, lesson: Dict[str, Any], body: Dict[str, Any]):
+    """Consulta a la experta que toca y guarda su veredicto; revisada si aprueban todas."""
+    subject = lesson.get("subject") or "general"
+    needed = LESSON_REVIEWERS.get(subject, ["lila"])
+    reviews = dict(lesson.get("reviews") or {})
+    expert = (body.get("expert") or "").strip().lower()
+    pending = [e for e in needed if not (reviews.get(e) or {}).get("ok")]
+    if not pending:
+        return web.json_response({"ok": True, "lesson": {"id": lesson["id"], "state": lesson.get("state")},
+                                  "note": "ya está revisada"})
+    if expert not in pending:
+        expert = pending[0]
+    room_id = body.get("room") or AR49_ROOM
+    prompt = (
+        f"Eres {expert.capitalize()}, experta revisora de la Sala de estudio. Revisa esta lección de "
+        f"repaso (materia {subject}) escrita por AR49 a partir de dudas reales del alumno.\n\n"
+        "Responde EXACTAMENTE así: primera línea APROBADA o RECHAZADA (en mayúsculas) y después, "
+        "en 2-4 líneas, las correcciones concretas (o por qué la apruebas). Sé breve.\n\n"
+        f"--- LECCIÓN ---\n{lesson.get('body', '')[:8000]}\n--- FIN ---")
+    from hermes_bridge import ask_hermes_session
+    try:
+        if expert == "lila":
+            res = await asyncio.wait_for(
+                asyncio.to_thread(ask_lila, prompt, f"lila1-{room_id}"), timeout=LILA_TIMEOUT)
+        else:
+            res = await asyncio.wait_for(
+                asyncio.to_thread(ask_hermes_session, prompt, f"jenny-{room_id}"), timeout=JENNY_TIMEOUT)
+    except asyncio.TimeoutError:
+        return web.json_response({"ok": False, "error": f"{expert} no respondió a tiempo"}, status=504)
+    except Exception as exc:  # noqa: BLE001
+        return web.json_response({"ok": False, "error": f"{expert}: {exc}"}, status=500)
+    reply = ((res.get("reply") or "") if res.get("ok") else "").strip()
+    if not reply:
+        return web.json_response({"ok": False, "error": res.get("error") or f"{expert} no respondió"},
+                                 status=502)
+    first = next((ln for ln in reply.splitlines() if ln.strip()), "")
+    ok = first.strip().upper().startswith("APROBADA")
+    reviews[expert] = {"ok": ok, "note": reply[:600], "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    lesson["reviews"] = reviews
+    lesson["state"] = "revisada" if all((reviews.get(e) or {}).get("ok") for e in needed) else "borrador"
+    _write_lesson(lesson, lesson.pop("body"), pathlib.Path(lesson["path"]))
+    return web.json_response({"ok": True, "expert": expert, "approved": ok,
+                              "lesson": {"id": lesson["id"], "state": lesson["state"]},
+                              "note": reply[:600]})
+
+
 async def study_page_handler(request):
     if not STUDY_HTML.exists():
         return web.json_response({"error": "study_page.html not found"}, status=404)
@@ -2226,6 +2432,11 @@ async def study_design_handler(request):
         " en ~/.english-bot/study_tasks.jsonl; /api/study/tasks/reveal la explica anclada a esa"
         " salida. KRK9_STUDY_TASKS=0 lo apaga. Si propones pasar a un PTY real (xterm.js + pty),"
         " es un cambio grande de frontend y backend: dilo.\n"
+        "- Las lecciones de repaso (tercera sala) viven en ~/.english-bot/study_lessons (datos de"
+        " la app, NUNCA en el repo del libro): AR49 las escribe desde el diario de dudas y el"
+        " perfil; las expertas por materia (LESSON_REVIEWERS) las revisan con veredicto"
+        " APROBADA/RECHAZADA y estado borrador→revisada→leida. Regenerar crea versión nueva y"
+        " respalda la anterior (.bak). KRK9_STUDY_LESSONS=0 las apaga.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos."
         f"\n\nPerfil del alumno (materias y temas, escala A1–C2): {_profile_summary()}\n"
         "Si al diseñar ves que falta una materia o un tema (p. ej. para cgalpha, un módulo del "
@@ -2644,6 +2855,11 @@ def register_study_routes(app):
     app.router.add_post("/api/study/tasks/output", study_task_output_handler)
     app.router.add_post("/api/study/tasks/reveal", study_task_reveal_handler)
     app.router.add_get("/api/study/tasks", study_tasks_handler)
+    app.router.add_get("/api/study/lessons", study_lessons_handler)
+    app.router.add_post("/api/study/lessons", study_lessons_handler)
+    app.router.add_get("/api/study/lessons/{lesson_id}", study_lesson_handler)
+    app.router.add_post("/api/study/lessons/{lesson_id}", study_lesson_handler)
+    app.router.add_post("/api/study/lessons/{lesson_id}/review", study_lesson_handler)
     app.router.add_post("/api/study/stt", study_stt_handler)
     app.router.add_post("/api/study/complete", study_complete_handler)
     app.router.add_get("/api/study/files", study_files_handler)
