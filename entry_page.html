@@ -301,6 +301,22 @@
   .aula-card .pend a:hover { text-decoration: underline; }
   .aula-card .go { display: inline-block; margin-top: 8px; background: #5865f2; color: #fff; border-radius: 8px;
                    padding: 6px 12px; font-size: .8rem; text-decoration: none; font-weight: 600; }
+  /* ─── Ajustes vivos: lo que el arquitecto propone y el Operador aplica ─── */
+  .aula-ajustes { margin-top: 14px; font-size: .8rem; }
+  .aula-ajustes summary { cursor: pointer; color: #cbd5e6; font-weight: 600; padding: 4px 0; }
+  .ajustes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 6px 16px; margin-top: 8px; }
+  .ajuste { display: flex; align-items: center; gap: 8px; }
+  .ajuste span { flex: 1; color: #cbd5e6; }
+  .ajuste input { width: 150px; background: #0d1018; color: #e9eefb; border: 1px solid #2a2a4a;
+                  border-radius: 6px; padding: 3px 6px; font-size: .78rem; }
+  .ajuste .src { font-style: normal; font-size: .7rem; border-radius: 6px; padding: 1px 6px; background: #232b47; color: #8b95b5; }
+  .ajuste .src.guardado { background: rgba(88,101,242,.25); color: #b9c2ff; }
+  .ajuste .src.entorno { background: rgba(240,177,0,.15); color: #f0c860; }
+  .ajuste button { background: none; border: 1px solid #2a2a4a; color: #cbd5e6; border-radius: 6px;
+                   padding: 2px 8px; cursor: pointer; font-size: .75rem; }
+  .ajuste button:hover { border-color: #5865f2; }
+  .aula-ajustes .hist { margin-top: 10px; color: #8b95b5; }
+  .aula-ajustes .hist li { list-style: none; font-size: .74rem; }
   .aula-empty { color: #8b95b5; font-size: .8rem; }
   .aula-hist { margin-top: 10px; color: #8b95b5; font-size: .75rem; }
   .aula-dudas { margin-top: 8px; color: #c9d2e6; font-size: .78rem; }
@@ -774,7 +790,47 @@ async function renderAula() {
     ${repaso}
     <div class="aula-grid">${cards || '<div class="aula-empty">sin jaulas</div>'}</div>
     ${hist ? `<div class="aula-hist">📈 notas: ${hist}</div>` : ''}
-    ${dudas ? `<details class="aula-dudas"><summary>🕘 últimas dudas</summary>${dudas}</details>` : ''}`;
+    ${dudas ? `<details class="aula-dudas"><summary>🕘 últimas dudas</summary>${dudas}</details>` : ''}
+    <details class="aula-ajustes">
+      <summary>⚙ ajustes del ecosistema <span class="muted">(el arquitecto propone, tú aplicas)</span></summary>
+      <div id="ajustesBody">cargando…</div>
+    </details>`;
+  renderAjustes();
+}
+
+// ─── Ajustes vivos: nota máxima, repaso, examen, práctica, voces, salas… ───
+async function renderAjustes() {
+  const box = document.getElementById('ajustesBody');
+  if (!box) return;
+  let j;
+  try { j = await (await fetch('/api/study/settings')).json(); } catch (e) { box.textContent = 'no se pudo cargar'; return; }
+  if (!j.ok) { box.textContent = 'ajustes no disponibles: ' + (j.error || ''); return; }
+  box.innerHTML = '<div class="ajustes">' + j.keys.map(k => `
+    <label class="ajuste">
+      <span title="${escHtml(k.env ? 'entorno: ' + k.env : '')}">${escHtml(k.label)}</span>
+      <input id="aj_${escHtml(k.key)}" value="${escHtml(k.value)}" ${k.type === 'int' ? 'type="number"' : ''}
+             ${k.min != null ? `min="${k.min}" max="${k.max}"` : ''}>
+      <em class="src ${escHtml(k.source)}">${escHtml(k.source)}</em>
+      <button onclick="saveAjuste('${escHtml(k.key)}')">Guardar</button>
+      <button onclick="resetAjuste('${escHtml(k.key)}')" title="volver al entorno o al defecto">↺</button>
+    </label>`).join('') + '</div>'
+    + ((j.history || []).length ? '<ul class="hist">' + j.history.slice(0, 8).map(h =>
+        `<li>${escHtml((h.ts || '').replace('T', ' '))} · ${escHtml(h.key)}: ${escHtml(h.before ?? '(defecto)')} → ${escHtml(h.after ?? '(defecto)')}</li>`).join('') + '</ul>' : '');
+}
+
+async function saveAjuste(key) {
+  const v = document.getElementById('aj_' + key).value;
+  const j = await (await fetch('/api/study/settings', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({key, value: v})})).json();
+  if (!j.ok) { alert('No se guardó: ' + (j.error || '')); return; }
+  renderAjustes();
+}
+
+async function resetAjuste(key) {
+  const j = await (await fetch('/api/study/settings', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({key})})).json();
+  if (!j.ok) { alert('No se pudo resetear: ' + (j.error || '')); return; }
+  renderAjustes();
 }
 renderAula();
 </script>

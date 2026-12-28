@@ -91,6 +91,92 @@ JENNY_MIN_SCORE = int(os.environ.get("KRK9_JENNY_MIN_SCORE", "2"))  # solape mí
 AR49_ROOM = os.environ.get("KRK9_AR49_ROOM", "sr-3943aa9a")   # lara's cage
 AR49_TIMEOUT = int(os.environ.get("KRK9_AR49_TIMEOUT", "240"))
 
+# --- Ajustes vivos -----------------------------------------------------------
+# Lo que se puede cambiar en caliente desde el Aula (el arquitecto los lee y
+# propone cambios; los aplica el Operador). Prioridad: guardado > entorno > defecto.
+SETTINGS_ENABLED = os.environ.get("KRK9_SETTINGS", "1") != "0"
+SETTINGS_STORE = pathlib.Path.home() / ".english-bot" / "study_settings.json"
+SETTINGS_LOG = pathlib.Path.home() / ".english-bot" / "study_settings.jsonl"
+SETTINGS_KEYS = {
+    "max_score": {"label": "Nota máxima", "type": "int", "min": 1, "max": 100, "default": 5},
+    "pass_score": {"label": "Nota de aprobado", "type": "int", "min": 0, "max": 100, "default": 3},
+    "up_streak": {"label": "Aciertos seguidos para subir", "type": "int", "min": 1, "max": 20, "default": 3},
+    "down_streak": {"label": "Fallos seguidos para bajar", "type": "int", "min": 1, "max": 20, "default": 2},
+    "repaso_dias": {"label": "Días de repaso (1,3,7,21)", "type": "str", "pattern": r"^\d{1,3}(,\d{1,3}){0,11}$",
+                    "env": "KRK9_REPASO_DIAS", "default": "1,3,7,21"},
+    "exam_questions": {"label": "Preguntas del examen", "type": "int", "min": 1, "max": 20,
+                       "env": "KRK9_EXAM_QUESTIONS", "default": 5},
+    "practice_turns": {"label": "Turnos de la práctica oral", "type": "int", "min": 1, "max": 12,
+                       "env": "KRK9_PRACTICE_TURNS", "default": 4},
+    "lessons_min_doubts": {"label": "Dudas mínimas para una lección", "type": "int", "min": 1, "max": 50,
+                           "env": "KRK9_LESSONS_MIN_DOUBTS", "default": 3},
+    "doubts_max": {"label": "Dudas del diario en el contexto", "type": "int", "min": 1, "max": 50, "default": 12},
+    "lila_room": {"label": "Sala de Lila", "type": "str", "pattern": r"^[a-z0-9-]{2,40}$",
+                  "env": "KRK9_LILA_ROOM", "default": "cgalpha"},
+    "jenny_room": {"label": "Sala de Jenny", "type": "str", "pattern": r"^[a-z0-9-]{2,40}$",
+                   "env": "KRK9_JENNY_ROOM", "default": "python"},
+    "ar49_room": {"label": "Sala de AR49", "type": "str", "pattern": r"^[a-z0-9-]{2,40}$",
+                  "env": "KRK9_AR49_ROOM", "default": "sr-3943aa9a"},
+    "tts_voice_en": {"label": "Voz inglesa (edge-tts)", "type": "str",
+                     "pattern": r"^[a-z]{2}-[A-Z]{2}-[A-Za-z]+Neural$", "env": "KRK9_TTS_VOICE",
+                     "default": "en-US-AriaNeural"},
+    "tts_voice_de": {"label": "Voz alemana (edge-tts)", "type": "str",
+                     "pattern": r"^[a-z]{2}-[A-Z]{2}-[A-Za-z]+Neural$", "env": "KRK9_TTS_VOICE_DE",
+                     "default": "de-DE-KatjaNeural"},
+}
+
+
+def _load_settings() -> Dict[str, Any]:
+    """Lee los ajustes guardados (los desconocidos o inválidos se ignoran)."""
+    if not SETTINGS_ENABLED or not SETTINGS_STORE.exists():
+        return {}
+    try:
+        data = json.loads(SETTINGS_STORE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    vals = data.get("values") if isinstance(data, dict) else None
+    if not isinstance(vals, dict):
+        return {}
+    return {k: v for k, v in vals.items() if k in SETTINGS_KEYS}
+
+
+SETTINGS: Dict[str, Any] = _load_settings()
+
+
+def _setting(key: str, default: Any) -> Any:
+    """Valor vivo de un ajuste: el guardado manda; si no, el default de quien llama
+    (que ya suele venir del entorno)."""
+    return SETTINGS.get(key, default)
+
+
+def _setting_value(key: str) -> Any:
+    """Valor efectivo de un ajuste con su prioridad completa (para el panel)."""
+    spec = SETTINGS_KEYS.get(key) or {}
+    env = os.environ.get(spec.get("env") or "", "")
+    return _setting(key, env or spec.get("default"))
+
+
+def _setting_source(key: str) -> str:
+    if key in SETTINGS:
+        return "guardado"
+    spec = SETTINGS_KEYS.get(key) or {}
+    if spec.get("env") and os.environ.get(spec["env"]):
+        return "entorno"
+    return "defecto"
+
+
+def _repaso_days() -> list:
+    raw = str(_setting("repaso_dias", os.environ.get("KRK9_REPASO_DIAS", "1,3,7,21")))
+    days = [int(x) for x in raw.split(",") if x.strip().isdigit()]
+    return days or [1, 3, 7, 21]
+
+
+def _settings_summary() -> str:
+    """Línea corta con los ajustes guardados, para el prompt del arquitecto."""
+    if not SETTINGS:
+        return "sin ajustes guardados (todo con el entorno o el defecto)"
+    return ", ".join(f"{k}={v}" for k, v in sorted(SETTINGS.items()))
+
 # ledger de lila1: una linea JSONL por consulta (como `hermes receipts`), para
 # poder auditar que respondio, con que modelo, cuanto tardo y cuantas fuentes
 # cito y cuantas se pudieron verificar en el repo.
@@ -792,6 +878,10 @@ def _profile() -> Dict[str, Any]:
     data.setdefault("history", [])
     rules = data.get("rules") if isinstance(data.get("rules"), dict) else {}
     data["rules"] = {**DEFAULT_RULES, **{k: v for k, v in rules.items() if k in DEFAULT_RULES}}
+    # los ajustes vivos del panel mandan sobre las reglas guardadas en el perfil
+    for rk in ("max_score", "pass_score", "up_streak", "down_streak"):
+        if rk in SETTINGS:
+            data["rules"][rk] = int(SETTINGS[rk])
     return data
 
 
@@ -1069,7 +1159,7 @@ _ANNOTATE_HINT = (
     "que debe responder y el código para su terminal, con #comentarios y huecos TODO que él "
     "completa (nunca la solución). Se escribe en su terminal pero NO se ejecuta hasta que él "
     "pulse Ejecutar.\n"
-    f"Si el alumno pide un EXAMEN de repaso, formula {EXAM_QUESTIONS} preguntas numeradas SIN "
+    f"Si el alumno pide un EXAMEN de repaso, formula {_setting('exam_questions', EXAM_QUESTIONS)} preguntas numeradas SIN "
     "respuestas (de sus dudas y lecciones recientes; primero las NO resueltas) y cierra con UNA "
     '```examen {"subject","topic","questions"}```. Cuando él responda, corrige cada respuesta y '
     'al final puntúa el examen entero con ```evalua``` (mismo subject/topic, score 0..5).\n'
@@ -1229,7 +1319,7 @@ def _apply_blocks(blocks: Dict[str, List[Dict[str, Any]]], room_name: str = "") 
         exam = {"id": eid, "room": room_name,
                 "subject": (x.get("subject") or "").strip().lower(),
                 "topic": (x.get("topic") or "").strip().lower(),
-                "questions": qs[:EXAM_QUESTIONS]}
+                "questions": qs[:_setting("exam_questions", EXAM_QUESTIONS)]}
         _append_exam({"event": "abierto", "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), **exam})
         saved["exams"].append(exam)
     return saved
@@ -1789,7 +1879,7 @@ async def study_chat_handler(request):
         turns.append({"role": "system", "content": (
             f"El alumno está PRACTICANDO ORAL en {PRACTICE_LANGS[practice]}. "
             "Mantén la conversación en ese idioma (frases cortas, a su nivel), haz UNA pregunta "
-            f"cada turno (máx. {PRACTICE_TURNS} turnos) y corrige su frase cuando la repitas. "
+            f"cada turno (máx. {_setting('practice_turns', PRACTICE_TURNS)} turnos) y corrige su frase cuando la repitas. "
             "Cuando él diga fin o pulse el botón para cerrar, da un cierre breve y puntúa SIEMPRE "
             f'con ```evalua {{"subject": "{subj}", "topic": "practica oral", "score": <0 a 5>, '
             '"max": 5, "note": "<lo que hay que mejorar>"}```.')})
@@ -1816,7 +1906,7 @@ async def study_chat_handler(request):
     lila_used, lila_error = False, ""
     lila_cites = {"verified": [], "unverified": []}
     consulta: Dict[str, Any] = {}
-    if room and room.get("id") == LILA_ROOM:
+    if room and room.get("id") == _setting("lila_room", LILA_ROOM):
         ctx_txt = ctx.strip()[:8000]
         c = await _consult_expert(
             "Lila",
@@ -1861,7 +1951,7 @@ async def study_chat_handler(request):
     # simplificar. El alumno nunca habla con Jenny: ve la consulta y la respuesta
     # profesional (plegadas) y debajo la simplificación, que es su respuesta.
     jenny_used, jenny_error = False, ""
-    if room and room.get("id") == JENNY_ROOM:
+    if room and room.get("id") == _setting("jenny_room", JENNY_ROOM):
         from hermes_bridge import ask_hermes_session
         hits = _jenny_lookup(message)
         if hits:
@@ -1897,7 +1987,7 @@ async def study_chat_handler(request):
     # AR49: en lara's cage, Lara consulta al experto del método de transformación
     # del libro cgAlpha→NAF antes de presentar la lección al alumno.
     ar49_used, ar49_error = False, ""
-    if room and room.get("id") == AR49_ROOM:
+    if room and room.get("id") == _setting("ar49_room", AR49_ROOM):
         from hermes_bridge import ask_hermes_session
         ctx_txt = ctx.strip()[:8000]
         c = await _consult_expert(
@@ -2179,6 +2269,73 @@ async def study_exam_close_handler(request):
                               "profile": entry})
 
 
+async def study_settings_handler(request):
+    """GET → ajustes vivos del ecosistema (valor efectivo, origen) y últimos cambios."""
+    if not SETTINGS_ENABLED:
+        return web.json_response({"ok": False, "error": "ajustes apagados (KRK9_SETTINGS=0)"}, status=404)
+    keys = [{"key": k, "label": spec["label"], "type": spec["type"],
+             "value": _setting_value(k), "source": _setting_source(k),
+             "min": spec.get("min"), "max": spec.get("max"),
+             "env": spec.get("env") or ""}
+            for k, spec in SETTINGS_KEYS.items()]
+    hist = []
+    if SETTINGS_LOG.exists():
+        try:
+            for line in SETTINGS_LOG.read_text(encoding="utf-8").splitlines()[-20:]:
+                try:
+                    hist.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+        except OSError:
+            pass
+    return web.json_response({"ok": True, "keys": keys, "history": hist[::-1],
+                              "enabled": True})
+
+
+async def study_settings_set_handler(request):
+    """POST {key, value?} → cambia un ajuste en caliente (sin value lo resetea) y lo registra."""
+    if not SETTINGS_ENABLED:
+        return web.json_response({"ok": False, "error": "ajustes apagados (KRK9_SETTINGS=0)"}, status=404)
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    key = str(body.get("key") or "")
+    spec = SETTINGS_KEYS.get(key)
+    if not spec:
+        return web.json_response({"ok": False, "error": f"ajuste desconocido: {key!r}"}, status=404)
+    before = _setting_value(key)
+    if body.get("value") not in (None, ""):
+        val = body["value"]
+        if spec["type"] == "int":
+            try:
+                val = int(val)
+            except (TypeError, ValueError):
+                return web.json_response({"ok": False, "error": f"{key} debe ser un entero"}, status=400)
+            if not spec["min"] <= val <= spec["max"]:
+                return web.json_response({"ok": False, "error":
+                                          f"{key} fuera de rango ({spec['min']}..{spec['max']})"}, status=400)
+        else:
+            val = str(val).strip()
+            if not re.match(spec["pattern"], val):
+                return web.json_response({"ok": False, "error": f"{key} con formato inválido"}, status=400)
+        SETTINGS[key] = val
+    else:
+        SETTINGS.pop(key, None)   # reset: vuelve al entorno o al defecto
+    SETTINGS_STORE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = SETTINGS_STORE.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"values": SETTINGS, "updated": time.strftime("%Y-%m-%dT%H:%M:%S")},
+                              ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, SETTINGS_STORE)
+    after = _setting_value(key)
+    with SETTINGS_LOG.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "key": key,
+                             "before": before, "after": after, "by": "Operador"},
+                            ensure_ascii=False) + "\n")
+    return web.json_response({"ok": True, "key": key, "value": after,
+                              "source": _setting_source(key)})
+
+
 async def study_practice_score_handler(request):
     """POST {lang, score, note?} → guarda la nota de la práctica oral en el perfil.
 
@@ -2305,7 +2462,8 @@ def _reschedule(lesson: Dict[str, Any]) -> None:
     import datetime
     n = int(lesson.get("review_count") or 0)
     rejected = any(not (r or {}).get("ok") for r in (lesson.get("reviews") or {}).values())
-    days = REPASO_DAYS[0] if rejected else REPASO_DAYS[min(n, len(REPASO_DAYS) - 1)]
+    days = _repaso_days()
+    days = days[0] if rejected else days[min(n, len(days) - 1)]
     lesson["next_review"] = (datetime.date.today() + datetime.timedelta(days=days)).isoformat()
     lesson["review_count"] = n + 1
 
@@ -2365,10 +2523,11 @@ async def study_lessons_handler(request):
     if room is None:
         return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
     subject = (body.get("subject") or "").strip().lower()
-    doubts = _doubts(12, subject)
-    if len(doubts) < LESSONS_MIN_DOUBTS:
+    doubts = _doubts(_setting("doubts_max", 12), subject)
+    min_doubts = _setting("lessons_min_doubts", LESSONS_MIN_DOUBTS)
+    if len(doubts) < min_doubts:
         return web.json_response({"ok": False,
-                                  "error": f"hacen falta al menos {LESSONS_MIN_DOUBTS} dudas resueltas"
+                                  "error": f"hacen falta al menos {min_doubts} dudas resueltas"
                                            f" en el diario (hay {len(doubts)})"}, status=400)
     digest = "\n".join(
         f"- [{d.get('ts', '')[:10]}] ({d.get('route') or d.get('agent') or '?'} · {d.get('subject') or '?'}"
@@ -2457,7 +2616,7 @@ async def _review_lesson(request, lesson: Dict[str, Any], body: Dict[str, Any]):
                                   "note": "ya está revisada"})
     if expert not in pending:
         expert = pending[0]
-    room_id = body.get("room") or AR49_ROOM
+    room_id = body.get("room") or _setting("ar49_room", AR49_ROOM)
     prompt = (
         f"Eres {expert.capitalize()}, experta revisora de la Sala de estudio. Revisa esta lección de "
         f"repaso (materia {subject}) escrita por AR49 a partir de dudas reales del alumno.\n\n"
@@ -2729,6 +2888,8 @@ async def study_design_handler(request):
         " la nota se registra con POST /api/study/practice/score. KRK9_PRACTICA=0 la apaga.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos."
         f"\n\nPerfil del alumno (materias y temas, escala A1–C2): {_profile_summary()}\n"
+        f"Ajustes vivos del ecosistema: {_settings_summary()}\n"
+        "Puedes PROPONER cambios de esos ajustes (o de las piezas compartidas): los aplica el Operador en el panel."
         "Si al diseñar ves que falta una materia o un tema (p. ej. para cgalpha, un módulo del "
         "bus), propónlo añadiendo a la ficha la clave subjects: una lista de "
         "[{\"subject\": \"...\", \"topic\": \"...\"}] (topic puede ir vacío). El servidor crea "
@@ -2899,7 +3060,8 @@ async def study_tts_handler(request):
     if not re.match(r"^[+-]\d{1,3}%$", rate):
         rate = "+0%"
     lang = (body.get("lang") or "en")[:5]
-    voice = PRACTICE_VOICES.get(lang) or os.environ.get("KRK9_TTS_VOICE", "en-US-AriaNeural")
+    voice = (_setting("tts_voice_de" if lang == "de" else "tts_voice_en", "")
+             or PRACTICE_VOICES.get(lang) or os.environ.get("KRK9_TTS_VOICE", "en-US-AriaNeural"))
     # el edge-tts del venv de voz es el actualizado; el wrapper viejo de ~/.local/bin da 403
     edge = os.environ.get("KRK9_EDGE_TTS") or str(
         pathlib.Path.home() / ".local" / "voice-venv" / "bin" / "edge-tts")
@@ -3149,6 +3311,8 @@ def register_study_routes(app):
     app.router.add_get("/api/study/exams", study_exams_handler)
     app.router.add_post("/api/study/exams/{exam_id}/close", study_exam_close_handler)
     app.router.add_post("/api/study/practice/score", study_practice_score_handler)
+    app.router.add_get("/api/study/settings", study_settings_handler)
+    app.router.add_post("/api/study/settings", study_settings_set_handler)
     app.router.add_get("/api/study/aula", study_aula_handler)
     app.router.add_get("/api/study/repaso", study_repaso_handler)
     app.router.add_get("/api/study/lessons", study_lessons_handler)
