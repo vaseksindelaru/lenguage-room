@@ -788,6 +788,7 @@
         <span class="arch-doc-tools">
           <button type="button" id="archPromptBtn" class="mini-btn" title="Prompt del asistente de estudio (corregible)" onclick="showRoomPrompt()">⚙ Prompt</button>
           <button type="button" id="archConstBtn" class="mini-btn" title="CONSTITUCION.md: el documento fundacional de este arquitecto (por qué existe la sala, cómo funciona, qué puede hacer)" onclick="showConstitution()" data-i18n="study.constitution">📜 Constitución</button>
+          <button type="button" id="archScopeBtn" class="mini-btn" title="Cambiar entre el arquitecto de esta sala y el arquitecto GLOBAL (ecosistema entero)" onclick="archToggleScope()">🌐 global</button>
           <button type="button" class="mini-btn" title="Nueva conversación: borra la guardada de esta sala y rama" onclick="archResetChat()" data-i18n="study.newChat">↺ Nueva</button>
         </span>
       </div>
@@ -1397,12 +1398,27 @@ function archQuick(text) {
 }
 
 const ARCH_HISTORY = [];
+let ARCH_SCOPE = 'room';   // 'room' = arquitecto de la sala · 'global' = del ecosistema entero
+
+// El ámbito se ve en el botón y en el saludo; las conversaciones son independientes.
+function archToggleScope() {
+  ARCH_SCOPE = ARCH_SCOPE === 'global' ? 'room' : 'global';
+  const b = document.getElementById('archScopeBtn');
+  if (b) b.textContent = ARCH_SCOPE === 'global' ? '🏛 sala' : '🌐 global';
+  ARCH_HISTORY.length = 0;
+  document.getElementById('archLog').innerHTML = '';
+  archMsg('assistant', ARCH_SCOPE === 'global'
+    ? 'Arquitecto GLOBAL: hablamos del ecosistema entero (las tres jaulas y las piezas compartidas).'
+    : 'Arquitecto de la sala: hablamos de esta jaula, su prompt, sus ramas y su diseño.');
+  archLoadChat();
+}
 
 // La conversación del arquitecto se guarda en el servidor (por sala y rama).
 async function archLoadChat() {
   try {
-    const r = await fetch('/api/study/architect?room=' + encodeURIComponent((S.room && S.room.id) || '') +
-                          '&branch=' + (S.branch || 0));
+    const room = ARCH_SCOPE === 'global' ? 'global' : ((S.room && S.room.id) || '');
+    const r = await fetch('/api/study/architect?room=' + encodeURIComponent(room) +
+                          '&branch=' + (ARCH_SCOPE === 'global' ? 0 : (S.branch || 0)));
     const j = await r.json();
     for (const m of (j.messages || [])) {
       const role = m.role === 'assistant' ? 'assistant' : 'user';
@@ -1413,12 +1429,15 @@ async function archLoadChat() {
 }
 
 async function archResetChat() {
-  if (!confirm('¿Empezar una conversación nueva con el arquitecto? Se borra la guardada de esta sala.')) return;
+  if (!confirm('¿Empezar una conversación nueva con el arquitecto? Se borra la guardada ' +
+               (ARCH_SCOPE === 'global' ? 'del arquitecto global.' : 'de esta sala.'))) return;
   await fetch('/api/study/architect/reset', {method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({room: S.room && S.room.id, branch: S.branch || 0})});
+    body: JSON.stringify({room: ARCH_SCOPE === 'global' ? 'global' : (S.room && S.room.id),
+                          branch: ARCH_SCOPE === 'global' ? 0 : (S.branch || 0)})});
   ARCH_HISTORY.length = 0;
   document.getElementById('archLog').innerHTML = '';
-  archMsg('assistant', 'Conversación nueva. Dime qué mejorar de la sala.');
+  archMsg('assistant', 'Conversación nueva. Dime qué mejorar ' +
+    (ARCH_SCOPE === 'global' ? 'del ecosistema.' : 'de la sala.'));
 }
 
 async function archSend(ev) {
@@ -1435,6 +1454,7 @@ async function archSend(ev) {
   try {
     const r = await fetch('/api/study/design', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({message:text, history:ARCH_HISTORY.slice(-6), room: S.room && S.room.id, branch: S.branch,
+        scope: ARCH_SCOPE,
         draft:{name:S.room.name, branches:(S.room.branches || []).map(b => b.kind)}})});
     const j = await r.json();
     if (!j.ok) throw new Error(j.error || 'sin respuesta');

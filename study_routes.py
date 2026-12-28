@@ -213,6 +213,27 @@ def _arch_key(room_id: str, branch_i: int) -> str:
     return f"{room_id or '-'}:{branch_i}"
 
 
+def _ecosystem_map() -> str:
+    """Mapa del ecosistema para el arquitecto global: jaulas, expertos, piezas compartidas y dueños."""
+    lila = _setting("lila_room", LILA_ROOM)
+    jenny = _setting("jenny_room", JENNY_ROOM)
+    ar49 = _setting("ar49_room", AR49_ROOM)
+    return (
+        "MAPA DEL ECOSISTEMA (tu ámbito es el ecosistema entero, no una sala)\n"
+        f"- Jaulas (asistente ↔ experto): alice's cage [{lila}] Alice ↔ Lila (cgAlpha); "
+        f"jessy's cage [{jenny}] Jessy ↔ Jenny (Python); lara's cage [{ar49}] Lara ↔ AR49 (libro/NAF).\n"
+        "- El Operador solo habla con Alice, Jessy y Lara; ellas consultan a las expertas.\n"
+        "- Piezas COMPARTIDAS entre jaulas (las posees tú): el bloque de consulta "
+        "(_consult_expert + _consultaBox, contrato {expert, question, answer, sources|lessons}), "
+        "la malla de expertos, la apelación de notas, la reunión semanal, el perfil y su "
+        "puntuación, los ajustes vivos y la interfaz multilingüe.\n"
+        "- Ficheros y estado: la app en ~/discord-english-room (study_routes.py, study_page.html, "
+        "entry_page.html, ui_strings.json); los datos en ~/.english-bot (perfil, dudas, lecciones, "
+        "tareas, exámenes, ajustes, constituciones, chats del arquitecto); el libro en "
+        "~/wiki-llm/book (no se toca desde las jaulas); el proyecto cgAlpha en ~/cgalpha-transform.\n"
+        "- El arquitecto PROPONE (texto, diffs, fichas); el Operador aplica. Nada se commitea sin él.")
+
+
 def _arch_chats() -> Dict[str, Any]:
     if not ARCHITECT_ENABLED or not ARCH_CHATS.exists():
         return {}
@@ -3194,10 +3215,15 @@ async def study_design_handler(request):
         room = _session_room(room)
     branch_i = body.get("branch")
     branch_i = branch_i if isinstance(branch_i, int) and 0 <= branch_i < len((room or {}).get("branches") or []) else 0
+    # el arquitecto puede ser el de la sala o el GLOBAL (ámbito del ecosistema entero):
+    # cada ámbito guarda su conversación aparte
+    global_arch = (body.get("scope") or "").strip().lower() == "global"
+    arch_room = "global" if global_arch else room_id
+    arch_branch = 0 if global_arch else branch_i
     # la conversación vive en el servidor: si la pestaña no manda historial, se usa el guardado
-    history = history or _arch_history(room_id, branch_i)
-    constitution = _constitution(room, branch_i) if room else ""
-    session_name = _arch_session_name(room, branch_i)
+    history = history or _arch_history(arch_room, arch_branch)
+    constitution = _constitution(room, branch_i) if room and not global_arch else ""
+    session_name = "arquitecto-global" if global_arch else _arch_session_name(room, branch_i)
 
     caps = ", ".join(sorted({c["id"] for c in _chapters()})) or "ninguno"
     system = (
@@ -3272,6 +3298,10 @@ async def study_design_handler(request):
         "- Reunión semanal: la agenda del Aula (📋) se genera de lo real (dudas sin resolver, repaso vencido,"
         " materias frágiles, lecciones pendientes) y se cierra con notas, que quedan en"
         " ~/.english-bot/study_meetings.jsonl. KRK9_REUNION=0 la apaga.\n"
+        "- Arquitecto global: el panel del arquitecto tiene dos ámbitos (botón 🌐): el de la sala\n"
+        " (su prompt, ramas, diseño y documento fundacional) y el GLOBAL, que posee las funciones\n"
+        " compartidas entre jaulas y guarda su conversación aparte (global:0). Propone, no reescribe\n"
+        " los prompts de las salas, y el Operador aplica.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos.\n"
         "Recuerdas los últimos mensajes de esta sala y rama (la conversación se guarda): si el"
         " Operador dice «lo de antes», se refiere a ellos; la conversación se reinicia desde el panel."
@@ -3283,6 +3313,11 @@ async def study_design_handler(request):
         "[{\"subject\": \"...\", \"topic\": \"...\"}] (topic puede ir vacío). El servidor crea "
         "en el perfil lo que no exista, con nivel A1; no repitas lo que ya está."
     )
+    if global_arch:
+        system = ("Eres el ARQUITECTO GLOBAL de KRK-9: diseñas el ecosistema entero, no una sala, "
+                  "y posees sus funciones compartidas. Las salas tienen su propio arquitecto: "
+                  "propón, no reescribas sus prompts por tu cuenta.\n\n"
+                  + _ecosystem_map() + "\n\n" + system)
     if constitution:
         system += "\n\n--- Documento fundacional de esta sala (CONSTITUCION.md) ---\n" + constitution
     turns = [{"role": "system", "content": system}]
@@ -3316,8 +3351,8 @@ async def study_design_handler(request):
                 room, problem = _validate_draft(prop)
                 # materias o temas que propone el arquitecto: se validan aquí, no él
                 subjects_added = _apply_subjects(prop.get("subjects"))
-    _arch_append(room_id, branch_i, "user", message)
-    _arch_append(room_id, branch_i, "assistant", say)
+    _arch_append(arch_room, arch_branch, "user", message)
+    _arch_append(arch_room, arch_branch, "assistant", say)
     return web.json_response({"ok": True, "say": say, "room": room, "problem": problem,
                               "subjects": subjects_added,
                               "provider": res.get("engine"), "model": res.get("session_name"),
