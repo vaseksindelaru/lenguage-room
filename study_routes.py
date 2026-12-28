@@ -9,6 +9,7 @@
 
 import asyncio
 import base64
+import difflib
 import hashlib
 import html as html_lib
 import json
@@ -3319,6 +3320,59 @@ async def study_lesson_handler(request):
                                                     "review_count": lesson.get("review_count") or 0}})
 
 
+async def study_lesson_versions_handler(request):
+    """GET → las versiones de una lección: la actual y las respaldadas (.bak-*)."""
+    if not LESSONS_ENABLED:
+        return web.json_response({"ok": False, "error": "lecciones apagadas (KRK9_STUDY_LESSONS=0)"},
+                                 status=404)
+    lesson = _find_lesson(request.match_info["lesson_id"])
+    if lesson is None:
+        return web.json_response({"ok": False, "error": "lección no encontrada"}, status=404)
+    path = pathlib.Path(lesson["path"])
+    versions = [{"name": "current", "label": f"actual · v{lesson.get('version') or 1}",
+                 "ts": lesson.get("updated") or "", "size": path.stat().st_size}]
+    for bak in sorted(path.parent.glob(path.name + ".bak-*"), reverse=True):
+        stamp = bak.name.rsplit(".bak-", 1)[-1]
+        versions.append({"name": bak.name, "label": f"respaldo {stamp}", "ts": stamp,
+                         "size": bak.stat().st_size})
+    return web.json_response({"ok": True, "versions": versions})
+
+
+async def study_lesson_diff_handler(request):
+    """POST {a, b} → diferencias unificadas entre dos versiones ('current' o un .bak-*)."""
+    if not LESSONS_ENABLED:
+        return web.json_response({"ok": False, "error": "lecciones apagadas (KRK9_STUDY_LESSONS=0)"},
+                                 status=404)
+    lesson = _find_lesson(request.match_info["lesson_id"])
+    if lesson is None:
+        return web.json_response({"ok": False, "error": "lección no encontrada"}, status=404)
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    path = pathlib.Path(lesson["path"])
+
+    def _read(name: str) -> str:
+        if name == "current":
+            return path.read_text(encoding="utf-8")
+        p = path.parent / name
+        if not p.name.startswith(path.name + ".bak-") or not p.is_file():
+            raise ValueError(f"versión desconocida: {name}")
+        return p.read_text(encoding="utf-8")
+
+    try:
+        a, b = body.get("a") or "current", body.get("b") or "current"
+        lines = list(difflib.unified_diff(_read(a).splitlines(), _read(b).splitlines(),
+                                         fromfile=a, tofile=b, lineterm=""))
+    except ValueError as exc:
+        return web.json_response({"ok": False, "error": str(exc)}, status=400)
+    cut = len(lines) > 400
+    if cut:
+        lines = lines[:400] + ["… (cortado a 400 líneas)"]
+    return web.json_response({"ok": True, "diff": "\n".join(lines), "lines": len(lines),
+                              "cut": cut})
+
+
 async def _review_lesson(request, lesson: Dict[str, Any], body: Dict[str, Any]):
     """Consulta a la experta que toca y guarda su veredicto; revisada si aprueban todas."""
     subject = lesson.get("subject") or "general"
@@ -3641,6 +3695,9 @@ async def study_design_handler(request):
         "- Diagnóstico (🩺 en el Aula): GET /api/study/doctor revisa de solo lectura los datos\n"
         " (perfil y sus reglas, constituciones al día, dudas, lecciones, almacenes JSONL) y\n"
         " devuelve ok/warn/error por pieza. KRK9_DOCTOR=0 lo apaga.\n"
+        "- Versiones de una lección: GET .../lessons/{id}/versions lista la actual y las\n"
+        " respaldadas (.bak-*), y POST .../lessons/{id}/diff {a, b} devuelve el diff unificado\n"
+        " (para revisar qué cambió la regeneración antes de aprobarla).\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos.\n"
         "Recuerdas los últimos mensajes de esta sala y rama (la conversación se guarda): si el"
         " Operador dice «lo de antes», se refiere a ellos; la conversación se reinicia desde el panel."
@@ -4096,6 +4153,8 @@ def register_study_routes(app):
     app.router.add_post("/api/study/lessons/{lesson_id}", study_lesson_handler)
     app.router.add_post("/api/study/lessons/{lesson_id}/review", study_lesson_handler)
     app.router.add_post("/api/study/lessons/{lesson_id}/practice", study_lesson_handler)
+    app.router.add_get("/api/study/lessons/{lesson_id}/versions", study_lesson_versions_handler)
+    app.router.add_post("/api/study/lessons/{lesson_id}/diff", study_lesson_diff_handler)
     app.router.add_post("/api/study/stt", study_stt_handler)
     app.router.add_post("/api/study/complete", study_complete_handler)
     app.router.add_get("/api/study/files", study_files_handler)

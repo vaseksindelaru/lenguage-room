@@ -3801,11 +3801,13 @@ async function openLesson(i, id) {
         <button class="btn ghost" onclick="reviewLesson(${i}, '${esc(l.id)}')">Revisar</button>
         <button class="btn ghost" onclick="markLesson(${i}, '${esc(l.id)}', 'leida')">Marcar leída</button>
         <button class="btn ghost" onclick="genLesson(${i}, '${esc(l.id)}')" title="Genera una versión nueva mejorando esta (la anterior se respalda)">Regenerar</button>
+        <button class="btn ghost" onclick="showVersions(${i}, '${esc(l.id)}')" title="Compara la versión actual con las respaldadas">🕘 versiones</button>
       </span></div>
       ${(j.blocks || []).length ? `<div class="lesson-head"><span class="muted">practicar:</span>` +
         (j.blocks || []).map(b => `<button class="btn ghost" onclick="practiceBlock(${i}, '${esc(l.id)}', ${b.index})" title="${esc(b.first_line || '')}">▶ ${b.index + 1}${b.lang ? ' (' + esc(b.lang) + ')' : ''}</button>`).join('') +
         `<span class="muted">se escribe en el terminal, sin ejecutar</span></div>` : ''}
-      <div class="lesson-body">${mdToHtml(l.body || '')}</div>`;
+      <div class="lesson-body">${mdToHtml(l.body || '')}</div>
+      <div id="versionsView${i}"></div>`;
   } catch (e) { view.classList.remove('hidden'); view.textContent = 'Error de red al abrir la lección.'; }
 }
 
@@ -3823,6 +3825,37 @@ async function practiceBlock(i, id, index) {
   note.className = 'tarea-note';
   note.textContent = '📝 ' + (j.tarea.question || 'bloque') + ' · escrito en el terminal, sin ejecutar';
   view.appendChild(note);
+}
+
+// Versiones de una lección: compara la actual con las respaldadas (solo lectura).
+async function showVersions(i, id) {
+  const box = document.getElementById('versionsView' + i);
+  if (!box) return;
+  if (box.dataset.open) { box.innerHTML = ''; delete box.dataset.open; return; }
+  try {
+    const j = await (await fetch('/api/study/lessons/' + encodeURIComponent(id) + '/versions')).json();
+    if (!j.ok) { box.textContent = j.error || 'No se pudieron leer las versiones.'; return; }
+    const opts = (j.versions || []).map(v => `<option value="${esc(v.name)}">${esc(v.label)} (${v.size} b)</option>`).join('');
+    box.dataset.open = '1';
+    box.innerHTML = `<div class="lesson-head"><span class="muted">comparar:</span>
+      <select id="verA${i}">${opts}</select> <span>→</span> <select id="verB${i}">${opts}</select>
+      <button class="btn ghost" onclick="showDiff(${i}, '${esc(id)}')">ver diferencias</button></div>
+      <pre id="diff${i}" class="muted" style="max-height:320px;overflow:auto;"></pre>`;
+    const a = document.getElementById('verA' + i), b = document.getElementById('verB' + i);
+    if (b) b.selectedIndex = 0;
+    if (a && a.options.length > 1) a.selectedIndex = 1;
+  } catch (e) { box.textContent = 'Error de red al leer las versiones.'; }
+}
+
+async function showDiff(i, id) {
+  const a = document.getElementById('verA' + i).value, b = document.getElementById('verB' + i).value;
+  const pre = document.getElementById('diff' + i);
+  pre.textContent = 'comparando…';
+  try {
+    const j = await (await fetch('/api/study/lessons/' + encodeURIComponent(id) + '/diff',
+      {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({a, b})})).json();
+    pre.textContent = j.ok ? (j.diff || '(sin diferencias)') : (j.error || 'No se pudo comparar.');
+  } catch (e) { pre.textContent = 'Error de red al comparar.'; }
 }
 
 async function reviewLesson(i, id) {
