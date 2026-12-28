@@ -565,6 +565,10 @@
               color:#a9e3b2; background:#080a10; }
   .term-out.err { color:#ff9c94; }
   .term-out:empty { display:none; }
+  .term-note { margin:4px 0 0; padding:4px 8px; border-radius:6px; font-size:.8rem; }
+  .term-note.ok { color: var(--green); background: rgba(35,165,90,.12); }
+  .term-note.mid { color: var(--yellow); background: rgba(250,166,26,.12); }
+  .term-note.bad { color: var(--red); background: rgba(237,66,69,.12); }
   /* lecciones de repaso de la tercera sala */
   .lessons { margin-top:12px; padding-top:10px; border-top:1px solid var(--line); }
   .lessons-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px; }
@@ -3613,7 +3617,11 @@ async function runCode(i) {
     state.textContent = j.ok ? '' : 'error';
     S.lastRun[i] = {code, output: txt};
     studyBroadcastTerm(i);
-    if (S.tarea && S.tarea.id) { reportTaskRun(S.tarea.id, txt, !!j.ok); showTaskReveal(i); }
+    if (S.tarea && S.tarea.id) {
+      const light = await reportTaskRun(S.tarea.id, txt, !!j.ok);
+      if (light) showLightNote(i, light);
+      showTaskReveal(i);
+    }
   } catch (e) {
     outEl.textContent = 'Error de red al ejecutar.';
     outEl.className = 'term-out err';
@@ -3623,10 +3631,31 @@ async function runCode(i) {
 
 async function reportTaskRun(id, output, ok) {
   // La tarea queda con su salida REAL: es lo que después corrige la experta.
+  // Devuelve la nota ligera (5 bien · 4 a medias · 2 con error) para enseñarla aquí mismo.
   try {
-    await fetch('/api/study/tasks/output', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({id, output, ok})});
-  } catch (e) {}
+    const j = await (await fetch('/api/study/tasks/output', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({id, output, ok})})).json();
+    return (j && j.light) || null;
+  } catch (e) { return null; }
+}
+
+// La nota ligera se ve donde trabajas (bajo la salida), no solo en el Aula.
+function showLightNote(i, light) {
+  const outEl = document.getElementById('t' + i + 'Out');
+  if (!outEl) return;
+  let el = document.getElementById('t' + i + 'Note');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 't' + i + 'Note';
+    outEl.after(el);
+  }
+  const score = Number(light.score) || 0;
+  el.className = 'term-note ' + (score >= 5 ? 'ok' : score >= 4 ? 'mid' : 'bad');
+  el.textContent = `nota ligera: ${score}/5 · ${light.verdict || ''}` +
+    (score <= 4 ? ' · va al cuaderno de errores del perfil' : '');
+  // si el perfil está abierto, su cuaderno se refresca con el fallo nuevo
+  if (score <= 4 && document.getElementById('learnerBox') &&
+      !document.getElementById('learnerBox').classList.contains('hidden')) loadLearner();
 }
 
 function showTaskReveal(i) {
