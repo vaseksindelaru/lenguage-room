@@ -651,7 +651,7 @@
   <div id="roomView" class="hidden">
     <div class="crumb" id="crumb"></div>
     <div class="room-search hidden" id="roomSearchRow">
-      <input id="roomSearch" type="search" placeholder="🔎 buscar en la sala: lecciones, curso, dudas"
+      <input id="roomSearch" type="search" placeholder="🔎 buscar en la sala: lecciones, curso, dudas (varias palabras = todas)"
              oninput="scheduleSearch()">
       <div id="roomSearchOut"></div>
       <div id="searchLessonView" class="lesson-view hidden"></div>
@@ -1649,19 +1649,13 @@ function scheduleSearch() {
   searchTimer = setTimeout(runSearch, 350);
 }
 
-// Escapa el texto y resalta la palabra buscada (sin romper el HTML).
+// Escapa el texto y resalta las palabras buscadas (sin romper el HTML).
 function hiEsc(text, q) {
   text = String(text == null ? '' : text);
-  if (!q) return esc(text);
-  const lower = text.toLowerCase(), ql = q.toLowerCase();
-  let out = '', i = 0;
-  while (true) {
-    const k = lower.indexOf(ql, i);
-    if (k < 0) { out += esc(text.slice(i)); break; }
-    out += esc(text.slice(i, k)) + '<mark>' + esc(text.slice(k, k + q.length)) + '</mark>';
-    i = k + q.length;
-  }
-  return out;
+  const words = String(q || '').trim().replace(/^["«]|["»]$/g, '').split(/\s+/).filter(w => w.length >= 2);
+  if (!words.length) return esc(text);
+  const re = new RegExp('(' + words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
+  return text.split(re).map((p, i) => i % 2 ? '<mark>' + esc(p) + '</mark>' : esc(p)).join('');
 }
 
 async function runSearch() {

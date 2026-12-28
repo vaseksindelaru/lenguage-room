@@ -3550,20 +3550,33 @@ async def study_session_handler(request):
 SEARCH_ENABLED = os.environ.get("KRK9_SEARCH", "1") != "0"
 
 
+def _search_words(q: str) -> List[str]:
+    """Las palabras a buscar: varias palabras = todas (AND); entre comillas, la frase."""
+    q = (q or "").strip()
+    if len(q) >= 4 and q[0] in "\"«" and q[-1] in "\"»":
+        return [q[1:-1].strip().lower()]
+    return [w for w in q.lower().split() if w]
+
+
 def _search(q: str, room: str = "", limit: int = 6) -> Dict[str, Any]:
-    ql = (q or "").strip().lower()
+    words = _search_words(q)
+    ql = " ".join(words)
     out: Dict[str, Any] = {"query": (q or "").strip(), "total": 0, "groups": []}
     if len(ql) < 2:
         return out
 
+    def hit(text: str) -> bool:
+        low = (text or "").lower()
+        return all(w in low for w in words)
+
     def lines_of(text: str) -> List[str]:
-        return [l.strip()[:160] for l in (text or "").splitlines() if ql in l.lower()][:3]
+        return [l.strip()[:160] for l in (text or "").splitlines() if hit(l)][:3]
 
     hits = []
     for p in _lesson_files():
         m = _read_lesson(p)
         matches = lines_of(m.get("text") or "")
-        if not matches and ql in (m.get("title") or "").lower():
+        if not matches and hit(m.get("title") or ""):
             matches = [m.get("title") or ""]
         if matches:
             hits.append({"id": m.get("id"), "title": m.get("title"),
@@ -3586,7 +3599,7 @@ def _search(q: str, room: str = "", limit: int = 6) -> Dict[str, Any]:
     hits = []
     for d in reversed(_doubts(limit=500)):
         qq = d.get("question") or ""
-        if ql in qq.lower() or ql in (d.get("answer") or "").lower():
+        if hit(qq) or hit(d.get("answer") or ""):
             hits.append({"subject": d.get("subject"), "question": qq[:200],
                          "ts": d.get("ts")})
         if len(hits) >= limit:
@@ -3599,7 +3612,7 @@ def _search(q: str, room: str = "", limit: int = 6) -> Dict[str, Any]:
 
 
 async def study_search_handler(request):
-    """GET ?q=&room= → lecciones, curso y dudas que contienen q (2+ letras)."""
+    """GET ?q=&room= → lecciones, curso y dudas que contienen q (2+ letras; varias = todas)."""
     if not SEARCH_ENABLED:
         return web.json_response({"ok": False, "error": "búsqueda apagada (KRK9_SEARCH=0)"},
                                  status=404)
