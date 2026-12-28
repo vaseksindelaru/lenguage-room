@@ -3641,6 +3641,92 @@ async def study_export_handler(request):
                         headers={"Content-Disposition": 'attachment; filename="krk9-perfil.json"'})
 
 
+# --- Marcapáginas: dónde te quedaste, por sala ----------------------------------
+BOOKMARKS_ENABLED = os.environ.get("KRK9_BOOKMARKS", "1") != "0"
+BOOKMARKS_STORE = pathlib.Path.home() / ".english-bot" / "study_bookmarks.json"
+
+
+def _bookmarks(room: str = "") -> List[Dict[str, Any]]:
+    try:
+        data = json.loads(BOOKMARKS_STORE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    out: List[Dict[str, Any]] = []
+    for rid, items in (data or {}).items():
+        if room and rid != room:
+            continue
+        for it in items or []:
+            out.append({**(it or {}), "room": rid})
+    out.sort(key=lambda x: x.get("ts") or "", reverse=True)
+    return out
+
+
+def _bookmarks_write(data: Dict[str, Any]) -> None:
+    BOOKMARKS_STORE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = BOOKMARKS_STORE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(BOOKMARKS_STORE)
+
+
+def _bookmarks_raw() -> Dict[str, Any]:
+    try:
+        return json.loads(BOOKMARKS_STORE.read_text(encoding="utf-8")) or {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+async def study_bookmarks_handler(request):
+    """GET ?room= → los marcapáginas de esa sala (o de todas)."""
+    if not BOOKMARKS_ENABLED:
+        return web.json_response({"ok": False, "error": "marcapáginas apagados (KRK9_BOOKMARKS=0)"},
+                                 status=404)
+    return web.json_response({"ok": True, "bookmarks": _bookmarks(request.query.get("room", ""))})
+
+
+async def study_bookmark_add_handler(request):
+    """POST {room, chapter, sec, label, note} → guarda dónde te quedaste."""
+    if not BOOKMARKS_ENABLED:
+        return web.json_response({"ok": False, "error": "marcapáginas apagados (KRK9_BOOKMARKS=0)"},
+                                 status=404)
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "cuerpo inválido"}, status=400)
+    room = (body.get("room") or "").strip()
+    label = (body.get("label") or body.get("sec") or "").strip()[:200]
+    if not room or not label:
+        return web.json_response({"ok": False, "error": "faltan room o label"}, status=400)
+    from datetime import datetime
+    now = datetime.now()
+    it = {"id": now.strftime("%Y%m%d%H%M%S%f")[:20], "ts": now.isoformat(timespec="seconds"),
+          "chapter": (body.get("chapter") or "").strip(), "sec": (body.get("sec") or "").strip(),
+          "label": label, "note": (body.get("note") or "").strip()[:300]}
+    data = _bookmarks_raw()
+    data.setdefault(room, []).insert(0, it)
+    _bookmarks_write(data)
+    return web.json_response({"ok": True, "bookmark": {**it, "room": room}})
+
+
+async def study_bookmark_delete_handler(request):
+    """POST {room, id} → borra un marcapáginas."""
+    if not BOOKMARKS_ENABLED:
+        return web.json_response({"ok": False, "error": "marcapáginas apagados (KRK9_BOOKMARKS=0)"},
+                                 status=404)
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "cuerpo inválido"}, status=400)
+    room, bid = (body.get("room") or "").strip(), (body.get("id") or "").strip()
+    data = _bookmarks_raw()
+    items = data.get(room) or []
+    left = [x for x in items if x.get("id") != bid]
+    if len(left) == len(items):
+        return web.json_response({"ok": False, "error": "no existe ese marcapáginas"}, status=404)
+    data[room] = left
+    _bookmarks_write(data)
+    return web.json_response({"ok": True, "deleted": bid})
+
+
 # --- El acta del día: qué pasó hoy en la sala ------------------------------------
 # La sesión mira hacia delante; esto mira hacia atrás. Determinista, sin LLM.
 TODAY_ENABLED = os.environ.get("KRK9_TODAY", "1") != "0"
@@ -4470,6 +4556,9 @@ def register_study_routes(app):
     app.router.add_get("/api/study/session", study_session_handler)
     app.router.add_get("/api/study/search", study_search_handler)
     app.router.add_get("/api/study/export", study_export_handler)
+    app.router.add_get("/api/study/bookmarks", study_bookmarks_handler)
+    app.router.add_post("/api/study/bookmarks", study_bookmark_add_handler)
+    app.router.add_post("/api/study/bookmarks/delete", study_bookmark_delete_handler)
     app.router.add_post("/api/study/complete", study_complete_handler)
     app.router.add_get("/api/study/files", study_files_handler)
     app.router.add_get("/api/study/files/{name}", study_file_get_handler)

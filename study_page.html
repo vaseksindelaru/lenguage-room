@@ -703,6 +703,11 @@
         <ul class="steps" id="learnerDoubts"></ul>
         <div id="learnerMistakes" style="margin-top:8px"></div>
         <div id="learnerHistory" style="margin-top:8px"></div>
+        <div id="learnerBookmarks" style="margin-top:8px">
+          <div class="muted" style="font-size:.8rem;">🔖 marcapáginas
+            <button class="mini-btn" onclick="saveBookmark()" title="guardar la sección que estás viendo">guardar aquí</button></div>
+          <div id="learnerBookmarkList"></div>
+        </div>
       </div>
     </div>
 
@@ -4508,8 +4513,62 @@ async function loadLearner() {
           (e.moved ? ` <span class="badge">${e.moved === 'sube' ? '↑' : '↓'} ${esc(e.level_before || '')}→${esc(e.level_after || '')}</span>` : '') +
           `</div>`).join('')
       : '';
+    await loadBookmarks();
   } catch (e) { /* la página nunca depende de esto */ }
 }
+
+// 🔖 marcapáginas: dónde te quedaste en el libro, por sala.
+function currentSpot() {
+  const ch = courseChapter();
+  if (!ch) return null;
+  const sec = S.courseSec || '';
+  const found = courseSecs().find(([id]) => id === sec);
+  return { chapter: ch, sec, label: (found && found[1]) || sec || ch };
+}
+
+async function saveBookmark() {
+  const spot = currentSpot();
+  if (!spot) { alert('Abre un capítulo antes de guardar un marcapáginas.'); return; }
+  const note = prompt(`🔖 Marcapáginas en «${spot.label}»\nuna nota (opcional):`);
+  if (note === null) return;
+  const room = (S.room && S.room.id) || '';
+  try {
+    const j = await (await fetch('/api/study/bookmarks', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ room, ...spot, note }) })).json();
+    if (!j.ok) { alert(j.error || 'no se pudo guardar'); return; }
+    loadBookmarks();
+  } catch (e) { alert('error de red al guardar el marcapáginas'); }
+}
+
+function jumpBookmark(chapter, sec) {
+  if (chapter && courseChapters().includes(chapter)) openCourseChapter(chapter);
+  if (sec) courseGo(sec);
+}
+
+async function delBookmark(id) {
+  const room = (S.room && S.room.id) || '';
+  await fetch('/api/study/bookmarks/delete', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ room, id }) });
+  loadBookmarks();
+}
+
+async function loadBookmarks() {
+  const el = document.getElementById('learnerBookmarkList');
+  if (!el) return;
+  const room = (S.room && S.room.id) || '';
+  try {
+    const j = await (await fetch('/api/study/bookmarks?room=' + encodeURIComponent(room))).json();
+    const items = (j && j.bookmarks) || [];
+    el.innerHTML = items.length ? items.map(b => `<div class="bm-item">
+        <a href="#" onclick="jumpBookmark('${esc(b.chapter)}','${esc(b.sec)}'); return false;">🔖 ${esc(b.label || b.sec)}</a>
+        ${b.note ? `<span class="muted"> ${esc(b.note)}</span>` : ''}
+        <button class="mini-btn" onclick="delBookmark('${esc(b.id)}')" title="borrar">✕</button></div>`).join('')
+      : '<span class="muted" style="font-size:.78rem;">aún no hay marcapáginas</span>';
+  } catch (e) { el.textContent = 'no se pudieron leer los marcapáginas'; }
+}
+
 function toggleLearner() {
   // compatibilidad: el perfil ahora es un panel de la fila (viewTools)
   toggleView('perfil');
