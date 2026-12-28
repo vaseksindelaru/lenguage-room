@@ -2738,6 +2738,72 @@ def _whisper_worker() -> Optional[subprocess.Popen]:
     return proc
 
 
+# --- Repetir después de mí: pronunciación medida por palabras ------------------
+# Compara lo que dijo el alumno (transcrito por whisper) con la frase objetivo:
+# determinista, sin LLM. Dice qué palabras no se entendieron y cuánto se acertó.
+PRONOUNCE_ENABLED = os.environ.get("KRK9_PRONOUNCE", "1") != "0"
+
+_WORD_RE = re.compile(r"[a-z0-9äöüßáéíóúàèìòùâêîôûçñ'’-]+")
+
+
+def _norm_words(s: str) -> List[str]:
+    s = (s or "").lower().replace("’", "'")
+    s = re.sub(r"[^\w\s'’-]", " ", s)          # fuera puntuación (se queda el guion y el apóstrofo)
+    return [w.strip("-'") or w for w in _WORD_RE.findall(s) if w.strip("-'")]
+
+
+def _pronounce_check(target: str, said: str) -> Dict[str, Any]:
+    """Palabra a palabra: ok / casi / mal / falta, y un 0-100 sobre la frase objetivo."""
+    tw, sw = _norm_words(target), _norm_words(said)
+    if not tw:
+        return {"score": 0, "verdict": "no hay frase que repetir", "words": [],
+                "missing": [], "extra": [], "said": " ".join(sw)}
+    words: List[Dict[str, str]] = []
+    missing: List[str] = []
+    extra: List[str] = []
+    matched = 0
+    sm = difflib.SequenceMatcher(None, tw, sw, autojunk=False)
+    for op, a1, a2, b1, b2 in sm.get_opcodes():
+        if op == "equal":
+            matched += a2 - a1
+            words.extend({"w": w, "state": "ok"} for w in tw[a1:a2])
+        elif op == "delete":
+            for w in tw[a1:a2]:
+                words.append({"w": w, "state": "falta"})
+                missing.append(w)
+        elif op == "insert":
+            extra.extend(sw[b1:b2])
+        else:  # replace
+            for k, w in enumerate(tw[a1:a2]):
+                got = sw[b1 + k] if b1 + k < b2 else ""
+                if got and difflib.SequenceMatcher(None, w, got).ratio() >= 0.6:
+                    words.append({"w": w, "state": "casi"})
+                    matched += 0.5
+                else:
+                    words.append({"w": w, "state": "mal"})
+                    missing.append(w)
+    score = int(round(100 * matched / len(tw)))
+    verdict = "claro" if score >= 90 else ("se entiende" if score >= 70 else "repítelo")
+    return {"score": score, "verdict": verdict, "words": words,
+            "missing": missing, "extra": extra, "said": " ".join(sw)}
+
+
+async def study_pronounce_handler(request):
+    """POST {target, said} → cómo se entendió la frase repetida (sin LLM)."""
+    if not PRONOUNCE_ENABLED:
+        return web.json_response({"ok": False, "error": "pronunciación apagada (KRK9_PRONOUNCE=0)"},
+                                 status=404)
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    target = str(body.get("target") or "")
+    said = str(body.get("said") or "")
+    if len(target) > 4000 or len(said) > 4000:
+        return web.json_response({"ok": False, "error": "frase demasiado larga"}, status=400)
+    return web.json_response({"ok": True, **_pronounce_check(target, said)})
+
+
 async def study_stt_handler(request):
     """POST audio (WAV mono 16 bits) → {ok, text}. Nunca tumba el chat."""
     data = await request.read()
@@ -3698,6 +3764,9 @@ async def study_design_handler(request):
         "- Versiones de una lección: GET .../lessons/{id}/versions lista la actual y las\n"
         " respaldadas (.bak-*), y POST .../lessons/{id}/diff {a, b} devuelve el diff unificado\n"
         " (para revisar qué cambió la regeneración antes de aprobarla).\n"
+        "- Pronunciación: POST /api/study/pronounce {target, said} compara palabra a palabra\n"
+        " lo que dijo el alumno con la frase (sin LLM) y devuelve score 0-100, veredicto y las\n"
+        " palabras que faltan; el botón 🔁 Repetir lo usa con la última frase tuya. KRK9_PRONOUNCE=0 lo apaga.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos.\n"
         "Recuerdas los últimos mensajes de esta sala y rama (la conversación se guarda): si el"
         " Operador dice «lo de antes», se refiere a ellos; la conversación se reinicia desde el panel."
@@ -4156,6 +4225,7 @@ def register_study_routes(app):
     app.router.add_get("/api/study/lessons/{lesson_id}/versions", study_lesson_versions_handler)
     app.router.add_post("/api/study/lessons/{lesson_id}/diff", study_lesson_diff_handler)
     app.router.add_post("/api/study/stt", study_stt_handler)
+    app.router.add_post("/api/study/pronounce", study_pronounce_handler)
     app.router.add_post("/api/study/complete", study_complete_handler)
     app.router.add_get("/api/study/files", study_files_handler)
     app.router.add_get("/api/study/files/{name}", study_file_get_handler)

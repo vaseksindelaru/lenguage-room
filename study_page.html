@@ -865,6 +865,8 @@
             <option value="en">English</option>
             <option value="de">Deutsch</option>
           </select>
+          <button class="btn ghost" id="repeatBtn" type="button" onclick="repeatDrill()"
+                  title="Repite en voz alta la última frase del asistente: te digo qué palabras no se entendieron">🔁 Repetir</button>
           <span id="practiceState" class="muted"></span>
         </div>
         <form class="chat-form" onsubmit="sendChat(event)">
@@ -3659,6 +3661,32 @@ function practiceLang() {
   return (sel && sel.value) || 'en';
 }
 
+// --- repetir después de mí: dice la última frase del asistente, escucha la tuya
+// y te dice qué palabras no se entendieron (comparación determinista, sin LLM).
+async function repeatDrill() {
+  const msgs = ((activeChat() || {}).messages) || [];
+  const last = [...msgs].reverse().find(m => m.role === 'assistant' && (m.content || '').trim());
+  if (!last) { addMsg('assistant', 'Aún no hay frase que repetir: pídeme algo primero.'); return; }
+  const target = last.content.replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+  const btn = document.getElementById('repeatBtn');
+  if (MIC && MIC.recorder && MIC.recorder.state === 'recording') { MIC.stop(); return; }
+  speak(target);   // primero la oyes
+  document.getElementById('practiceState').textContent = '· repite la frase en voz alta…';
+  btn.classList.add('rec');
+  startMic(btn, document.getElementById('chatInput'), {onText: async (said) => {
+    btn.classList.remove('rec');
+    const el = document.getElementById('practiceState');
+    try {
+      const j = await (await fetch('/api/study/pronounce', {method:'POST',
+        headers:{'Content-Type':'application/json'}, body: JSON.stringify({target, said})})).json();
+      if (!j.ok) { el.textContent = '· ' + (j.error || 'no se pudo medir'); return; }
+      const bad = (j.words || []).filter(w => w.state !== 'ok').map(w => w.w).slice(0, 8);
+      el.textContent = `· ${j.score}% · ${j.verdict}` +
+        (bad.length ? ` · repasa: ${bad.join(', ')}` : '') + ` · dijo: «${said}»`;
+    } catch (e) { el.textContent = '· error de red al medir la pronunciación'; }
+  }});
+}
+
 async function togglePractice() {
   const closing = !!PRACTICE;
   const lang = PRACTICE || practiceLang();
@@ -4118,7 +4146,7 @@ function toggleMic(where) {
   startMic(btn, where === 'arch' ? document.getElementById('archInput') : document.getElementById('chatInput'));
 }
 
-async function startMic(btn, input) {
+async function startMic(btn, input, opts) {
   input = input || document.getElementById('chatInput');
   try {
     const stream = await navigator.mediaDevices.getUserMedia({audio: {
@@ -4145,6 +4173,7 @@ async function startMic(btn, input) {
           {method:'POST', headers:{'Content-Type': 'audio/wav'}, body: wav});
         const j = await r.json();
         if (j.ok && j.text) {
+          if (opts && opts.onText) { opts.onText(j.text); return; }
           input.value = (input.value ? input.value.replace(/\s*$/, ' ') : '') + j.text;
           input.dispatchEvent(new Event('input'));
           input.focus();
