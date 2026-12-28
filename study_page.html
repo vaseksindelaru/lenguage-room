@@ -1347,7 +1347,7 @@ function saveSession(branch) {
 function renderHome() {
   const grid = document.getElementById('roomsGrid');
   grid.innerHTML = S.rooms.map(r => {
-    const icons = r.icon || '🐤';
+    const icons = r.icon || '🎓';
     const prog = r.steps ? `<span class="prog">${r.done}/${r.steps}</span>` : '';
     const chats = r.chats ? `<span class="room-tag">💬 ${r.chats}</span>` : '';
     return `<a class="room-card" href="${roomUrl(r.id)}">
@@ -1620,7 +1620,7 @@ function renderCrumb(room) {
   document.getElementById('crumb').innerHTML =
     `<a href="/studying-room?home=1${WIN_MODE ? '&win=' + WIN_MODE : ''}${WIN_PERSIST ? '&persist=1' : ''}">← Cage Classrooms</a>
      <span class="sep">/</span>
-     <strong>${esc(room.icon || '🐤')} ${esc(room.name)}</strong>
+     <strong>${esc(room.icon || '🎓')} ${esc(room.name)}</strong>
      <span class="spec">${esc(room.specialty || '')}</span>
      <span class="room-tools">
        <select onchange="if(this.value) location.href=roomUrl(this.value)">
