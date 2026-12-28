@@ -1283,6 +1283,80 @@ def _appeal_decision(text: str) -> Dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+# --- Reunión semanal ---------------------------------------------------------
+# La agenda se genera de lo real: dudas sin resolver, repaso vencido, materias
+# frágiles y lecciones pendientes. Cerrarla guarda agenda y notas en el diario.
+MEETING_ENABLED = os.environ.get("KRK9_REUNION", "1") != "0"
+MEETINGS_STORE = pathlib.Path.home() / ".english-bot" / "study_meetings.jsonl"
+
+
+def _meeting_agenda() -> Dict[str, Any]:
+    """La agenda de la reunión: lo pendiente de verdad, agrupado."""
+    import datetime
+    rep = _repaso()
+    prof = _profile()
+    fragiles: List[Dict[str, Any]] = []
+    for subj, s in (prof.get("subjects") or {}).items():
+        nodes = [(t, n) for t, n in ((s or {}).get("topics") or {}).items()] or [("", s or {})]
+        for topic, node in nodes:
+            sc = (node or {}).get("scores") or {}
+            attempts, passes = sc.get("attempts") or 0, sc.get("passes") or 0
+            if attempts and passes < attempts:
+                fragiles.append({"subject": subj, "topic": topic,
+                                 "level": (node or {}).get("level") or "A1",
+                                 "attempts": attempts, "passes": passes,
+                                 "streak": sc.get("streak") or 0})
+    pend: List[Dict[str, Any]] = []
+    for p in _lesson_files():
+        m = _read_lesson(p)
+        if (m.get("state") or "") not in ("revisada", "leida"):
+            pend.append({"id": m.get("id"), "title": m.get("title"),
+                         "subject": m.get("subject"), "state": m.get("state") or "nueva"})
+    unresolved: Dict[str, Dict[str, Any]] = {}
+    for d in _doubts(200):
+        if d.get("resolved") is False:
+            key = ((d.get("subject") or "general") + " · " + (d.get("topic") or "")).strip(" ·")
+            e = unresolved.setdefault(key, {"subject": d.get("subject") or "general",
+                                            "topic": d.get("topic") or "", "count": 0,
+                                            "question": (d.get("question") or "")[:140]})
+            e["count"] += 1
+    last = None
+    if MEETINGS_STORE.is_file():
+        for line in MEETINGS_STORE.read_text(encoding="utf-8").splitlines():
+            try:
+                last = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+    return {"date": datetime.date.today().isoformat(),
+            "due": rep["due"], "without_lesson": rep["topics_without_lesson"],
+            "fragiles": fragiles, "pending": pend,
+            "unresolved": sorted(unresolved.values(), key=lambda x: -x["count"]),
+            "last": last}
+
+
+async def study_meeting_handler(request):
+    """GET → la agenda de la reunión semanal · POST {notes} → la cierra y la guarda."""
+    if not MEETING_ENABLED:
+        return web.json_response({"ok": False, "error": "reunión apagada (KRK9_REUNION=0)"},
+                                 status=404)
+    if request.method == "GET":
+        return web.json_response({"ok": True, "agenda": _meeting_agenda()})
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    agenda = _meeting_agenda()
+    entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "date": agenda["date"],
+             "notes": (body.get("notes") or "").strip()[:4000],
+             "summary": {"unresolved": len(agenda["unresolved"]),
+                         "due": len(agenda["due"]), "fragiles": len(agenda["fragiles"]),
+                         "pending": len(agenda["pending"])}}
+    MEETINGS_STORE.parent.mkdir(parents=True, exist_ok=True)
+    with open(MEETINGS_STORE, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    return web.json_response({"ok": True, "meeting": entry})
+
+
 # Lo que el asistente puede anotar al final de su respuesta (bloques que el
 # servidor guarda y quita del texto visible).
 _ANNOTATE_HINT = (
@@ -3195,6 +3269,9 @@ async def study_design_handler(request):
         " la experta de la materia revisa perfil, historial y apelación, y decide con evidencia"
         " (```apelacion {\"aceptada\", \"nivel\"?, \"motivo\"}```); si acepta con nivel, el perfil lo registra"
         " en el historial. KRK9_APELACION=0 lo apaga.\n"
+        "- Reunión semanal: la agenda del Aula (📋) se genera de lo real (dudas sin resolver, repaso vencido,"
+        " materias frágiles, lecciones pendientes) y se cierra con notas, que quedan en"
+        " ~/.english-bot/study_meetings.jsonl. KRK9_REUNION=0 la apaga.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos.\n"
         "Recuerdas los últimos mensajes de esta sala y rama (la conversación se guarda): si el"
         " Operador dice «lo de antes», se refiere a ellos; la conversación se reinicia desde el panel."
@@ -3615,6 +3692,8 @@ def register_study_routes(app):
     app.router.add_get("/api/study/profile", study_profile_handler)
     app.router.add_post("/api/study/profile", study_profile_handler)
     app.router.add_post("/api/study/appeal", study_appeal_handler)
+    app.router.add_get("/api/study/meeting", study_meeting_handler)
+    app.router.add_post("/api/study/meeting/close", study_meeting_handler)
     app.router.add_post("/api/study/subjects", study_subjects_handler)
     app.router.add_get("/api/study/doubts", study_doubts_handler)
     app.router.add_post("/api/study/doubts", study_doubts_handler)

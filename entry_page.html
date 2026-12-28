@@ -829,8 +829,49 @@ async function renderAula() {
     <details class="aula-ajustes">
       <summary>${uiT('entry.settings', '⚙ ajustes del ecosistema')} <span class="muted">${uiT('entry.settingsSub', '(el arquitecto propone, tú aplicas)')}</span></summary>
       <div id="ajustesBody">${uiT('entry.loading', 'cargando…')}</div>
+    </details>
+    <details class="aula-dudas">
+      <summary>📋 reunión semanal <span class="muted">(agenda de lo pendiente · se cierra con notas)</span></summary>
+      <div id="reunionBody">${uiT('entry.loading', 'cargando…')}</div>
     </details>`;
   renderAjustes();
+  renderReunion();
+}
+
+// ─── Reunión semanal: la agenda se genera de lo real y se cierra con notas ───
+async function renderReunion() {
+  const box = document.getElementById('reunionBody');
+  if (!box) return;
+  let d;
+  try { d = await (await fetch('/api/study/meeting')).json(); } catch (e) { box.textContent = 'no se pudo cargar'; return; }
+  if (!d.ok) { box.textContent = 'reunión no disponible: ' + (d.error || ''); return; }
+  const a = d.agenda || {};
+  const parts = [];
+  if ((a.unresolved || []).length) parts.push('<div><b>dudas sin resolver</b>' + a.unresolved.slice(0, 8).map(x =>
+    `<div>· ${escHtml(x.subject)}${x.topic ? ' · ' + escHtml(x.topic) : ''} (×${x.count}) <span class="muted">${escHtml(x.question || '')}</span></div>`).join('') + '</div>');
+  if ((a.due || []).length) parts.push('<div><b>repaso vencido</b>' + a.due.map(l =>
+    `<div>· ${escHtml(l.title || l.id)}</div>`).join('') + '</div>');
+  if ((a.fragiles || []).length) parts.push('<div><b>materias frágiles</b>' + a.fragiles.map(f =>
+    `<div>· ${escHtml(f.subject)}${f.topic ? ' · ' + escHtml(f.topic) : ''}: ${f.passes}/${f.attempts} intentos, racha ${f.streak}</div>`).join('') + '</div>');
+  if ((a.pending || []).length) parts.push('<div><b>lecciones pendientes</b>' + a.pending.map(l =>
+    `<div>· ${escHtml(l.title || l.id)} (${escHtml(l.state)})</div>`).join('') + '</div>');
+  if (!parts.length) parts.push('<div>nada pendiente: agenda limpia</div>');
+  box.innerHTML = `<div class="pair">${escHtml(a.date || '')}${a.last ? ' · última cerrada: ' + escHtml(a.last.date || '') : ''}</div>`
+    + parts.join('')
+    + `<textarea id="reunionNotes" rows="3" placeholder="notas de la reunión"></textarea>
+       <button class="mini-btn" onclick="closeReunion()">cerrar reunión</button>
+       <div id="reunionResult" class="muted"></div>`;
+}
+
+async function closeReunion() {
+  const notes = (document.getElementById('reunionNotes') || {}).value || '';
+  const d = await fetch('/api/study/meeting/close', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ notes }) }).then(r => r.json()).catch(() => ({ ok: false, error: 'sin respuesta' }));
+  const out = document.getElementById('reunionResult');
+  if (out) out.textContent = d.ok
+    ? `guardada (${(d.meeting || {}).date}): ${JSON.stringify((d.meeting || {}).summary)}`
+    : `error: ${d.error || ''}`;
+  renderReunion();
 }
 
 // ─── Ajustes vivos: nota máxima, repaso, examen, práctica, voces, salas… ───
