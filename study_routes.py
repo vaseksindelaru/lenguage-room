@@ -45,6 +45,9 @@ LESSONS_ENABLED = os.environ.get("KRK9_STUDY_LESSONS", "1") != "0"
 LESSONS_MIN_DOUBTS = int(os.environ.get("KRK9_LESSONS_MIN_DOUBTS", "3"))
 # Quién debe aprobar una lección según su materia (todas las listadas).
 LESSON_REVIEWERS = {"python": ["jenny"], "cgalpha": ["lila"], "cgalpha-naf": ["lila", "jenny"]}
+# El Aula del dashboard resume las tres jaulas (asistente ↔ experta).
+AULA_ENABLED = os.environ.get("KRK9_AULA", "1") != "0"
+CAGES = (("cgalpha", "Alice", "Lila"), ("python", "Jessy", "Jenny"), ("sr-3943aa9a", "Lara", "AR49"))
 
 # --- lila1: el experto tecnico de cgAlpha de la sala cgalpha -------------------
 # Cada sala tiene su propia sesion de Hermes (lila1-<sala>) en el perfil cgalpha:
@@ -2018,6 +2021,47 @@ async def study_tasks_handler(request):
     return web.json_response({"ok": True, "tasks": items})
 
 
+async def study_aula_handler(request):
+    """GET → resumen del Aula (dashboard): niveles, dudas, lecciones, tareas y jaulas."""
+    if not AULA_ENABLED:
+        return web.json_response({"ok": False, "error": "aula apagada (KRK9_AULA=0)"}, status=404)
+    prof = _profile()
+    levels = []
+    for subj, s in (prof.get("subjects") or {}).items():
+        nodes = [(t, n) for t, n in ((s or {}).get("topics") or {}).items()]
+        if not nodes:
+            nodes = [("", s or {})]
+        for topic, node in nodes:
+            sc = (node or {}).get("scores") or {}
+            levels.append({"subject": subj, "topic": topic, "level": (node or {}).get("level") or "A1",
+                           "attempts": sc.get("attempts") or 0, "passes": sc.get("passes") or 0,
+                           "streak": sc.get("streak") or 0, "last": sc.get("last") or {}})
+    doubts = [{"ts": d.get("ts"), "route": d.get("route"), "subject": d.get("subject"),
+               "question": (d.get("question") or "")[:140]} for d in _doubts(5)]
+    lessons = []
+    for p in _lesson_files():
+        m = _read_lesson(p)
+        if (m.get("state") or "borrador") in ("borrador", "revisada"):
+            lessons.append({"id": m.get("id"), "title": m.get("title"), "subject": m.get("subject"),
+                            "state": m.get("state")})
+    tasks = [{"id": t.get("id"), "room": t.get("room") or "", "question": (t.get("question") or "")[:140],
+              "event": t.get("event"), "ok": t.get("ok")}
+             for t in sorted(_tasks().values(), key=lambda x: x.get("ts") or "", reverse=True)[:5]]
+    # historial compacto: la última nota de cada materia, no una gráfica
+    history: Dict[str, Dict[str, Any]] = {}
+    for h in prof.get("history") or []:
+        key = h.get("subject") or "?"
+        prev = history.get(key)
+        if not prev or (h.get("ts") or "") >= (prev.get("ts") or ""):
+            history[key] = {k: h.get(k) for k in ("ts", "subject", "score", "max", "level_after", "moved")}
+    rooms = {r["id"]: r for r in _all_rooms()}
+    cages = [{"room": rid, "name": (rooms.get(rid) or {}).get("name") or rid,
+              "assistant": a, "expert": e, "ready": rid in rooms} for rid, a, e in CAGES]
+    return web.json_response({"ok": True, "levels": levels, "doubts": doubts, "lessons": lessons,
+                              "tasks": tasks, "history": list(history.values()),
+                              "cages": cages, "rules": prof.get("rules")})
+
+
 # --- lecciones de repaso (AR49 las escribe, las expertas las revisan) ---------
 
 def _lesson_files() -> List[pathlib.Path]:
@@ -2437,6 +2481,9 @@ async def study_design_handler(request):
         " perfil; las expertas por materia (LESSON_REVIEWERS) las revisan con veredicto"
         " APROBADA/RECHAZADA y estado borrador→revisada→leida. Regenerar crea versión nueva y"
         " respalda la anterior (.bak). KRK9_STUDY_LESSONS=0 las apaga.\n"
+        "- El Aula del dashboard (/api/study/aula y la sección «🎓 Aula» de entry_page.html)"
+        " resume las tres jaulas: niveles, últimas dudas, lecciones pendientes, tareas y notas."
+        " Resume y enlaza, NO duplica las jaulas. KRK9_AULA=0 la apaga.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos."
         f"\n\nPerfil del alumno (materias y temas, escala A1–C2): {_profile_summary()}\n"
         "Si al diseñar ves que falta una materia o un tema (p. ej. para cgalpha, un módulo del "
@@ -2855,6 +2902,7 @@ def register_study_routes(app):
     app.router.add_post("/api/study/tasks/output", study_task_output_handler)
     app.router.add_post("/api/study/tasks/reveal", study_task_reveal_handler)
     app.router.add_get("/api/study/tasks", study_tasks_handler)
+    app.router.add_get("/api/study/aula", study_aula_handler)
     app.router.add_get("/api/study/lessons", study_lessons_handler)
     app.router.add_post("/api/study/lessons", study_lessons_handler)
     app.router.add_get("/api/study/lessons/{lesson_id}", study_lesson_handler)

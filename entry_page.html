@@ -285,6 +285,28 @@
   .new-room-menu a:hover { background: rgba(88,101,242,.22); color: #fff; }
   .new-room-menu a.disabled { opacity: .45; cursor: not-allowed; }
   .new-room-menu a.disabled:hover { background: none; }
+  /* ─── Aula: el resumen de las tres jaulas en el inicio ─── */
+  .aula { max-width: 1000px; margin: 0 auto 18px; padding: 0 24px; }
+  .aula-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  .aula-head h2 { font-size: 1.05rem; color: #fff; }
+  .aula-head span { color: #8b95b5; font-size: .78rem; }
+  .aula-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .aula-card { background: rgba(22,33,62,.7); border: 1px solid #2a2a4a; border-radius: 12px; padding: 14px 16px; }
+  .aula-card h3 { font-size: .95rem; color: #fff; margin-bottom: 2px; }
+  .aula-card .pair { color: #8b95b5; font-size: .75rem; margin-bottom: 8px; }
+  .aula-card .lvl { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .aula-card .lvl span { background: #232b47; border-radius: 8px; padding: 2px 8px; font-size: .75rem; color: #cbd5e6; }
+  .aula-card .pend { font-size: .78rem; display: flex; flex-direction: column; gap: 3px; margin-bottom: 4px; }
+  .aula-card .pend a { color: #9cc4f0; text-decoration: none; }
+  .aula-card .pend a:hover { text-decoration: underline; }
+  .aula-card .go { display: inline-block; margin-top: 8px; background: #5865f2; color: #fff; border-radius: 8px;
+                   padding: 6px 12px; font-size: .8rem; text-decoration: none; font-weight: 600; }
+  .aula-empty { color: #8b95b5; font-size: .8rem; }
+  .aula-hist { margin-top: 10px; color: #8b95b5; font-size: .75rem; }
+  .aula-dudas { margin-top: 8px; color: #c9d2e6; font-size: .78rem; }
+  .aula-dudas summary { cursor: pointer; color: #8b95b5; }
+  .aula-dudas div { padding: 2px 0; }
+  .aula .muted { color: #8b95b5; }
 </style>
 </head>
 <body>
@@ -332,6 +354,8 @@
     </div>
   </div>
 </div>
+
+<section class="aula" id="aula" hidden></section>
 
 <div class="rooms" id="rooms"></div>
 
@@ -698,6 +722,51 @@ document.addEventListener('click', (e) => {
 });
 renderHomeWorkspaceSelect();
 load();
+
+// ─── Aula: lo que pasa en las tres jaulas (resumen, no copia) ──
+const SUBJECT_CAGE = { python: 'python', cgalpha: 'cgalpha', 'cgalpha-naf': 'sr-3943aa9a' };
+function escHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+async function renderAula() {
+  const box = document.getElementById('aula');
+  if (!box) return;
+  let d;
+  try { d = await (await fetch('/api/study/aula')).json(); } catch (e) { return; }
+  if (!d.ok) return;                       // apagada (KRK9_AULA=0)
+  box.hidden = false;
+  const levels = d.levels || [], lessons = d.lessons || [], tasks = d.tasks || [];
+  const cards = (d.cages || []).map(c => {
+    const lv = levels.filter(l => SUBJECT_CAGE[l.subject] === c.room);
+    const pend = [];
+    if (c.room === 'sr-3943aa9a') {
+      lessons.forEach(l => pend.push(`<a href="/studying-room?room=${c.room}&b=0">📝 ${escHtml(l.title || l.id)} <span class="muted">(${escHtml(l.state || '')})</span></a>`));
+    }
+    tasks.filter(t => (t.room || '') === c.name).forEach(t =>
+      pend.push(`<a href="/studying-room?room=${c.room}&b=0">🧪 ${escHtml(t.question || t.id)}</a>`));
+    return `<div class="aula-card">
+      <h3>${escHtml(c.name)}</h3>
+      <div class="pair">${escHtml(c.assistant)} ↔ ${escHtml(c.expert)}${c.ready ? '' : ' · (sala no encontrada)'}</div>
+      <div class="lvl">${lv.length ? lv.map(l =>
+          `<span>${escHtml(l.subject)}${l.topic ? ' · ' + escHtml(l.topic) : ''}: <b>${escHtml(l.level)}</b>${l.streak ? ' · racha ' + l.streak : ''}</span>`
+        ).join('') : '<span>sin niveles todavía</span>'}</div>
+      ${pend.length ? `<div class="pend">${pend.join('')}</div>` : ''}
+      <a class="go" href="/studying-room?room=${c.room}&b=0">Entrar</a>
+    </div>`;
+  }).join('');
+  const hist = (d.history || []).map(h =>
+    `${escHtml(h.subject)}: ${h.score}/${h.max}${h.level_after ? ' → ' + escHtml(h.level_after) : ''}${h.moved ? ' (' + escHtml(h.moved) + ')' : ''}`
+  ).join(' · ');
+  const dudas = (d.doubts || []).map(x =>
+    `<div>· ${escHtml((x.ts || '').slice(0, 10))} <span class="muted">${escHtml(x.route || '')}</span> ${escHtml(x.question || '')}</div>`
+  ).join('');
+  box.innerHTML = `
+    <div class="aula-head"><h2>🎓 Aula</h2><span>lo que pasa en las tres jaulas · resumen, no copia</span></div>
+    <div class="aula-grid">${cards || '<div class="aula-empty">sin jaulas</div>'}</div>
+    ${hist ? `<div class="aula-hist">📈 notas: ${hist}</div>` : ''}
+    ${dudas ? `<details class="aula-dudas"><summary>🕘 últimas dudas</summary>${dudas}</details>` : ''}`;
+}
+renderAula();
 </script>
 <script type="module" src="/static/dict/parrot.js"></script>
 </body>
