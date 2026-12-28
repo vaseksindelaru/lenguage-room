@@ -842,11 +842,30 @@ async function renderAula() {
     <details class="aula-dudas">
       <summary>🏅 progreso <span class="muted">(puntos, rachas e insignias de lo real)</span></summary>
       <div id="gameBody">${uiT('entry.loading', 'cargando…')}</div>
+    </details>
+    <details class="aula-dudas">
+      <summary>🩺 diagnóstico <span class="muted" id="doctorBadge"></span></summary>
+      <div id="doctorBody">${uiT('entry.loading', 'cargando…')}</div>
     </details>`;
   renderAjustes();
   renderReunion();
   renderMessages();
   renderGame();
+  renderDoctor();
+}
+
+// ─── Doctor: revisa los datos del ecosistema (solo lectura) ──────────────────
+async function renderDoctor() {
+  const box = document.getElementById('doctorBody');
+  if (!box) return;
+  let d;
+  try { d = await (await fetch('/api/study/doctor')).json(); } catch (e) { box.textContent = 'no se pudo cargar'; return; }
+  if (!d.ok) { box.textContent = 'diagnóstico no disponible: ' + (d.error || ''); return; }
+  const badge = document.getElementById('doctorBadge');
+  if (badge) badge.textContent = d.errors ? `(${d.errors} errores, ${d.warnings} avisos)` : (d.warnings ? `(${d.warnings} avisos)` : '(todo bien)');
+  const icon = s => s === 'error' ? '✖' : (s === 'warn' ? '⚠' : '✔');
+  box.innerHTML = (d.checks || []).map(c =>
+    `<div>${icon(c.state)} <b>${escHtml(c.id)}</b>: ${escHtml(c.detail)}</div>`).join('');
 }
 
 // ─── Progreso: puntos, rachas, insignias y metas (todo sale de lo real) ──────

@@ -1542,6 +1542,119 @@ async def study_game_handler(request):
     return web.json_response({"ok": True, **_gamification()})
 
 
+# --- Doctor: diagnóstico de los datos ----------------------------------------
+# Revisa los ficheros de estado del ecosistema (JSON válido, reglas, constituciones
+# al día, dudas y lecciones legibles) antes de que algo falle a media faena.
+DOCTOR_ENABLED = os.environ.get("KRK9_DOCTOR", "1") != "0"
+
+
+def _doctor() -> Dict[str, Any]:
+    """Chequeos de solo lectura sobre los datos: ok / warn / error por pieza."""
+    checks: List[Dict[str, Any]] = []
+
+    def add(cid: str, state: str, detail: str) -> None:
+        checks.append({"id": cid, "state": state, "detail": detail})
+
+    # perfil
+    if not PROFILE_STORE.is_file():
+        add("perfil", "ok", "sin perfil todavía (se crea con la primera nota)")
+    else:
+        try:
+            prof = json.loads(PROFILE_STORE.read_text(encoding="utf-8"))
+            rules = prof.get("rules") or {}
+            falta = [k for k in ("max_score", "pass_score", "up_streak", "down_streak")
+                     if k not in rules]
+            malos = [f"{s}:{n.get('level')}" for s, v in (prof.get("subjects") or {}).items()
+                     for n in list(((v or {}).get("topics") or {}).values()) + [v]
+                     if ((n or {}).get("level") or "A1") not in LEVELS]
+            add("perfil", "error" if (falta or malos) else "ok",
+                " · ".join(x for x in (
+                    f"faltan reglas: {falta}" if falta else "",
+                    f"niveles inválidos: {malos}" if malos else "",
+                    f"{len(prof.get('subjects') or {})} materias, "
+                    f"{len(prof.get('history') or [])} cambios") if x))
+        except json.JSONDecodeError as exc:
+            add("perfil", "error", f"JSON roto: {exc}")
+
+    # constituciones: cada sala con secciones y todas con las mismas
+    try:
+        cons = json.loads(CONSTITUTION_STORE.read_text(encoding="utf-8"))
+        cuenta = {k: (v.get("text") or "").count("\n## ") for k, v in cons.items()}
+        distintos = set(cuenta.values())
+        add("constituciones", "warn" if len(distintos) > 1 else "ok",
+            (f"{len(cuenta)} salas · secciones: {cuenta}" if len(distintos) > 1 else
+             f"{len(cuenta)} salas, {next(iter(distintos), 0)} secciones cada una"))
+    except (OSError, json.JSONDecodeError) as exc:
+        add("constituciones", "error", f"no se pudo leer: {exc}")
+
+    # dudas: cada línea JSON, rutas conocidas
+    malas, total, sin_resolver = 0, 0, 0
+    try:
+        for line in DOUBTS_STORE.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            total += 1
+            try:
+                d = json.loads(line)
+            except json.JSONDecodeError:
+                malas += 1
+                continue
+            if (d.get("route") or "") and d["route"] not in DOUBT_ROUTES:
+                malas += 1
+            if d.get("resolved") is False:
+                sin_resolver += 1
+        add("dudas", "warn" if malas else "ok",
+            f"{total} dudas, {sin_resolver} sin resolver" + (f", {malas} malas" if malas else ""))
+    except OSError:
+        add("dudas", "ok", "sin diario todavía")
+
+    # lecciones: frontmatter mínimo y versiones respaldadas
+    sin_id, con_bak, vencidas = [], 0, 0
+    import datetime
+    hoy = datetime.date.today().isoformat()
+    for p in _lesson_files():
+        m = _read_lesson(p)
+        if not (m.get("id") and m.get("title") and m.get("subject")):
+            sin_id.append(p.name)
+        if (m.get("next_review") or "") <= hoy and (m.get("state") or "") in ("revisada", "leida"):
+            vencidas += 1
+    try:
+        con_bak = len(list(LESSONS_DIR.rglob("*.bak-*")))
+    except OSError:
+        pass
+    add("lecciones", "warn" if sin_id else "ok",
+        f"{len(_lesson_files())} lecciones, {con_bak} versiones respaldadas, "
+        f"{vencidas} para repasar" + (f" · sin frontmatter: {sin_id}" if sin_id else ""))
+
+    # almacenes JSONL varios
+    for cid, store in (("tareas", TASKS_STORE), ("exámenes", EXAMS_STORE),
+                       ("mensajes", MESSAGES_STORE), ("reuniones", MEETINGS_STORE),
+                       ("ajustes", SETTINGS_LOG)):
+        if not store.is_file():
+            add(cid, "ok", "sin datos todavía")
+            continue
+        roto = 0
+        for line in store.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                try:
+                    json.loads(line)
+                except json.JSONDecodeError:
+                    roto += 1
+        add(cid, "warn" if roto else "ok", f"{roto} líneas rotas" if roto else "legible")
+
+    errors = sum(1 for c in checks if c["state"] == "error")
+    warnings = sum(1 for c in checks if c["state"] == "warn")
+    return {"checks": checks, "errors": errors, "warnings": warnings}
+
+
+async def study_doctor_handler(request):
+    """GET → diagnóstico de los datos del ecosistema (solo lectura)."""
+    if not DOCTOR_ENABLED:
+        return web.json_response({"ok": False, "error": "doctor apagado (KRK9_DOCTOR=0)"},
+                                 status=404)
+    return web.json_response({"ok": True, **_doctor()})
+
+
 # Lo que el asistente puede anotar al final de su respuesta (bloques que el
 # servidor guarda y quita del texto visible).
 _ANNOTATE_HINT = (
@@ -3525,6 +3638,9 @@ async def study_design_handler(request):
         "- Practicar una lección: su vista lista los bloques de código (GET .../lessons/{id} → blocks)\n"
         " y POST .../lessons/{id}/practice {index} escribe ese bloque en el terminal del alumno como\n"
         " una tarea más (se escribe, no se ejecuta; luego vale la nota ligera).\n"
+        "- Diagnóstico (🩺 en el Aula): GET /api/study/doctor revisa de solo lectura los datos\n"
+        " (perfil y sus reglas, constituciones al día, dudas, lecciones, almacenes JSONL) y\n"
+        " devuelve ok/warn/error por pieza. KRK9_DOCTOR=0 lo apaga.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos.\n"
         "Recuerdas los últimos mensajes de esta sala y rama (la conversación se guarda): si el"
         " Operador dice «lo de antes», se refiere a ellos; la conversación se reinicia desde el panel."
@@ -3956,6 +4072,7 @@ def register_study_routes(app):
     app.router.add_post("/api/study/messages", study_messages_handler)
     app.router.add_post("/api/study/messages/read", study_messages_read_handler)
     app.router.add_get("/api/study/game", study_game_handler)
+    app.router.add_get("/api/study/doctor", study_doctor_handler)
     app.router.add_post("/api/study/subjects", study_subjects_handler)
     app.router.add_get("/api/study/doubts", study_doubts_handler)
     app.router.add_post("/api/study/doubts", study_doubts_handler)
