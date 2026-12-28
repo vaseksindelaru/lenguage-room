@@ -570,6 +570,8 @@
                        border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; }
   .sr-group { margin: 6px 0 0; font-size: .82rem; max-width: 720px; }
   .sr-item { margin: 2px 0 0 12px; }
+  .sr-click { cursor: pointer; }
+  .sr-click:hover { text-decoration: underline; }
   .sr-item span { display: block; color: var(--muted); margin-left: 12px;
                   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sr-empty { margin-top: 6px; color: var(--muted); font-size: .82rem; }
@@ -651,6 +653,7 @@
       <input id="roomSearch" type="search" placeholder="🔎 buscar en la sala: lecciones, curso, dudas"
              oninput="scheduleSearch()">
       <div id="roomSearchOut"></div>
+      <div id="searchLessonView" class="lesson-view hidden"></div>
     </div>
     <div class="view-tools autohide" id="viewTools"></div>
     <!-- barra de avance: independiente del curso, se oculta con «Progreso» -->
@@ -1648,11 +1651,28 @@ async function runSearch() {
     if (!j.ok) { out.textContent = j.error || 'no se pudo buscar'; return; }
     out.innerHTML = j.total ? j.groups.map(g => `
       <div class="sr-group"><b>${esc(g.kind)}</b>
-        ${g.items.map(it => `<div class="sr-item">${esc(it.title || it.name || it.subject || '')}
+        ${g.items.map(it => `<div class="sr-item${it.id ? ' sr-click' : ''}"${it.id ? ` onclick="openSearchLesson('${esc(it.id)}')" title="abrir la lección"` : ''}>${esc(it.title || it.name || it.subject || '')}
           ${(it.matches || (it.question ? [it.question] : [])).map(l => `<span>${esc(l)}</span>`).join('')}
         </div>`).join('')}
       </div>`).join('') : '<div class="sr-empty">sin resultados</div>';
   } catch (e) { out.textContent = 'no se pudo buscar'; }
+}
+
+// Un resultado de lección se abre ahí mismo, sin salir de la sala.
+async function openSearchLesson(id) {
+  const view = document.getElementById('searchLessonView');
+  if (!view) return;
+  try {
+    const j = await (await fetch('/api/study/lessons/' + encodeURIComponent(id))).json();
+    if (!j.ok) { view.classList.remove('hidden'); view.textContent = j.error || 'No se pudo abrir.'; return; }
+    const l = j.lesson;
+    view.classList.remove('hidden');
+    view.innerHTML = `<div class="lesson-head"><strong>${esc(l.title || l.id)}</strong>
+      <span class="badge ${esc(l.state || '')}">${esc(l.state || '')}</span>
+      <span class="muted">${esc(l.subject || '')} · v${l.version || 1}</span>
+      <button class="btn ghost" style="margin-left:auto" onclick="document.getElementById('searchLessonView').classList.add('hidden')">✕</button></div>
+      <div class="lesson-body">${mdToHtml(l.body || '')}</div>`;
+  } catch (e) { view.classList.remove('hidden'); view.textContent = 'Error de red al abrir la lección.'; }
 }
 
 function renderCrumb(room) {
