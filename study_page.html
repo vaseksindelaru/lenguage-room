@@ -575,6 +575,7 @@
   .sr-item span { display: block; color: var(--muted); margin-left: 12px;
                   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sr-empty { margin-top: 6px; color: var(--muted); font-size: .82rem; }
+  .sr-item mark { background: var(--yellow); color: #10131a; border-radius: 3px; padding: 0 2px; }
   .term-note { margin:4px 0 0; padding:4px 8px; border-radius:6px; font-size:.8rem; }
   .term-note.ok { color: var(--green); background: rgba(35,165,90,.12); }
   .term-note.mid { color: var(--yellow); background: rgba(250,166,26,.12); }
@@ -1648,6 +1649,21 @@ function scheduleSearch() {
   searchTimer = setTimeout(runSearch, 350);
 }
 
+// Escapa el texto y resalta la palabra buscada (sin romper el HTML).
+function hiEsc(text, q) {
+  text = String(text == null ? '' : text);
+  if (!q) return esc(text);
+  const lower = text.toLowerCase(), ql = q.toLowerCase();
+  let out = '', i = 0;
+  while (true) {
+    const k = lower.indexOf(ql, i);
+    if (k < 0) { out += esc(text.slice(i)); break; }
+    out += esc(text.slice(i, k)) + '<mark>' + esc(text.slice(k, k + q.length)) + '</mark>';
+    i = k + q.length;
+  }
+  return out;
+}
+
 async function runSearch() {
   const q = (document.getElementById('roomSearch') || {}).value || '';
   const out = document.getElementById('roomSearchOut');
@@ -1659,8 +1675,8 @@ async function runSearch() {
     if (!j.ok) { out.textContent = j.error || 'no se pudo buscar'; return; }
     out.innerHTML = j.total ? j.groups.map(g => `
       <div class="sr-group"><b>${esc(g.kind)}</b>
-        ${g.items.map(it => `<div class="sr-item${it.id ? ' sr-click' : ''}"${it.id ? ` onclick="openSearchLesson('${esc(it.id)}')" title="abrir la lección"` : ''}>${esc(it.title || it.name || it.subject || '')}
-          ${(it.matches || (it.question ? [it.question] : [])).map(l => `<span>${esc(l)}</span>`).join('')}
+        ${g.items.map(it => `<div class="sr-item${it.id ? ' sr-click' : ''}"${it.id ? ` onclick="openSearchLesson('${esc(it.id)}')" title="abrir la lección"` : ''}>${hiEsc(it.title || it.name || it.subject || '', q)}
+          ${(it.matches || (it.question ? [it.question] : [])).map(l => `<span>${hiEsc(l, q)}</span>`).join('')}
         </div>`).join('')}
       </div>`).join('') : '<div class="sr-empty">sin resultados</div>';
   } catch (e) { out.textContent = 'no se pudo buscar'; }
