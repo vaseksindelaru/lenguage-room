@@ -1503,7 +1503,9 @@ def _gamification() -> Dict[str, Any]:
     read = sum(1 for p in _lesson_files()
                if (_read_lesson(p).get("state") or "") in ("revisada", "leida"))
     moved = sum(1 for h in hist if h.get("moved"))
-    points += resolved * 5 + read * 15 + moved * 20
+    good_tasks = sum(1 for t in _tasks().values()
+                     if ((t.get("light") or {}).get("score") or 0) >= 4)
+    points += resolved * 5 + read * 15 + moved * 20 + good_tasks * 2
     meetings = 0
     if MEETINGS_STORE.is_file():
         meetings = len([l for l in MEETINGS_STORE.read_text(encoding="utf-8").splitlines() if l.strip()])
@@ -1514,6 +1516,7 @@ def _gamification() -> Dict[str, Any]:
         {"id": "subir-nivel", "label": "subió de nivel", "earned": moved > 0},
         {"id": "leccion-leida", "label": "lección leída", "earned": read > 0},
         {"id": "duda-resuelta", "label": "duda resuelta", "earned": resolved > 0},
+        {"id": "tarea-hecha", "label": "tarea hecha", "earned": good_tasks > 0},
         {"id": "apelacion-ganada", "label": "apelación ganada", "earned": appealed},
         {"id": "reunion", "label": "reunión cerrada", "earned": meetings > 0},
     ]
@@ -2705,9 +2708,20 @@ async def study_task_output_handler(request):
     tid = (body.get("id") or "").strip()
     if tid not in _tasks():
         return web.json_response({"ok": False, "error": "tarea desconocida"}, status=404)
+    # nota ligera por tarea: sale de la salida REAL, no de una impresión -
+    # corrió limpio y sin huecos (5), corrió con TODO pendientes (4), falló (2)
+    code = _tasks().get(tid, {}).get("code") or ""
+    ok = bool(body.get("ok"))
+    pending = code.count("TODO")
+    if ok and not pending:
+        light = {"score": 5, "verdict": "bien"}
+    elif ok:
+        light = {"score": 4, "verdict": "a medias (quedan TODO)"}
+    else:
+        light = {"score": 2, "verdict": "con error"}
     _append_task({"id": tid, "event": "run", "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                  "ok": bool(body.get("ok")), "output": (body.get("output") or "")[:4000]})
-    return web.json_response({"ok": True})
+                  "ok": ok, "output": (body.get("output") or "")[:4000], "light": light})
+    return web.json_response({"ok": True, "light": light})
 
 
 async def study_task_reveal_handler(request):
@@ -2940,7 +2954,7 @@ async def study_aula_handler(request):
             lessons.append({"id": m.get("id"), "title": m.get("title"), "subject": m.get("subject"),
                             "state": m.get("state")})
     tasks = [{"id": t.get("id"), "room": t.get("room") or "", "question": (t.get("question") or "")[:140],
-              "event": t.get("event"), "ok": t.get("ok")}
+              "event": t.get("event"), "ok": t.get("ok"), "light": t.get("light")}
              for t in sorted(_tasks().values(), key=lambda x: x.get("ts") or "", reverse=True)[:5]]
     # historial compacto: la última nota de cada materia, no una gráfica
     history: Dict[str, Dict[str, Any]] = {}
@@ -3471,6 +3485,10 @@ async def study_design_handler(request):
         "- Progreso/gamificación (🏅 en el Aula): puntos, rachas, insignias y metas calculados de\n"
         " lo real (perfil, historial, dudas, lecciones, reuniones), nada se guarda aparte.\n"
         " GET /api/study/game. KRK9_JUEGO=0 lo apaga.\n"
+        "- Nota ligera por tarea: al registrar la salida real de una tarea del terminal se le pone\n"
+        " una nota corta (5 corrió limpio y sin TODO, 4 corrió con TODO pendientes, 2 falló) en\n"
+        " su evento 'run' (light: {score, verdict}); la tarjeta completa es la ```evalua``` de la\n"
+        " lección cerrada. Las de 4+ suman al marcador y dan la insignia «tarea hecha».\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos.\n"
         "Recuerdas los últimos mensajes de esta sala y rama (la conversación se guarda): si el"
         " Operador dice «lo de antes», se refiere a ellos; la conversación se reinicia desde el panel."

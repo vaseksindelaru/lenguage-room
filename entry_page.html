@@ -798,7 +798,8 @@ async function renderAula() {
       lessons.forEach(l => pend.push(`<a href="/studying-room?room=${c.room}&b=0">📝 ${escHtml(l.title || l.id)} <span class="muted">(${escHtml(l.state || '')})</span></a>`));
     }
     tasks.filter(t => (t.room || '') === c.name).forEach(t =>
-      pend.push(`<a href="/studying-room?room=${c.room}&b=0">🧪 ${escHtml(t.question || t.id)}</a>`));
+      pend.push(`<a href="/studying-room?room=${c.room}&b=0">🧪 ${escHtml(t.question || t.id)}` +
+        (t.light ? ` <span class="muted">(${escHtml(t.light.verdict || '')} ${t.light.score}/5)</span>` : '') + `</a>`));
     return `<div class="aula-card">
       <h3>${escHtml(c.name)}</h3>
       <div class="pair">${escHtml(c.assistant)} ↔ ${escHtml(c.expert)}${c.ready ? '' : ' · (sala no encontrada)'}</div>
