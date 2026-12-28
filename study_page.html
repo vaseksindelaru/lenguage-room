@@ -783,6 +783,7 @@
         <span class="arch-doc-tools">
           <button type="button" id="archPromptBtn" class="mini-btn" title="Prompt del asistente de estudio (corregible)" onclick="showRoomPrompt()">⚙ Prompt</button>
           <button type="button" id="archConstBtn" class="mini-btn" title="CONSTITUCION.md: el documento fundacional de este arquitecto (por qué existe la sala, cómo funciona, qué puede hacer)" onclick="showConstitution()">📜 Constitución</button>
+          <button type="button" class="mini-btn" title="Nueva conversación: borra la guardada de esta sala y rama" onclick="archResetChat()">↺ Nueva</button>
         </span>
       </div>
       <div class="arch-constitution" id="archConstitution" hidden>
@@ -1327,6 +1328,7 @@ function toggleArchitect() {
     archMsg('assistant', `Soy el arquitecto de salas. Esta sala combina: ` +
       (S.room.branches || []).map(b => (KIND[b.kind] || {}).label || b.kind).join(', ') +
       `. Dime qué mejorar: combinar ramas, cambiar el diseño, el prompt del asistente, los pasos del curso…`);
+    archLoadChat();   // la conversación vive en el servidor: sobrevive a la recarga
   }
   if (!box.hidden) {
     movableApply('archBox');   // coloca la ventana y nunca tapa la fila de botones
@@ -1364,6 +1366,29 @@ function archQuick(text) {
 }
 
 const ARCH_HISTORY = [];
+
+// La conversación del arquitecto se guarda en el servidor (por sala y rama).
+async function archLoadChat() {
+  try {
+    const r = await fetch('/api/study/architect?room=' + encodeURIComponent((S.room && S.room.id) || '') +
+                          '&branch=' + (S.branch || 0));
+    const j = await r.json();
+    for (const m of (j.messages || [])) {
+      const role = m.role === 'assistant' ? 'assistant' : 'user';
+      archMsg(role, m.content);
+      ARCH_HISTORY.push({role, content: m.content});
+    }
+  } catch (e) { /* sin conversación guardada */ }
+}
+
+async function archResetChat() {
+  if (!confirm('¿Empezar una conversación nueva con el arquitecto? Se borra la guardada de esta sala.')) return;
+  await fetch('/api/study/architect/reset', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({room: S.room && S.room.id, branch: S.branch || 0})});
+  ARCH_HISTORY.length = 0;
+  document.getElementById('archLog').innerHTML = '';
+  archMsg('assistant', 'Conversación nueva. Dime qué mejorar de la sala.');
+}
 
 async function archSend(ev) {
   if (ev) ev.preventDefault();

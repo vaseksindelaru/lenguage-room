@@ -177,6 +177,51 @@ def _settings_summary() -> str:
         return "sin ajustes guardados (todo con el entorno o el defecto)"
     return ", ".join(f"{k}={v}" for k, v in sorted(SETTINGS.items()))
 
+
+# --- Conversación del arquitecto ---------------------------------------------
+# El arquitecto guarda su conversación por sala y rama: recuerda lo que dijo ayer
+# (antes vivía solo en la pestaña del navegador y se perdía al recargar).
+ARCHITECT_ENABLED = os.environ.get("KRK9_ARQUITECTO", "1") != "0"
+ARCH_CHATS = pathlib.Path.home() / ".english-bot" / "architect_chats.json"
+ARCH_HISTORY_MAX = int(os.environ.get("KRK9_ARCH_HISTORY", "12"))
+
+
+def _arch_key(room_id: str, branch_i: int) -> str:
+    return f"{room_id or '-'}:{branch_i}"
+
+
+def _arch_chats() -> Dict[str, Any]:
+    if not ARCHITECT_ENABLED or not ARCH_CHATS.exists():
+        return {}
+    try:
+        data = json.loads(ARCH_CHATS.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _arch_history(room_id: str, branch_i: int) -> list:
+    """Mensajes guardados de esa sala y rama ({role, content}), oldest first."""
+    msgs = (_arch_chats().get(_arch_key(room_id, branch_i)) or {}).get("messages")
+    return [m for m in (msgs or []) if isinstance(m, dict) and m.get("content")][-ARCH_HISTORY_MAX:]
+
+
+def _arch_append(room_id: str, branch_i: int, role: str, content: str) -> None:
+    if not ARCHITECT_ENABLED:
+        return
+    chats = _arch_chats()
+    key = _arch_key(room_id, branch_i)
+    chat = chats.get(key) or {"messages": []}
+    now = time.strftime("%Y-%m-%dT%H:%M:%S")
+    chat["messages"] = (chat.get("messages") or [])[-2 * ARCH_HISTORY_MAX:] + [
+        {"role": role, "content": str(content)[:4000], "ts": now}]
+    chat["ts"] = now
+    chats[key] = chat
+    ARCH_CHATS.parent.mkdir(parents=True, exist_ok=True)
+    tmp = ARCH_CHATS.with_suffix(".tmp")
+    tmp.write_text(json.dumps(chats, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, ARCH_CHATS)
+
 # ledger de lila1: una linea JSONL por consulta (como `hermes receipts`), para
 # poder auditar que respondio, con que modelo, cuanto tardo y cuantas fuentes
 # cito y cuantas se pudieron verificar en el repo.
@@ -719,6 +764,9 @@ def _constitution_template(room: Dict[str, Any], branch_i: int = 0) -> str:
   _consultaBox) la pinta plegada encima de la simplificación: pregunta → respuesta
   profesional → simplificación. Si se cambia, afecta a TODAS las jaulas.
 - El arquitecto (yo) va aparte: no comparte contexto con ellos; diseño la sala y su prompt.
+- Recuerdo los últimos mensajes de esta sala y rama: la conversación se guarda en el servidor
+  (~/.english-bot/architect_chats.json) y sobrevive a la recarga; «↺ Nueva» la reinicia.
+  Mis propuestas de código salen como diff y las aplica el Operador; los ajustes los aplica él en el panel.
 
 ## 4. Mi propósito como arquitecto
 - Entender qué quiere el usuario y proponer cómo mejorar su sala sin romper nada.
@@ -2269,6 +2317,39 @@ async def study_exam_close_handler(request):
                               "profile": entry})
 
 
+async def study_architect_handler(request):
+    """GET ?room=&branch= → la conversación guardada del arquitecto (por sala y rama)."""
+    room_id = request.query.get("room") or ""
+    try:
+        branch_i = int(request.query.get("branch") or 0)
+    except ValueError:
+        branch_i = 0
+    return web.json_response({"ok": True, "enabled": ARCHITECT_ENABLED,
+                              "messages": _arch_history(room_id, branch_i)})
+
+
+async def study_architect_reset_handler(request):
+    """POST {room, branch} → reinicia la conversación del arquitecto de esa sala y rama."""
+    if not ARCHITECT_ENABLED:
+        return web.json_response({"ok": False, "error": "arquitecto apagado (KRK9_ARQUITECTO=0)"}, status=404)
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        body = {}
+    room_id = str(body.get("room") or "")
+    try:
+        branch_i = int(body.get("branch") or 0)
+    except (TypeError, ValueError):
+        branch_i = 0
+    chats = _arch_chats()
+    chats.pop(_arch_key(room_id, branch_i), None)
+    ARCH_CHATS.parent.mkdir(parents=True, exist_ok=True)
+    tmp = ARCH_CHATS.with_suffix(".tmp")
+    tmp.write_text(json.dumps(chats, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, ARCH_CHATS)
+    return web.json_response({"ok": True, "room": room_id, "branch": branch_i})
+
+
 async def study_settings_handler(request):
     """GET → ajustes vivos del ecosistema (valor efectivo, origen) y últimos cambios."""
     if not SETTINGS_ENABLED:
@@ -2823,6 +2904,8 @@ async def study_design_handler(request):
         room = _session_room(room)
     branch_i = body.get("branch")
     branch_i = branch_i if isinstance(branch_i, int) and 0 <= branch_i < len((room or {}).get("branches") or []) else 0
+    # la conversación vive en el servidor: si la pestaña no manda historial, se usa el guardado
+    history = history or _arch_history(room_id, branch_i)
     constitution = _constitution(room, branch_i) if room else ""
     session_name = _arch_session_name(room, branch_i)
 
@@ -2886,7 +2969,9 @@ async def study_design_handler(request):
         " conversación, en el dictado (STT ?lang=) y en la lectura (TTS lang, voces en PRACTICE_VOICES)."
         " Al cerrar, el asistente puntúa con ```evalua``` (subject ingles/aleman); si no lo emite,"
         " la nota se registra con POST /api/study/practice/score. KRK9_PRACTICA=0 la apaga.\n"
-        "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos."
+        "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos.\n"
+        "Recuerdas los últimos mensajes de esta sala y rama (la conversación se guarda): si el"
+        " Operador dice «lo de antes», se refiere a ellos; la conversación se reinicia desde el panel."
         f"\n\nPerfil del alumno (materias y temas, escala A1–C2): {_profile_summary()}\n"
         f"Ajustes vivos del ecosistema: {_settings_summary()}\n"
         "Puedes PROPONER cambios de esos ajustes (o de las piezas compartidas): los aplica el Operador en el panel."
@@ -2928,6 +3013,8 @@ async def study_design_handler(request):
                 room, problem = _validate_draft(prop)
                 # materias o temas que propone el arquitecto: se validan aquí, no él
                 subjects_added = _apply_subjects(prop.get("subjects"))
+    _arch_append(room_id, branch_i, "user", message)
+    _arch_append(room_id, branch_i, "assistant", say)
     return web.json_response({"ok": True, "say": say, "room": room, "problem": problem,
                               "subjects": subjects_added,
                               "provider": res.get("engine"), "model": res.get("session_name"),
@@ -3288,6 +3375,8 @@ def register_study_routes(app):
     app.router.add_get("/api/study/rooms/{room_id}", study_room_handler)
     app.router.add_post("/api/study/rooms", study_rooms_create_handler)
     app.router.add_post("/api/study/design", study_design_handler)
+    app.router.add_get("/api/study/architect", study_architect_handler)
+    app.router.add_post("/api/study/architect/reset", study_architect_reset_handler)
     app.router.add_post("/api/study/tts", study_tts_handler)
     app.router.add_delete("/api/study/rooms/{room_id}", study_rooms_delete_handler)
     app.router.add_post("/api/study/rooms/{room_id}/progress", study_room_progress_handler)
