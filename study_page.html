@@ -756,6 +756,7 @@
                   <span class="more-wrap">
                     <button type="button" id="videoMoreBtn" onclick="toggleVideoMore(event)" title="Más opciones del vídeo" aria-expanded="false" aria-haspopup="true">⋮</button>
                     <div class="more-menu up" id="videoMoreMenu" hidden>
+                      <button type="button" class="mrow" id="videoRepeatBtn" onclick="repeatVideoLine()" title="Repite la línea de subtítulo que suena ahora y mide tu pronunciación"><span class="micon">🔁</span><span class="mlabel">Repetir línea</span></button>
                       <button type="button" class="mrow" id="videoCCBtn" onclick="toggleVideoCC()" title="Mostrar u ocultar los subtítulos" aria-expanded="false"><span class="micon">💬</span><span class="mlabel">Subtítulos</span><span class="mcc">CC</span></button>
                       <div class="more-row" id="videoCCSizeRow">
                         <span class="mlabel">Tamaño del texto</span>
@@ -782,6 +783,7 @@
                 </div>
               </div>
             </div>
+            <div class="video-note" id="videoNote"></div>
           </div>
         </div>
       </div>
@@ -3744,6 +3746,21 @@ function addRepeatButtons() {
     };
     p.appendChild(b);
   });
+}
+
+// Repetir la línea de subtítulo que suena ahora mismo (la misma medida que el resto).
+function repeatVideoLine() {
+  const v = document.getElementById('lessonVideo');
+  const note = document.getElementById('videoNote');
+  // la línea en la que está el vídeo ahora (no depende de que los subtítulos se vean)
+  const t = v ? (v.currentTime || 0) : 0;
+  const cue = (v && v._cues) ? v._cues.find(c => t >= c.start && t <= c.end) : null;
+  if (!cue || !cue.text) {
+    if (note) note.textContent = 'No hay subtítulo sonando ahora: dale al play y espera una línea.';
+    return;
+  }
+  if (v && !v.paused) v.pause();   // que tu repetición no se mezcle con el vídeo
+  repeatDrill(cue.text, note || undefined);
 }
 
 async function togglePractice() {
