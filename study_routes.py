@@ -55,8 +55,15 @@ REPASO_DAYS = [int(x) for x in os.environ.get("KRK9_REPASO_DIAS", "1,3,7,21").sp
 EXAMS_STORE = pathlib.Path.home() / ".english-bot" / "study_exams.jsonl"
 EXAMS_ENABLED = os.environ.get("KRK9_EXAMEN", "1") != "0"
 EXAM_QUESTIONS = int(os.environ.get("KRK9_EXAM_QUESTIONS", "5"))
-# Ruta del diario con la que se anota la nota de un examen según su materia.
-EXAM_ROUTES = {"python": "/jenny", "cgalpha": "/lila", "cgalpha-naf": "/ar49"}
+# Práctica oral: se practica hablando (micro → texto → respuesta leída) y en
+# varios idiomas: el alumno aprende inglés y también alemán.
+PRACTICE_ENABLED = os.environ.get("KRK9_PRACTICA", "1") != "0"
+PRACTICE_LANGS = {"en": "inglés americano", "de": "alemán"}
+PRACTICE_TURNS = int(os.environ.get("KRK9_PRACTICE_TURNS", "4"))
+# Materia del perfil por idioma de práctica (el nivel se lleva aparte en cada una).
+PRACTICE_SUBJECTS = {"de": "aleman", "en": "ingles"}
+# Voces de edge-tts por idioma (KRK9_TTS_VOICE sigue mandando en inglés).
+PRACTICE_VOICES = {"de": os.environ.get("KRK9_TTS_VOICE_DE", "de-DE-KatjaNeural")}
 
 # --- lila1: el experto tecnico de cgAlpha de la sala cgalpha -------------------
 # Cada sala tiene su propia sesion de Hermes (lila1-<sala>) en el perfil cgalpha:
@@ -838,7 +845,7 @@ def _score(data: Dict[str, Any], ev: Dict[str, Any], agent: str = "") -> Dict[st
     la ruta, la materia o la puntuación no son válidas.
     """
     route = (ev.get("route") or "").strip()
-    if route not in DOUBT_ROUTES:
+    if route and route not in DOUBT_ROUTES:
         raise ValueError(f"ruta inválida: {route!r} (usa {' '.join(DOUBT_ROUTES)})")
     subj = (ev.get("subject") or "").strip().lower()
     if not subj:
@@ -1697,6 +1704,8 @@ async def study_chat_handler(request):
     if not message:
         return web.json_response({"ok": False, "error": "message requerido"}, status=400)
     repeat = bool(body.get("repeat"))
+    practice = (body.get("practice") or "")[:5] if PRACTICE_ENABLED else ""
+    practice = practice if practice in PRACTICE_LANGS else ""
     section = body.get("section") or "python"
     chapter = body.get("chapter") or ""
     anchor = body.get("anchor") or ""
@@ -1767,13 +1776,23 @@ async def study_chat_handler(request):
         role = "assistant" if h.get("role") == "assistant" else "user"
         turns.append({"role": role, "content": str(h.get("content") or "")[:4000]})
     if repeat:
-        # Voz: el asistente repite en inglés correcto lo que dijo el alumno, para que
-        # vea sus errores, antes de responder. Una sola línea, sin explicaciones.
+        # Voz: el asistente repite en el idioma de la práctica (o inglés) lo que
+        # dijo el alumno, para que vea sus errores, antes de responder.
+        idioma = PRACTICE_LANGS.get(practice, "inglés americano")
         turns.append({"role": "system", "content": (
             "The learner spoke this message by voice. BEFORE answering, repeat it in correct, "
-            "natural English (fix grammar, spelling and word order; keep its meaning). "
+            f"natural {idioma} (fix grammar, spelling and word order; keep its meaning). "
             "Reply with the corrected sentence only on the first line, prefixed with "
             "«You said: », and then answer in the lines that follow.")})
+    if practice:
+        subj = PRACTICE_SUBJECTS.get(practice, "ingles")
+        turns.append({"role": "system", "content": (
+            f"El alumno está PRACTICANDO ORAL en {PRACTICE_LANGS[practice]}. "
+            "Mantén la conversación en ese idioma (frases cortas, a su nivel), haz UNA pregunta "
+            f"cada turno (máx. {PRACTICE_TURNS} turnos) y corrige su frase cuando la repitas. "
+            "Cuando él diga fin o pulse el botón para cerrar, da un cierre breve y puntúa SIEMPRE "
+            f'con ```evalua {{"subject": "{subj}", "topic": "practica oral", "score": <0 a 5>, '
+            '"max": 5, "note": "<lo que hay que mejorar>"}```.')})
     turns.append({"role": "system", "content": (
         "Dudas recientes del diario (las NO resueltas primero; úsalas para el examen y el repaso):\n"
         + _doubts_digest())})
@@ -2150,7 +2169,6 @@ async def study_exam_close_handler(request):
         try:
             entry = _score(data, {"subject": subject, "topic": exam.get("topic") or "",
                                   "score": score, "max": data["rules"]["max_score"],
-                                  "route": EXAM_ROUTES.get(subject, "/lila"),
                                   "note": "examen de repaso"}, "")
         except ValueError as exc:
             return web.json_response({"ok": False, "error": str(exc)}, status=400)
@@ -2159,6 +2177,31 @@ async def study_exam_close_handler(request):
                   "score": score, "max": data["rules"]["max_score"]})
     return web.json_response({"ok": True, "exam": {"id": exam_id, "event": "cerrado", "score": score},
                               "profile": entry})
+
+
+async def study_practice_score_handler(request):
+    """POST {lang, score, note?} → guarda la nota de la práctica oral en el perfil.
+
+    El ```evalua``` del asistente hace lo mismo cuando lo emite; esta vía es la
+    que no depende del modelo (la nota la registra el alumno).
+    """
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    lang = (body.get("lang") or "en")[:5]
+    subject = PRACTICE_SUBJECTS.get(lang, "ingles")
+    with _profile_lock:
+        data = _profile()
+        try:
+            entry = _score(data, {"subject": subject, "topic": "practica oral",
+                                  "score": int(body.get("score")),
+                                  "max": data["rules"]["max_score"],
+                                  "note": (body.get("note") or "practica oral")[:300]}, "")
+        except (TypeError, ValueError) as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+        _save_profile(data)
+    return web.json_response({"ok": True, "profile": entry})
 
 
 async def study_aula_handler(request):
@@ -2680,6 +2723,10 @@ async def study_design_handler(request):
         " examen deja registrar la nota (POST /api/study/exams/{id}/close) y el perfil se mueve igual."
         " Las dudas NO resueltas también se guardan en el diario."
         " KRK9_EXAMEN=0 lo apaga; KRK9_EXAM_QUESTIONS ajusta el número de preguntas.\n"
+        "- Práctica oral multiidioma: el idioma viaja en el mensaje (practice: en|de…) y manda en la"
+        " conversación, en el dictado (STT ?lang=) y en la lectura (TTS lang, voces en PRACTICE_VOICES)."
+        " Al cerrar, el asistente puntúa con ```evalua``` (subject ingles/aleman); si no lo emite,"
+        " la nota se registra con POST /api/study/practice/score. KRK9_PRACTICA=0 la apaga.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos."
         f"\n\nPerfil del alumno (materias y temas, escala A1–C2): {_profile_summary()}\n"
         "Si al diseñar ves que falta una materia o un tema (p. ej. para cgalpha, un módulo del "
@@ -2851,7 +2898,8 @@ async def study_tts_handler(request):
     rate = str(body.get("rate") or "+0%")
     if not re.match(r"^[+-]\d{1,3}%$", rate):
         rate = "+0%"
-    voice = os.environ.get("KRK9_TTS_VOICE", "en-US-AriaNeural")
+    lang = (body.get("lang") or "en")[:5]
+    voice = PRACTICE_VOICES.get(lang) or os.environ.get("KRK9_TTS_VOICE", "en-US-AriaNeural")
     # el edge-tts del venv de voz es el actualizado; el wrapper viejo de ~/.local/bin da 403
     edge = os.environ.get("KRK9_EDGE_TTS") or str(
         pathlib.Path.home() / ".local" / "voice-venv" / "bin" / "edge-tts")
@@ -3100,6 +3148,7 @@ def register_study_routes(app):
     app.router.add_get("/api/study/tasks", study_tasks_handler)
     app.router.add_get("/api/study/exams", study_exams_handler)
     app.router.add_post("/api/study/exams/{exam_id}/close", study_exam_close_handler)
+    app.router.add_post("/api/study/practice/score", study_practice_score_handler)
     app.router.add_get("/api/study/aula", study_aula_handler)
     app.router.add_get("/api/study/repaso", study_repaso_handler)
     app.router.add_get("/api/study/lessons", study_lessons_handler)

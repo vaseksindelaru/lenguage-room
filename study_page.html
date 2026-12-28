@@ -579,6 +579,9 @@
               font-size:.85rem; color:#dbe2ff; }
   .exam-bar.hidden { display:none; }
   .exam-bar input { background:#0d1018; color:#e9eefb; border:1px solid var(--line); border-radius:6px; padding:3px 6px; }
+  .practice-bar { display:flex; gap:8px; align-items:center; padding:0 12px 6px; font-size:.82rem; }
+  .practice-bar select { background:#0d1018; color:#e9eefb; border:1px solid var(--line); border-radius:6px; padding:2px 6px; }
+  .practice-bar .btn.on { background:rgba(88,101,242,.25); border-color:#5865f2; }
   .lesson-view { margin-top:8px; border:1px solid var(--line); border-radius:8px; background:#0d1018; padding:8px 10px; }
   .lesson-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px; }
   .lesson-body { max-height:46vh; overflow:auto; font-size:.88rem; white-space:pre-wrap; color:#d7e2f0; }
@@ -846,6 +849,16 @@
         </div>
         <div class="chat-list" id="chatList" hidden></div>
         <div class="chat-log" id="chatLog"></div>
+        <div class="practice-bar" id="practiceBar">
+          <button class="btn ghost" id="practiceBtn" type="button" onclick="togglePractice()"
+                  title="Práctica oral: conversa en el idioma elegido; al parar, te puntúa">🗣 Practicar</button>
+          <select id="practiceLang" title="Idioma de la práctica y de la lectura"
+                  onchange="winStore().setItem('krk9_practice_lang', this.value)">
+            <option value="en">English</option>
+            <option value="de">Deutsch</option>
+          </select>
+          <span id="practiceState" class="muted"></span>
+        </div>
         <form class="chat-form" onsubmit="sendChat(event)">
           <div class="composer">
             <textarea id="chatInput" rows="1" placeholder="Pregunta… (Enter envía, Shift+Enter salto)"></textarea>
@@ -3355,7 +3368,8 @@ async function speak(text, btn) {
   const restore = () => { btn.textContent = old; btn.disabled = false; btn.onclick = () => speak(text, btn); };
   try {
     const r = await fetch('/api/study/tts', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({text, rate: winStore().getItem('krk9_tts_rate') || '+0%'})});
+      body: JSON.stringify({text, rate: winStore().getItem('krk9_tts_rate') || '+0%',
+                           lang: PRACTICE || ((document.getElementById('practiceLang') || {}).value || 'en')})});
     if (!r.ok) {
       const j = await r.json().catch(() => ({}));
       btn.textContent = '🔇 ' + (j.error || 'no audio');
@@ -3543,6 +3557,73 @@ async function revealTask(i, btn) {
   } catch (e) {
     btn.disabled = false; btn.textContent = '🔍 Revelar la explicación';
   }
+}
+
+// --- práctica oral: conversación guiada en el idioma elegido (en, de…).
+// El idioma también manda en el dictado (STT) y en la lectura (TTS).
+let PRACTICE = '';   // idioma de la práctica en curso ('' = ninguna)
+function practiceLang() {
+  const sel = document.getElementById('practiceLang');
+  return (sel && sel.value) || 'en';
+}
+
+async function togglePractice() {
+  const closing = !!PRACTICE;
+  const lang = PRACTICE || practiceLang();
+  const input = document.getElementById('chatInput');
+  if (!closing) {
+    PRACTICE = lang;
+    input.value = lang === 'de'
+      ? 'Fangen wir an: stell mir eine kurze Frage auf Deutsch.'
+      : "Let's start: ask me a short question to practice.";
+    document.getElementById('practiceState').textContent =
+      '· práctica en curso (' + (lang === 'de' ? 'Deutsch' : 'English') + ') · pulsa otra vez para parar y que te puntúe';
+    document.getElementById('practiceBtn').classList.add('on');
+  } else {
+    input.value = lang === 'de' ? 'Ende der Übung: bitte bewerte sie.' : 'Fin de la práctica: puntúala.';
+  }
+  input.dispatchEvent(new Event('input'));
+  const j = await sendChat(null, {practice: lang});
+  if (closing) {
+    PRACTICE = '';
+    document.getElementById('practiceState').textContent = '';
+    document.getElementById('practiceBtn').classList.remove('on');
+    // si el asistente no emitió su bloque evalua, la nota se registra a mano
+    if (!(j && j.blocks && j.blocks.evals)) showPracticeScore(lang);
+  }
+}
+
+// La nota de la práctica: la que dio el asistente, registrada por el alumno.
+function showPracticeScore(lang) {
+  let bar = document.getElementById('practiceScoreBar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'practiceScoreBar';
+    bar.className = 'exam-bar';
+    const log = document.getElementById('chatLog');
+    log.parentNode.insertBefore(bar, log.nextSibling);
+  }
+  bar.dataset.lang = lang;
+  bar.innerHTML = `🗣 práctica terminada · nota que te dio el asistente:
+    <input id="practiceScore" type="number" min="0" max="5" step="1" style="width:56px;">
+    <span class="muted">/ 5</span>
+    <button class="btn" onclick="savePracticeScore()">Guardar nota</button>`;
+  bar.classList.remove('hidden');
+}
+
+async function savePracticeScore() {
+  const bar = document.getElementById('practiceScoreBar');
+  const score = parseInt(document.getElementById('practiceScore').value, 10);
+  if (!(score >= 0 && score <= 5)) { alert('Pon la nota entera que te dio el asistente (0 a 5).'); return; }
+  try {
+    const r = await fetch('/api/study/practice/score', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({lang: bar.dataset.lang, score})});
+    const j = await r.json();
+    if (!j.ok) { alert('No se pudo guardar: ' + (j.error || '')); return; }
+    addMsg('assistant', `🗣 nota ${score}/5 guardada en tu perfil` +
+      (j.profile && j.profile.level_after ? ` (nivel ${j.profile.level_before} → ${j.profile.level_after})` : ''));
+    bar.classList.add('hidden');
+  } catch (e) { alert('Error de red al guardar la nota.'); }
 }
 
 // --- examen de repaso: el asistente lo abre, el alumno registra la nota que le dio
@@ -3739,11 +3820,12 @@ function _consultaBox(c) {
   }
   return det;
 }
-async function sendChat(ev) {
+async function sendChat(ev, opts) {
   if (ev) ev.preventDefault();
   const input = document.getElementById('chatInput');
   const text = input.value.trim();
   if (!text) return;
+  const practice = (opts && opts.practice) || '';
   const fromMic = MIC_LAST;
   MIC_LAST = false;
   input.value = '';
@@ -3762,6 +3844,7 @@ async function sendChat(ev) {
       body: JSON.stringify({message:text,
         chat_id: chat ? chat.id : '',
         repeat: fromMic,
+        practice,
         section: b.kind === 'cg' ? 'cgalpha' : (b.kind === 'py' ? 'python' : 'custom'),
         room: S.room.id,
         chapter: b.kind === 'cg' ? (S.chapter || b.chapter || '') : '',
@@ -3824,6 +3907,7 @@ async function sendChat(ev) {
         studyBroadcastChat();   // la otra ventana ve el par pregunta/respuesta al momento
       }
       if (S.room.voice) speakStream(j.reply, pending.querySelector('.speak'));
+      return j;
     } else {
       pending.className = 'msg err';
       pending.textContent = 'Error: ' + (j.error || 'desconocido');
@@ -3901,7 +3985,8 @@ async function startMic(btn, input) {
         // El navegador graba webm/opus y whisper necesita WAV: se convierte aquí
         // (16 kHz, mono, 16 bits), que es el formato que el servidor espera.
         const wav = await blobToWav16k(blob);
-        const r = await fetch('/api/study/stt', {method:'POST', headers:{'Content-Type': 'audio/wav'}, body: wav});
+        const r = await fetch('/api/study/stt?lang=' + encodeURIComponent(PRACTICE || practiceLang()),
+          {method:'POST', headers:{'Content-Type': 'audio/wav'}, body: wav});
         const j = await r.json();
         if (j.ok && j.text) {
           input.value = (input.value ? input.value.replace(/\s*$/, ' ') : '') + j.text;
@@ -4031,6 +4116,10 @@ function micEndpointing(stream, recorder) {
   fit();
 })();
 window.addEventListener('DOMContentLoaded', () => {
+  // el idioma de la práctica (y de la lectura) se recuerda entre visitas
+  const pl = winStore().getItem('krk9_practice_lang');
+  const plSel = document.getElementById('practiceLang');
+  if (pl && plSel) plSel.value = pl;
   // la caja de escribir del arquitecto crece con el texto, igual que la del asistente
   const ta = document.getElementById('archInput');
   if (ta) {
