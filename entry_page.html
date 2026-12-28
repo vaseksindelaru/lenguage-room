@@ -837,10 +837,30 @@ async function renderAula() {
     <details class="aula-dudas">
       <summary>📬 mensajes <span class="muted" id="msgUnread"></span></summary>
       <div id="messagesBody">${uiT('entry.loading', 'cargando…')}</div>
+    </details>
+    <details class="aula-dudas">
+      <summary>🏅 progreso <span class="muted">(puntos, rachas e insignias de lo real)</span></summary>
+      <div id="gameBody">${uiT('entry.loading', 'cargando…')}</div>
     </details>`;
   renderAjustes();
   renderReunion();
   renderMessages();
+  renderGame();
+}
+
+// ─── Progreso: puntos, rachas, insignias y metas (todo sale de lo real) ──────
+async function renderGame() {
+  const box = document.getElementById('gameBody');
+  if (!box) return;
+  let d;
+  try { d = await (await fetch('/api/study/game')).json(); } catch (e) { box.textContent = 'no se pudo cargar'; return; }
+  if (!d.ok) { box.textContent = 'progreso no disponible: ' + (d.error || ''); return; }
+  const badges = (d.badges || []).map(b =>
+    `<span title="${escHtml(b.id)}" style="opacity:${b.earned ? 1 : .35}">${b.earned ? '🏅' : '⚪'} ${escHtml(b.label)}</span>`).join(' · ');
+  const goals = (d.goals || []).map(g => `<div>· ${escHtml(g.goal)}</div>`).join('');
+  box.innerHTML = `<div class="pair"><b>${d.points}</b> puntos · mejor racha <b>${d.best_streak}</b> · insignias ${d.badges_earned}/${(d.badges || []).length}</div>
+    <div>${badges || 'sin insignias todavía'}</div>
+    ${goals || ''}`;
 }
 
 // ─── Buzón: avisos de las jaulas y del sistema (no leídos primero) ───────────

@@ -1475,6 +1475,70 @@ async def study_messages_read_handler(request):
                               "unread": sum(1 for m in msgs if not m.get("read"))})
 
 
+# --- Gamificación ------------------------------------------------------------
+# Puntos, rachas e insignias salen de lo REAL (perfil, historial, dudas,
+# lecciones, reuniones): no se guardan aparte ni se pueden inflar a mano.
+GAME_ENABLED = os.environ.get("KRK9_JUEGO", "1") != "0"
+
+
+def _gamification() -> Dict[str, Any]:
+    """El marcador del alumno: puntos, rachas, insignias ganadas y metas siguientes."""
+    prof = _profile()
+    subjects = prof.get("subjects") or {}
+    hist = prof.get("history") or []
+    rules = prof.get("rules") or {}
+    up = int(rules.get("up_streak") or 3)
+    points, streaks, best = 0, [], 0
+    for subj, s in subjects.items():
+        nodes = [(t, n) for t, n in ((s or {}).get("topics") or {}).items()] or [("", s or {})]
+        for topic, node in nodes:
+            sc = (node or {}).get("scores") or {}
+            a, pa, st = sc.get("attempts") or 0, sc.get("passes") or 0, sc.get("streak") or 0
+            points += pa * 10 + a * 3
+            best = max(best, st)
+            streaks.append({"subject": subj, "topic": topic, "streak": st,
+                            "level": (node or {}).get("level") or "A1"})
+    doubts = _doubts(500)
+    resolved = sum(1 for d in doubts if d.get("resolved") is not False)
+    read = sum(1 for p in _lesson_files()
+               if (_read_lesson(p).get("state") or "") in ("revisada", "leida"))
+    moved = sum(1 for h in hist if h.get("moved"))
+    points += resolved * 5 + read * 15 + moved * 20
+    meetings = 0
+    if MEETINGS_STORE.is_file():
+        meetings = len([l for l in MEETINGS_STORE.read_text(encoding="utf-8").splitlines() if l.strip()])
+    appealed = any("apelación aceptada" in str(h.get("note") or "") for h in hist)
+    badges = [
+        {"id": "primer-paso", "label": "primer paso", "earned": bool(streaks or hist)},
+        {"id": "racha-3", "label": "racha de 3", "earned": best >= 3},
+        {"id": "subir-nivel", "label": "subió de nivel", "earned": moved > 0},
+        {"id": "leccion-leida", "label": "lección leída", "earned": read > 0},
+        {"id": "duda-resuelta", "label": "duda resuelta", "earned": resolved > 0},
+        {"id": "apelacion-ganada", "label": "apelación ganada", "earned": appealed},
+        {"id": "reunion", "label": "reunión cerrada", "earned": meetings > 0},
+    ]
+    goals: List[Dict[str, Any]] = []
+    for subj, s in subjects.items():
+        st = max([x["streak"] for x in streaks if x["subject"] == subj] or [0])
+        level = s.get("level") or "A1"
+        left = max(0, up - st)
+        goals.append({"subject": subj, "streak": st, "level": level,
+                      "goal": (f"{subj}: listo para subir de {level} (racha {st})" if not left else
+                               f"{subj}: {left} aprobadas seguidas para subir de {level}")})
+    return {"points": points, "best_streak": best,
+            "streaks": sorted(streaks, key=lambda x: -x["streak"]),
+            "badges": badges, "badges_earned": sum(1 for b in badges if b["earned"]),
+            "goals": goals, "meetings": meetings, "lessons_read": read,
+            "doubts_resolved": resolved}
+
+
+async def study_game_handler(request):
+    """GET → el marcador: puntos, rachas, insignias y metas (de lo real, no se guarda aparte)."""
+    if not GAME_ENABLED:
+        return web.json_response({"ok": False, "error": "juego apagado (KRK9_JUEGO=0)"}, status=404)
+    return web.json_response({"ok": True, **_gamification()})
+
+
 # Lo que el asistente puede anotar al final de su respuesta (bloques que el
 # servidor guarda y quita del texto visible).
 _ANNOTATE_HINT = (
@@ -3404,6 +3468,9 @@ async def study_design_handler(request):
         "- Buzón de mensajes (📬 en el Aula): avisos cortos de agentes y sistema al Operador\n"
         " (consulta sin resolver, apelación decidida, reunión cerrada) con leído/no leído; se\n"
         " guarda en ~/.english-bot/study_messages.jsonl. KRK9_MENSAJES=0 lo apaga.\n"
+        "- Progreso/gamificación (🏅 en el Aula): puntos, rachas, insignias y metas calculados de\n"
+        " lo real (perfil, historial, dudas, lecciones, reuniones), nada se guarda aparte.\n"
+        " GET /api/study/game. KRK9_JUEGO=0 lo apaga.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos.\n"
         "Recuerdas los últimos mensajes de esta sala y rama (la conversación se guarda): si el"
         " Operador dice «lo de antes», se refiere a ellos; la conversación se reinicia desde el panel."
@@ -3834,6 +3901,7 @@ def register_study_routes(app):
     app.router.add_get("/api/study/messages", study_messages_handler)
     app.router.add_post("/api/study/messages", study_messages_handler)
     app.router.add_post("/api/study/messages/read", study_messages_read_handler)
+    app.router.add_get("/api/study/game", study_game_handler)
     app.router.add_post("/api/study/subjects", study_subjects_handler)
     app.router.add_get("/api/study/doubts", study_doubts_handler)
     app.router.add_post("/api/study/doubts", study_doubts_handler)
