@@ -3468,6 +3468,38 @@ async def study_mistakes_handler(request):
     return web.json_response({"ok": True, "mistakes": m, "count": len(m)})
 
 
+# --- Mi camino: el historial del alumno ----------------------------------------
+# El perfil guarda cada nota con el nivel de antes y de después: aquí se lee entero.
+HISTORY_ENABLED = os.environ.get("KRK9_HISTORY", "1") != "0"
+
+
+def _history(limit: int = 50) -> Dict[str, Any]:
+    h = list((_profile().get("history") or []))
+    h.reverse()   # lo más reciente primero
+    up = sum(1 for e in h if e.get("moved") == "sube")
+    down = sum(1 for e in h if e.get("moved") == "baja")
+    by_subject: Dict[str, Dict[str, int]] = {}
+    for e in h:
+        s = by_subject.setdefault(e.get("subject") or "?", {"notas": 0, "suma": 0})
+        s["notas"] += 1
+        s["suma"] += int(e.get("score") or 0)
+    resumen = [{"subject": k, "notas": v["notas"], "media": round(v["suma"] / v["notas"], 2)}
+               for k, v in sorted(by_subject.items())]
+    return {"events": h[:limit], "total": len(h), "up": up, "down": down, "subjects": resumen}
+
+
+async def study_history_handler(request):
+    """GET → tu camino: notas con nivel antes/después y un resumen por materia."""
+    if not HISTORY_ENABLED:
+        return web.json_response({"ok": False, "error": "historial apagado (KRK9_HISTORY=0)"},
+                                 status=404)
+    try:
+        limit = max(1, min(200, int(request.query.get("limit") or 50)))
+    except ValueError:
+        limit = 50
+    return web.json_response({"ok": True, **_history(limit)})
+
+
 async def _review_lesson(request, lesson: Dict[str, Any], body: Dict[str, Any]):
     """Consulta a la experta que toca y guarda su veredicto; revisada si aprueban todas."""
     subject = lesson.get("subject") or "general"
@@ -3799,6 +3831,9 @@ async def study_design_handler(request):
         "- Cuaderno de errores: GET /api/study/mistakes devuelve las tareas del terminal cuya\n"
         " última ejecución no salió bien (nota 4 o 2), con su código y salida; desde el perfil de\n"
         " la sala se pueden volver a practicar. KRK9_MISTAKES=0 lo apaga.\n"
+        "- Mi camino: GET /api/study/history[?limit=] devuelve las notas del perfil (de la más\n"
+        " reciente a la más antigua) con el nivel de antes y de después, más subidas, bajadas\n"
+        " y una media por materia. KRK9_HISTORY=0 lo apaga.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos.\n"
         "Recuerdas los últimos mensajes de esta sala y rama (la conversación se guarda): si el"
         " Operador dice «lo de antes», se refiere a ellos; la conversación se reinicia desde el panel."
@@ -4259,6 +4294,7 @@ def register_study_routes(app):
     app.router.add_post("/api/study/stt", study_stt_handler)
     app.router.add_post("/api/study/pronounce", study_pronounce_handler)
     app.router.add_get("/api/study/mistakes", study_mistakes_handler)
+    app.router.add_get("/api/study/history", study_history_handler)
     app.router.add_post("/api/study/complete", study_complete_handler)
     app.router.add_get("/api/study/files", study_files_handler)
     app.router.add_get("/api/study/files/{name}", study_file_get_handler)

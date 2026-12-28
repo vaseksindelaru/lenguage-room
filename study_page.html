@@ -679,6 +679,7 @@
         <div class="course-text" id="learnerProfile"></div>
         <ul class="steps" id="learnerDoubts"></ul>
         <div id="learnerMistakes" style="margin-top:8px"></div>
+        <div id="learnerHistory" style="margin-top:8px"></div>
       </div>
     </div>
 
@@ -4360,6 +4361,15 @@ async function loadLearner() {
         MISTAKES.map((m, k) => `<div>· <b>${esc(m.question || m.id)}</b> ` +
           `<span class="badge">${esc(String(m.score))}/5 ${esc(m.verdict || '')}</span> ` +
           `<button class="mini-btn" onclick="practiceMistake(${k})" title="escribe su código en el terminal">▶ practicar</button></div>`).join('')
+      : '';
+    // mi camino: las notas con el nivel de antes y de después
+    const hi = await fetch('/api/study/history?limit=20').then(r => r.json()).catch(() => ({}));
+    document.getElementById('learnerHistory').innerHTML = (hi.total || 0)
+      ? `<div class="muted">📜 mi camino: ${hi.total} notas · ${hi.up} subidas · ${hi.down} bajadas</div>` +
+        (hi.events || []).map(e => `<div>· ${esc((e.ts || '').slice(0, 10))} <b>${esc(e.subject || '')}</b>` +
+          `${e.topic ? ' ' + esc(e.topic) : ''} ${esc(String(e.score))}/${esc(String(e.max || 5))}` +
+          (e.moved ? ` <span class="badge">${e.moved === 'sube' ? '↑' : '↓'} ${esc(e.level_before || '')}→${esc(e.level_after || '')}</span>` : '') +
+          `</div>`).join('')
       : '';
   } catch (e) { /* la página nunca depende de esto */ }
 }
