@@ -3149,7 +3149,8 @@ async def study_aula_handler(request):
     return web.json_response({"ok": True, "levels": levels, "doubts": doubts, "lessons": lessons,
                               "tasks": tasks, "history": list(history.values()),
                               "cages": cages, "rules": prof.get("rules"),
-                              "repaso": _repaso() if REPASO_ENABLED else {}})
+                              "repaso": _repaso() if REPASO_ENABLED else {},
+                              "sesion": _session_plan() if SESSION_ENABLED else []})
 
 
 # --- lecciones de repaso (AR49 las escribe, las expertas las revisan) ---------
@@ -3498,6 +3499,48 @@ async def study_history_handler(request):
     except ValueError:
         limit = 50
     return web.json_response({"ok": True, **_history(limit)})
+
+
+# --- La sesión de hoy: qué estudiar ahora ---------------------------------------
+# Un plan corto y ordenado de lo real: repasos vencidos, errores, materias con dudas
+# sin lección y la materia más floja para examinarse. Determinista, sin LLM.
+SESSION_ENABLED = os.environ.get("KRK9_SESSION", "1") != "0"
+
+
+def _session_plan(limit: int = 5) -> List[Dict[str, Any]]:
+    steps: List[Dict[str, Any]] = []
+    r = _repaso()
+    for d in (r.get("due") or [])[:2]:
+        steps.append({"kind": "repaso", "icon": "⏰",
+                      "label": f"Repasa «{d.get('title') or d.get('id')}» ({d.get('subject') or '?'}, vencida)",
+                      "lesson": d.get("id"), "subject": d.get("subject") or ""})
+    for m in _mistakes(3):
+        steps.append({"kind": "error", "icon": "🩹",
+                      "label": f"Reintenta «{m.get('question') or m.get('id')}» ({m.get('score')}/5)",
+                      "task": m.get("id")})
+    for t in (r.get("topics_without_lesson") or [])[:2]:
+        steps.append({"kind": "leccion", "icon": "📝",
+                      "label": f"No hay lección de {t['subject']} y tiene {t['doubts']} dudas",
+                      "subject": t["subject"]})
+    subs = _history(200).get("subjects") or []
+    if subs:
+        peor = min(subs, key=lambda s: s["media"])
+        steps.append({"kind": "examen", "icon": "🎯",
+                      "label": f"Examínate de {peor['subject']} (media {peor['media']}/5 en {peor['notas']} notas)",
+                      "subject": peor["subject"]})
+    if not steps:
+        steps.append({"kind": "libre", "icon": "🌱",
+                      "label": "Nada pendiente: lee el curso o pregunta lo que quieras."})
+    return steps[:limit]
+
+
+async def study_session_handler(request):
+    """GET → la sesión de hoy: un plan corto de estudio de lo real."""
+    if not SESSION_ENABLED:
+        return web.json_response({"ok": False, "error": "sesión apagada (KRK9_SESSION=0)"},
+                                 status=404)
+    steps = _session_plan()
+    return web.json_response({"ok": True, "steps": steps, "count": len(steps)})
 
 
 async def _review_lesson(request, lesson: Dict[str, Any], body: Dict[str, Any]):
@@ -4295,6 +4338,7 @@ def register_study_routes(app):
     app.router.add_post("/api/study/pronounce", study_pronounce_handler)
     app.router.add_get("/api/study/mistakes", study_mistakes_handler)
     app.router.add_get("/api/study/history", study_history_handler)
+    app.router.add_get("/api/study/session", study_session_handler)
     app.router.add_post("/api/study/complete", study_complete_handler)
     app.router.add_get("/api/study/files", study_files_handler)
     app.router.add_get("/api/study/files/{name}", study_file_get_handler)

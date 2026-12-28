@@ -821,8 +821,14 @@ async function renderAula() {
     ${(rep.due || []).map(l => `· <a href="/studying-room?room=sr-3943aa9a&b=0">${escHtml(l.title || l.id)}</a>`).join('')}
     ${(rep.topics_without_lesson || []).map(t => `· <a href="/studying-room?room=sr-3943aa9a&b=0">${escHtml(t.subject)} (${t.doubts} dudas sin lección)</a>`).join('')}
   </div>` : '';
+  const ses = d.sesion || [];
+  const sesion = ses.length ? `<div class="aula-repaso">▶ sesión de hoy:
+    ${ses.map(s => `<span>· ${escHtml(s.icon || '')} ${escHtml(s.label)}</span>`).join('')}
+    <a href="/studying-room">abrir la sala de estudio</a>
+  </div>` : '';
   box.innerHTML = `
     <div class="aula-head"><h2>🎓 Aula</h2><span>${uiT('entry.aulaSub', 'lo que pasa en las tres jaulas · resumen, no copia')}</span></div>
+    ${sesion}
     ${repaso}
     <div class="aula-grid">${cards || `<div class="aula-empty">${uiT('entry.noCages', 'sin jaulas')}</div>`}</div>
     ${hist ? `<div class="aula-hist">📈 notas: ${hist}</div>` : ''}

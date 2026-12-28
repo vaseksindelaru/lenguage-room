@@ -211,6 +211,7 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
             "• /recados — ver cola del harnés (@hermes, @lila, @ibbex)\n"
             "• /repaso — lo que toca repasar hoy  |  /nivel [materia]  |  /dudas\n"
             "• /nota <materia> [tema] <0-5> — apuntar una nota y mover el nivel\n"
+            "• /sesion — la sesión de hoy: qué estudiar ahora (repasos, errores, dudas, examen)\n"
             "• MCP — herramientas externas conectadas a Hermes (`hermes mcp ls`); se usan por /hermes o @hermes\n"
             "• /estado — preferencias actuales y proveedores LLM\n"
             "• /limpiar — vaciar este hilo (no toca Discord)"
@@ -310,7 +311,7 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
                          f"dime «apunta la reunión el {prop}» y la pongo en el calendario)")
         return _cmd_resp("\n".join(lines))
 
-    if cmd in ("repaso", "nivel", "dudas", "estudio", "nota"):
+    if cmd in ("repaso", "nivel", "dudas", "estudio", "nota", "sesion", "sesión"):
         # El loro mira (y con /nota apunta) la sala de estudio. Sin LLM.
         try:
             import study_routes as sr
@@ -318,6 +319,11 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
             return _cmd_resp(f"⚠ No pude leer la sala de estudio: {e}")
         if cmd == "nota":
             return _nota_command(sr, arg)
+        if cmd in ("sesion", "sesión"):
+            steps = sr._session_plan()
+            lines = ["Sesión de hoy:"] + [f"{s.get('icon', '·')} {s.get('label', '')}" for s in steps]
+            lines.append("Abrir: http://localhost:8081/studying-room")
+            return _cmd_resp("\n".join(lines))
         if cmd in ("repaso", "estudio"):
             r = sr._repaso()
             lines = [f"Repaso de hoy ({r['count']}):"]
