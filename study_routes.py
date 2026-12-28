@@ -3607,6 +3607,39 @@ async def study_search_handler(request):
     return web.json_response({"ok": True, **res})
 
 
+# --- Recolecta tus datos: exportar el perfil ------------------------------------
+# El perfil es del alumno: se lo lleva entero (JSON) o sus notas como tabla (CSV).
+EXPORT_ENABLED = os.environ.get("KRK9_EXPORT", "1") != "0"
+
+
+def _export_csv(prof: Dict[str, Any]) -> str:
+    import csv
+    import io
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["fecha", "materia", "tema", "nota", "max", "nivel_antes", "nivel_despues", "movimiento"])
+    for h in prof.get("history") or []:
+        w.writerow([h.get("ts") or "", h.get("subject") or "", h.get("topic") or "",
+                    h.get("score") or "", h.get("max") or "",
+                    h.get("level_before") or "", h.get("level_after") or "", h.get("moved") or ""])
+    return buf.getvalue()
+
+
+async def study_export_handler(request):
+    """GET ?format=json|csv → el perfil entero o tus notas en tabla, como descarga."""
+    if not EXPORT_ENABLED:
+        return web.json_response({"ok": False, "error": "exportar apagado (KRK9_EXPORT=0)"},
+                                 status=404)
+    fmt = (request.query.get("format") or "json").lower()
+    prof = _profile()
+    if fmt == "csv":
+        return web.Response(text=_export_csv(prof), content_type="text/csv",
+                            headers={"Content-Disposition": 'attachment; filename="krk9-notas.csv"'})
+    return web.Response(text=json.dumps(prof, ensure_ascii=False, indent=1),
+                        content_type="application/json",
+                        headers={"Content-Disposition": 'attachment; filename="krk9-perfil.json"'})
+
+
 async def _review_lesson(request, lesson: Dict[str, Any], body: Dict[str, Any]):
     """Consulta a la experta que toca y guarda su veredicto; revisada si aprueban todas."""
     subject = lesson.get("subject") or "general"
@@ -4404,6 +4437,7 @@ def register_study_routes(app):
     app.router.add_get("/api/study/history", study_history_handler)
     app.router.add_get("/api/study/session", study_session_handler)
     app.router.add_get("/api/study/search", study_search_handler)
+    app.router.add_get("/api/study/export", study_export_handler)
     app.router.add_post("/api/study/complete", study_complete_handler)
     app.router.add_get("/api/study/files", study_files_handler)
     app.router.add_get("/api/study/files/{name}", study_file_get_handler)
