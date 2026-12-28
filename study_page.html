@@ -3802,8 +3802,27 @@ async function openLesson(i, id) {
         <button class="btn ghost" onclick="markLesson(${i}, '${esc(l.id)}', 'leida')">Marcar leída</button>
         <button class="btn ghost" onclick="genLesson(${i}, '${esc(l.id)}')" title="Genera una versión nueva mejorando esta (la anterior se respalda)">Regenerar</button>
       </span></div>
+      ${(j.blocks || []).length ? `<div class="lesson-head"><span class="muted">practicar:</span>` +
+        (j.blocks || []).map(b => `<button class="btn ghost" onclick="practiceBlock(${i}, '${esc(l.id)}', ${b.index})" title="${esc(b.first_line || '')}">▶ ${b.index + 1}${b.lang ? ' (' + esc(b.lang) + ')' : ''}</button>`).join('') +
+        `<span class="muted">se escribe en el terminal, sin ejecutar</span></div>` : ''}
       <div class="lesson-body">${mdToHtml(l.body || '')}</div>`;
   } catch (e) { view.classList.remove('hidden'); view.textContent = 'Error de red al abrir la lección.'; }
+}
+
+// Practicar un bloque de la lección: se escribe en el terminal, sin ejecutar.
+async function practiceBlock(i, id, index) {
+  const r = await fetch('/api/study/lessons/' + encodeURIComponent(id) + '/practice',
+    {method:'POST', headers:{'Content-Type':'application/json'},
+     body: JSON.stringify({index, room: (S.room && S.room.name) || ''})});
+  const j = await r.json();
+  if (!j.ok) { alert(j.error || 'No se pudo practicar.'); return; }
+  S.tarea = j.tarea;
+  setCode(S.branch, j.tarea.code);
+  const view = document.getElementById('lessonView' + i);
+  const note = document.createElement('div');
+  note.className = 'tarea-note';
+  note.textContent = '📝 ' + (j.tarea.question || 'bloque') + ' · escrito en el terminal, sin ejecutar';
+  view.appendChild(note);
 }
 
 async function reviewLesson(i, id) {

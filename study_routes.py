@@ -3003,6 +3003,20 @@ def _read_lesson(path: pathlib.Path) -> Dict[str, Any]:
     return meta
 
 
+_FENCE_RE = re.compile(r"```([\w+-]*)\n(.*?)```", re.DOTALL)
+
+
+def _lesson_blocks(md: str) -> List[Dict[str, Any]]:
+    """Los bloques de código de una lección (para practicarlos en el terminal)."""
+    out = []
+    for m in _FENCE_RE.finditer(md or ""):
+        code = (m.group(2) or "").strip("\n")
+        if code.strip():
+            out.append({"index": len(out), "lang": m.group(1) or "", "code": code,
+                        "first_line": code.strip().splitlines()[0][:80]})
+    return out
+
+
 def _write_lesson(meta: Dict[str, Any], body: str, path: Optional[pathlib.Path] = None) -> pathlib.Path:
     """Escribe (o reescribe con respaldo) una lección: frontmatter + markdown."""
     LESSONS_DIR.mkdir(parents=True, exist_ok=True)
@@ -3154,13 +3168,32 @@ async def study_lesson_handler(request):
         return web.json_response({"ok": True, "lesson": {k: lesson.get(k) for k in
                                                         ("id", "title", "subject", "level", "state",
                                                          "created", "updated", "version", "reviews",
-                                                         "doubts", "body")}})
+                                                         "doubts", "body")},
+                                  "blocks": [{k: b.get(k) for k in ("index", "lang", "first_line")}
+                                             for b in _lesson_blocks(lesson.get("body") or "")]})
     try:
         body = await request.json()
     except json.JSONDecodeError:
         return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
     if request.path.endswith("/review"):
         return await _review_lesson(request, lesson, body)
+    if request.path.endswith("/practice"):
+        # practicar un bloque: va al terminal como una tarea más (se escribe, no se ejecuta)
+        blocks = _lesson_blocks(lesson.get("body") or "")
+        try:
+            i = int(body.get("index"))
+        except (TypeError, ValueError):
+            return web.json_response({"ok": False, "error": "index debe ser un entero"}, status=400)
+        if not 0 <= i < len(blocks):
+            return web.json_response({"ok": False,
+                                      "error": f"no hay bloque {i} (la lección tiene {len(blocks)})"},
+                                     status=400)
+        task = {"id": f"t-{time.strftime('%Y%m%d%H%M%S')}-{i}", "event": "propuesta",
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "room": (body.get("room") or "").strip(),
+                "question": f"practicar: {lesson.get('title') or lesson_id} · bloque {i + 1}",
+                "code": blocks[i]["code"]}
+        _append_task(task)
+        return web.json_response({"ok": True, "tarea": task})
     state = (body.get("state") or "").strip()
     if state not in ("leida", "sustituida"):
         return web.json_response({"ok": False, "error": "estado inválido"}, status=400)
@@ -3489,6 +3522,9 @@ async def study_design_handler(request):
         " una nota corta (5 corrió limpio y sin TODO, 4 corrió con TODO pendientes, 2 falló) en\n"
         " su evento 'run' (light: {score, verdict}); la tarjeta completa es la ```evalua``` de la\n"
         " lección cerrada. Las de 4+ suman al marcador y dan la insignia «tarea hecha».\n"
+        "- Practicar una lección: su vista lista los bloques de código (GET .../lessons/{id} → blocks)\n"
+        " y POST .../lessons/{id}/practice {index} escribe ese bloque en el terminal del alumno como\n"
+        " una tarea más (se escribe, no se ejecuta; luego vale la nota ligera).\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos.\n"
         "Recuerdas los últimos mensajes de esta sala y rama (la conversación se guarda): si el"
         " Operador dice «lo de antes», se refiere a ellos; la conversación se reinicia desde el panel."
@@ -3942,6 +3978,7 @@ def register_study_routes(app):
     app.router.add_get("/api/study/lessons/{lesson_id}", study_lesson_handler)
     app.router.add_post("/api/study/lessons/{lesson_id}", study_lesson_handler)
     app.router.add_post("/api/study/lessons/{lesson_id}/review", study_lesson_handler)
+    app.router.add_post("/api/study/lessons/{lesson_id}/practice", study_lesson_handler)
     app.router.add_post("/api/study/stt", study_stt_handler)
     app.router.add_post("/api/study/complete", study_complete_handler)
     app.router.add_get("/api/study/files", study_files_handler)
