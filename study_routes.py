@@ -51,6 +51,12 @@ CAGES = (("cgalpha", "Alice", "Lila"), ("python", "Jessy", "Jenny"), ("sr-3943aa
 # Repaso espaciado: una lección leída vuelve a los 1, 3, 7 y 21 días (ajustable).
 REPASO_ENABLED = os.environ.get("KRK9_REPASO", "1") != "0"
 REPASO_DAYS = [int(x) for x in os.environ.get("KRK9_REPASO_DIAS", "1,3,7,21").split(",") if x.strip().isdigit()] or [1, 3, 7, 21]
+# Modo examen: el asistente formula preguntas de repaso y la nota mueve tu nivel.
+EXAMS_STORE = pathlib.Path.home() / ".english-bot" / "study_exams.jsonl"
+EXAMS_ENABLED = os.environ.get("KRK9_EXAMEN", "1") != "0"
+EXAM_QUESTIONS = int(os.environ.get("KRK9_EXAM_QUESTIONS", "5"))
+# Ruta del diario con la que se anota la nota de un examen según su materia.
+EXAM_ROUTES = {"python": "/jenny", "cgalpha": "/lila", "cgalpha-naf": "/ar49"}
 
 # --- lila1: el experto tecnico de cgAlpha de la sala cgalpha -------------------
 # Cada sala tiene su propia sesion de Hermes (lila1-<sala>) en el perfil cgalpha:
@@ -923,6 +929,17 @@ def _learner_context() -> str:
     return "\n\n".join(parts)
 
 
+def _doubts_digest(n: int = 6) -> str:
+    """Dudas recientes, una por línea: primero las NO resueltas y dentro de cada grupo la más nueva."""
+    items = _doubts(50)
+    items.sort(key=lambda d: d.get("ts") or "", reverse=True)
+    items.sort(key=lambda d: bool(d.get("resolved", True)))   # estable: no resueltas delante
+    return "\n".join(
+        f"- [{'resuelta' if d.get('resolved', True) else 'NO RESUELTA'}] "
+        f"({d.get('route') or '?'} · {d.get('subject') or '?'}) {d.get('question') or ''}"
+        for d in items[:n]) or "- (sin dudas en el diario)"
+
+
 def _profile_summary() -> str:
     """Materias y temas del perfil en una línea (lo lee el arquitecto)."""
     subs = _profile().get("subjects") or {}
@@ -1016,12 +1033,17 @@ async def _consult_expert(name: str, ask: Callable[[str], Dict[str, Any]], messa
 
 
 def _journal_consultation(room: Dict[str, Any], assistant: str, route: str, subject: str,
-                          topic: str, question: str, answer: str) -> None:
-    """Anota una consulta al experto en el diario (ruta del experto, tema y respuesta)."""
+                          topic: str, question: str, answer: str,
+                          resolved: bool = True) -> None:
+    """Anota una consulta en el diario (ruta, tema, respuesta) haya o no respuesta.
+
+    Las no resueltas se guardan igual (resolved: False): son lo más valioso
+    para repasar, porque son justo lo que el alumno no entendió.
+    """
     _append_doubt({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
                    "room": room.get("name", ""), "agent": assistant,
                    "route": route, "subject": subject, "topic": topic,
-                   "question": question, "answer": answer[:1000], "resolved": True})
+                   "question": question, "answer": answer[:1000], "resolved": resolved})
 
 
 # Lo que el asistente puede anotar al final de su respuesta (bloques que el
@@ -1034,24 +1056,29 @@ _ANNOTATE_HINT = (
     "(AR49 consultó a Jenny).\n"
     "Si eres evaluador (Lila, Jenny o AR49) también puedes ajustar el nivel con ```perfil "
     '{"subject","topic","level","note"}``` (nivel A1–C2), y si puntúas una respuesta añade '
-    '```evalua {"subject","topic","score","max","route","note"}``` (score 0..max; route como en duda).\n'
+    '```evalua {"subject","topic","score","max","route","note"}``` (score 0..max; route como en duda, '
+    "opcional en evalua).\n"
     "Si el alumno debe PRACTICAR, cierra con UNA ```tarea {\"question\",\"code\"}```: la pregunta "
     "que debe responder y el código para su terminal, con #comentarios y huecos TODO que él "
     "completa (nunca la solución). Se escribe en su terminal pero NO se ejecuta hasta que él "
     "pulse Ejecutar.\n"
+    f"Si el alumno pide un EXAMEN de repaso, formula {EXAM_QUESTIONS} preguntas numeradas SIN "
+    "respuestas (de sus dudas y lecciones recientes; primero las NO resueltas) y cierra con UNA "
+    '```examen {"subject","topic","questions"}```. Cuando él responda, corrige cada respuesta y '
+    'al final puntúa el examen entero con ```evalua``` (mismo subject/topic, score 0..5).\n'
     "No lo uses para charla normal: solo dudas resueltas y niveles cambiados."
 )
 
-_BLOCK_RE = re.compile(r"```(duda|perfil|evalua|tarea)\s*(\{.*?\})\s*```", re.DOTALL)
+_BLOCK_RE = re.compile(r"```(duda|perfil|evalua|tarea|examen)\s*(\{.*?\})\s*```", re.DOTALL)
 
 
 def _take_blocks(text: str):
-    """Separa los bloques ```duda```/```perfil```/```evalua```/```tarea``` de la respuesta visible.
+    """Separa los bloques ```duda```/```perfil```/```evalua```/```tarea```/```examen``` de la respuesta visible.
 
-    Devuelve (texto sin bloques, {"duda": [...], "perfil": [...], "evalua": [...], "tarea": [...]}).
+    Devuelve (texto sin bloques, {"duda": [...], "perfil": [...], "evalua": [...], "tarea": [...], "examen": [...]}).
     Un bloque mal formado no rompe la respuesta: se queda como texto.
     """
-    blocks: Dict[str, List[Dict[str, Any]]] = {"duda": [], "perfil": [], "evalua": [], "tarea": []}
+    blocks: Dict[str, List[Dict[str, Any]]] = {"duda": [], "perfil": [], "evalua": [], "tarea": [], "examen": []}
 
     def _repl(m):
         try:
@@ -1092,9 +1119,47 @@ def _append_task(ev: Dict[str, Any]) -> None:
         fh.write(json.dumps(ev, ensure_ascii=False) + "\n")
 
 
+def _exams() -> Dict[str, Dict[str, Any]]:
+    """Los exámenes por id, fundiendo sus eventos (la última gana)."""
+    exams: Dict[str, Dict[str, Any]] = {}
+    try:
+        lines = EXAMS_STORE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return exams
+    for line in lines:
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        eid = ev.get("id") or ""
+        if eid:
+            exams.setdefault(eid, {}).update(ev)
+    return exams
+
+
+def _append_exam(ev: Dict[str, Any]) -> None:
+    """Una línea JSONL por evento de examen (solo-añadir)."""
+    EXAMS_STORE.parent.mkdir(parents=True, exist_ok=True)
+    with EXAMS_STORE.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(ev, ensure_ascii=False) + "\n")
+
+
+def _close_exam_if_open(room_name: str, ev: Dict[str, Any]) -> None:
+    """Si la sala tiene un examen abierto, la puntuación lo cierra y guarda la nota."""
+    abiertos = [x for x in _exams().values()
+                if x.get("room") == room_name and x.get("event") == "abierto"]
+    if not abiertos:
+        return
+    exam = max(abiertos, key=lambda x: x.get("ts") or "")
+    _append_exam({"id": exam["id"], "event": "cerrado", "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                  "score": ev.get("score"), "max": ev.get("max"),
+                  "subject": ev.get("subject") or exam.get("subject"),
+                  "topic": ev.get("topic") or exam.get("topic")})
+
+
 def _apply_blocks(blocks: Dict[str, List[Dict[str, Any]]], room_name: str = "") -> Dict[str, Any]:
     """Guarda lo que el asistente anotó: dudas resueltas, niveles, puntuaciones y tareas."""
-    saved: Dict[str, Any] = {"doubts": 0, "levels": 0, "evals": 0, "tasks": [], "errors": []}
+    saved: Dict[str, Any] = {"doubts": 0, "levels": 0, "evals": 0, "tasks": [], "exams": [], "errors": []}
     for d in blocks.get("duda") or []:
         route = (d.get("route") or "").strip()
         if route not in DOUBT_ROUTES:
@@ -1134,6 +1199,7 @@ def _apply_blocks(blocks: Dict[str, List[Dict[str, Any]]], room_name: str = "") 
                 try:
                     _score(data, ev, (ev.get("agent") or "").strip())
                     saved["evals"] += 1
+                    _close_exam_if_open(room_name, ev)   # la nota cierra el examen abierto
                 except ValueError as exc:
                     saved["errors"].append(str(exc))
             _save_profile(data)
@@ -1147,6 +1213,18 @@ def _apply_blocks(blocks: Dict[str, List[Dict[str, Any]]], room_name: str = "") 
         _append_task({"id": tid, "event": "propuesta", "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
                       "room": room_name, **task})
         saved["tasks"].append(task)
+    for x in (blocks.get("examen") or [])[:1] if EXAMS_ENABLED else []:
+        qs = [str(q).strip()[:400] for q in (x.get("questions") or []) if str(q).strip()]
+        if not qs:
+            saved["errors"].append("examen sin preguntas")
+            continue
+        eid = uuid.uuid4().hex[:12]
+        exam = {"id": eid, "room": room_name,
+                "subject": (x.get("subject") or "").strip().lower(),
+                "topic": (x.get("topic") or "").strip().lower(),
+                "questions": qs[:EXAM_QUESTIONS]}
+        _append_exam({"event": "abierto", "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), **exam})
+        saved["exams"].append(exam)
     return saved
 
 
@@ -1696,7 +1774,20 @@ async def study_chat_handler(request):
             "natural English (fix grammar, spelling and word order; keep its meaning). "
             "Reply with the corrected sentence only on the first line, prefixed with "
             "«You said: », and then answer in the lines that follow.")})
+    turns.append({"role": "system", "content": (
+        "Dudas recientes del diario (las NO resueltas primero; úsalas para el examen y el repaso):\n"
+        + _doubts_digest())})
     turns.append({"role": "system", "content": _ANNOTATE_HINT})
+    if room:
+        abiertos = [x for x in _exams().values()
+                    if x.get("room") == room.get("name") and x.get("event") == "abierto"]
+        if abiertos:
+            ex = max(abiertos, key=lambda x: x.get("ts") or "")
+            turns.append({"role": "system", "content": (
+                f"Hay un EXAMEN abierto ({ex.get('subject') or 'general'} · {ex.get('topic') or '-'}). "
+                "Si el alumno responde o pide la nota, corrige y CIERRA SIEMPRE con el bloque "
+                f'```evalua {{"subject": "{ex.get("subject") or "general"}", "topic": "{ex.get("topic") or ""}", '
+                '"score": <0 a 5 según aciertos>, "max": 5}``` (sin él el examen no se cierra ni mueve su nivel).')})
     turns.append({"role": "user", "content": message})
 
     # lila1: en la sala cgalpha el asistente responde apoyándose en lila1 (experto
@@ -1742,6 +1833,8 @@ async def study_chat_handler(request):
                                   if lila_cites["verified"] else "", c["question"], c["reply"])
         else:
             lila_error = c["error"]
+            _journal_consultation(room, "alice", "/lila", "cgalpha", "", message,
+                                  lila_error, resolved=False)
         if lila_error:
             logger.warning("lila1 no disponible, responde el asistente solo: %s", lila_error)
 
@@ -1777,6 +1870,8 @@ async def study_chat_handler(request):
                                       c["question"], c["reply"])
             else:
                 jenny_error = c["error"]
+                _journal_consultation(room, "jessy", "/jenny", "python", "", message,
+                                      jenny_error, resolved=False)
         if jenny_error:
             logger.warning("Jenny no disponible, responde el asistente solo: %s", jenny_error)
 
@@ -1811,6 +1906,8 @@ async def study_chat_handler(request):
                                   c["question"], c["reply"])
         else:
             ar49_error = c["error"]
+            _journal_consultation(room, "lara", "/ar49", "cgalpha-naf", "", message,
+                                  ar49_error, resolved=False)
         if ar49_error:
             logger.warning("AR49 no disponible, responde el asistente solo: %s", ar49_error)
 
@@ -1851,6 +1948,7 @@ async def study_chat_handler(request):
                               "ar49": ar49_used, "ar49_error": ar49_error,
                               "consulta": consulta,
                               "tarea": (_blocks_saved.get("tasks") or [{}])[0],
+                              "examen": (_blocks_saved.get("exams") or [{}])[0],
                               "blocks": _blocks_saved,
                               "cites_verified": len(lila_cites["verified"]),
                               "cites_unverified": len(lila_cites["unverified"]),
@@ -2022,6 +2120,45 @@ async def study_tasks_handler(request):
     """GET → tareas del terminal (últimas primero) con su último estado."""
     items = sorted(_tasks().values(), key=lambda t: t.get("ts") or "", reverse=True)[:50]
     return web.json_response({"ok": True, "tasks": items})
+
+
+async def study_exams_handler(request):
+    """GET → exámenes (últimos primero): preguntas, estado y nota si se cerró."""
+    items = sorted(_exams().values(), key=lambda x: x.get("ts") or "", reverse=True)[:20]
+    return web.json_response({"ok": True, "exams": items})
+
+
+async def study_exam_close_handler(request):
+    """POST {score} → cierra el examen abierto y aplica la nota al perfil (reglas de siempre)."""
+    exam_id = request.match_info["exam_id"]
+    exam = _exams().get(exam_id) or {}
+    if not exam:
+        return web.json_response({"ok": False, "error": "examen no encontrado"}, status=404)
+    if exam.get("event") != "abierto":
+        return web.json_response({"ok": False, "error": "el examen ya está cerrado"}, status=400)
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    try:
+        score = int(body.get("score"))
+    except (TypeError, ValueError):
+        return web.json_response({"ok": False, "error": "score debe ser un entero"}, status=400)
+    subject = exam.get("subject") or "general"
+    with _profile_lock:
+        data = _profile()
+        try:
+            entry = _score(data, {"subject": subject, "topic": exam.get("topic") or "",
+                                  "score": score, "max": data["rules"]["max_score"],
+                                  "route": EXAM_ROUTES.get(subject, "/lila"),
+                                  "note": "examen de repaso"}, "")
+        except ValueError as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+        _save_profile(data)
+    _append_exam({"id": exam_id, "event": "cerrado", "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                  "score": score, "max": data["rules"]["max_score"]})
+    return web.json_response({"ok": True, "exam": {"id": exam_id, "event": "cerrado", "score": score},
+                              "profile": entry})
 
 
 async def study_aula_handler(request):
@@ -2537,6 +2674,12 @@ async def study_design_handler(request):
         "- Repaso espaciado: una lección marcada leída se reprograma a 1/3/7/21 días"
         " (KRK9_REPASO_DIAS); una rechazada vuelve a 1. GET /api/study/repaso y el Aula muestran"
         " lo vencido. KRK9_REPASO=0 lo apaga.\n"
+        "- Modo examen: el asistente formula preguntas (bloque ```examen {subject,topic,questions}```)"
+        " desde las dudas y lecciones (no resueltas primero); se guardan en ~/.english-bot/study_exams.jsonl"
+        " y la ```evalua``` final lo cierra con su nota. Si el asistente no emite el bloque, la barra del"
+        " examen deja registrar la nota (POST /api/study/exams/{id}/close) y el perfil se mueve igual."
+        " Las dudas NO resueltas también se guardan en el diario."
+        " KRK9_EXAMEN=0 lo apaga; KRK9_EXAM_QUESTIONS ajusta el número de preguntas.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos."
         f"\n\nPerfil del alumno (materias y temas, escala A1–C2): {_profile_summary()}\n"
         "Si al diseñar ves que falta una materia o un tema (p. ej. para cgalpha, un módulo del "
@@ -2955,6 +3098,8 @@ def register_study_routes(app):
     app.router.add_post("/api/study/tasks/output", study_task_output_handler)
     app.router.add_post("/api/study/tasks/reveal", study_task_reveal_handler)
     app.router.add_get("/api/study/tasks", study_tasks_handler)
+    app.router.add_get("/api/study/exams", study_exams_handler)
+    app.router.add_post("/api/study/exams/{exam_id}/close", study_exam_close_handler)
     app.router.add_get("/api/study/aula", study_aula_handler)
     app.router.add_get("/api/study/repaso", study_repaso_handler)
     app.router.add_get("/api/study/lessons", study_lessons_handler)

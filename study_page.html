@@ -574,6 +574,11 @@
   .badge.revisada { background:#1e4030; color:#8fe0b0; } .badge.leida { background:#20304a; color:#9cc4f0; }
   .badge.borrador { background:#43391e; color:#e8c07a; }
   .badge.vencida { background:#4a2030; color:#f0a0b0; }
+  .exam-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:8px 12px; margin:0 12px 6px;
+              border-radius:8px; background:rgba(88,101,242,.14); border:1px solid rgba(88,101,242,.4);
+              font-size:.85rem; color:#dbe2ff; }
+  .exam-bar.hidden { display:none; }
+  .exam-bar input { background:#0d1018; color:#e9eefb; border:1px solid var(--line); border-radius:6px; padding:3px 6px; }
   .lesson-view { margin-top:8px; border:1px solid var(--line); border-radius:8px; background:#0d1018; padding:8px 10px; }
   .lesson-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px; }
   .lesson-body { max-height:46vh; overflow:auto; font-size:.88rem; white-space:pre-wrap; color:#d7e2f0; }
@@ -1507,6 +1512,7 @@ async function openRoom(id) {
   movableSetupAll();   // los paneles se pueden mover y redimensionar, con su estado guardado
   restoreArchPrompt(); // Arquitecto y Prompt vuelven como se dejaron (abiertos o cerrados)
   setupStudySync();    // lo que se comparte con la otra ventana (dos monitores)
+  checkOpenExam();     // si quedó un examen abierto en esta sala, aparece su barra
   saveSession();
 }
 
@@ -3125,6 +3131,7 @@ function branchHtml(b, i) {
         <strong>📝 Lecciones de repaso</strong>
         <span class="muted" style="font-size:.78rem;">las escribe AR49 desde tus dudas</span>
         <button class="btn ghost" id="genLesson${i}" onclick="genLesson(${i})" style="margin-left:auto;">Generar lección</button>
+        <button class="btn ghost" onclick="pedirExamen()" title="El asistente formula preguntas de lo que has fallado">🎯 Examen</button>
       </div>
       <div id="lessonList${i}" class="lesson-list"></div>
       <div id="lessonView${i}" class="lesson-view hidden"></div>
@@ -3269,6 +3276,12 @@ function pedirConMaterial(i) {
   const m = materialValue(i);
   if (!m.trim()) { addMsg('err', 'La sección de material está vacía: pega tu material primero.'); return; }
   document.getElementById('chatInput').value = 'Con este material, ayúdame a estudiarlo:\n\n' + m.slice(0, 3000);
+  document.getElementById('chatInput').focus();
+}
+
+function pedirExamen() {
+  // El examen lo formula el asistente desde tus dudas y lecciones; la nota cierra el examen.
+  document.getElementById('chatInput').value = 'Hazme un examen de repaso de lo que he fallado: 5 preguntas, sin respuestas.';
   document.getElementById('chatInput').focus();
 }
 
@@ -3532,6 +3545,49 @@ async function revealTask(i, btn) {
   }
 }
 
+// --- examen de repaso: el asistente lo abre, el alumno registra la nota que le dio
+// (el bloque evalua del asistente también lo cierra y puntúa si lo emite).
+function showExamBar(ex) {
+  let bar = document.getElementById('examBar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'examBar';
+    bar.className = 'exam-bar';
+    const log = document.getElementById('chatLog');
+    log.parentNode.insertBefore(bar, log.nextSibling);
+  }
+  bar.dataset.id = ex.id;
+  bar.innerHTML = `🎯 examen abierto${ex.subject ? ' · ' + esc(ex.subject) : ''}${ex.topic ? ' · ' + esc(ex.topic) : ''}
+    · nota que te dio el asistente:
+    <input id="examScore" type="number" min="0" max="5" step="1" value="" style="width:56px;">
+    <span class="muted">/ 5</span>
+    <button class="btn" onclick="closeExam()">Cerrar examen</button>`;
+  bar.classList.remove('hidden');
+}
+
+async function closeExam() {
+  const bar = document.getElementById('examBar');
+  const score = parseInt(document.getElementById('examScore').value, 10);
+  if (!(score >= 0 && score <= 5)) { alert('Pon la nota entera que te dio el asistente (0 a 5).'); return; }
+  try {
+    const r = await fetch('/api/study/exams/' + encodeURIComponent(bar.dataset.id) + '/close',
+      {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({score})});
+    const j = await r.json();
+    if (!j.ok) { alert('No se pudo cerrar: ' + (j.error || '')); return; }
+    addMsg('assistant', `🎯 examen cerrado: ${score}/5 · nota aplicada a tu perfil` +
+      (j.profile && j.profile.level_after ? ` (nivel ${j.profile.level_before} → ${j.profile.level_after})` : ''));
+    bar.classList.add('hidden');
+  } catch (e) { alert('Error de red al cerrar el examen.'); }
+}
+
+async function checkOpenExam() {
+  try {
+    const j = await (await fetch('/api/study/exams')).json();
+    const ab = (j.exams || []).find(x => x.event === 'abierto' && x.room === (S.room && S.room.name));
+    if (ab) showExamBar(ab);
+  } catch (e) { /* la página nunca depende de esto */ }
+}
+
 // --- lecciones de repaso (tercera sala) --------------------------------------
 async function loadLessons(i) {
   const box = document.getElementById('lessonList' + i);
@@ -3741,6 +3797,7 @@ async function sendChat(ev) {
         tb.textContent = '📝 tarea' + (j.tarea.question ? ': ' + j.tarea.question : '') + ' · escrita en el terminal, sin ejecutar';
         pending.appendChild(tb);
       }
+      if (j.examen && j.examen.id) showExamBar(j.examen);
       pending.appendChild(body);
       const m = document.createElement('span'); m.className='meta';
       m.textContent = [j.provider, j.model, j.latency_ms ? j.latency_ms + ' ms' : ''].filter(Boolean).join(' · ');
