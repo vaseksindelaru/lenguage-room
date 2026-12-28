@@ -52,6 +52,8 @@
   }
   .home-header-text h1 { color: #fff; font-size: 1.6rem; margin-bottom: 4px; }
   .home-header-text p { color: #8b95b5; font-size: .85rem; }
+  .ui-lang { background: #0d1018; color: #cbd5e6; border: 1px solid #2a2a4a; border-radius: 8px;
+             padding: 4px 8px; font-size: .8rem; cursor: pointer; }
   .rooms { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; max-width: 1000px; margin: 0 auto; padding: 0 24px 40px; }
   .rooms-empty {
       grid-column: 1 / -1; text-align: center; padding: 48px 24px;
@@ -335,28 +337,60 @@
 <script src="/static/nav_submenu.js"></script>
 <script src="/static/nav.js"></script>
 
+<script>
+// --- Interfaz multilingüe (ES · EN · DE) -----------------------------------
+// Los textos viven en ui_strings.json y los sirve /api/study/ui. Lo que no
+// esté en el diccionario cae al español: nunca deja huecos.
+const UI_LANG_KEY = 'krk9_ui_lang';
+const UI = {lang: 'es', dict: {}};
+const uiT = (key, fallback) => (UI.dict && UI.dict[key]) || fallback || key;
+const uiStore = () => localStorage;
+const UI_READY = (async () => {
+  let j;
+  try {
+    j = await (await fetch('/api/study/ui?lang=' + encodeURIComponent(uiStore().getItem(UI_LANG_KEY) || ''))).json();
+  } catch (e) { return; }
+  if (!j.ok) return;
+  UI.lang = j.lang; UI.dict = j.strings || {};
+  uiApply();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', uiApply);
+})();
+function uiApply() {
+  document.documentElement.lang = UI.lang;
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = uiT(el.dataset.i18n, el.textContent); });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = uiT(el.dataset.i18nTitle, el.title); });
+  document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = uiT(el.dataset.i18nPh, el.placeholder); });
+  const sel = document.getElementById('uiLangSelect');
+  if (sel) sel.value = UI.lang;
+}
+function uiSetLang(lang) { uiStore().setItem(UI_LANG_KEY, lang); location.reload(); }
+</script>
+
 <header class="home-header">
   <div class="home-header-text">
     <h1 id="page-title"><img class="home-title-avatar" src="/static/krk9_parrot_hd.png?v=1" alt="KRK-9">KRK-9 · Rooms</h1>
-    <p>Tus salas de práctica y aprendizaje</p>
+    <p data-i18n="entry.subtitle">Tus salas de práctica y aprendizaje</p>
   </div>
+  <select id="uiLangSelect" class="ui-lang" onchange="uiSetLang(this.value)" data-i18n-title="entry.langTitle" title="Idioma de la interfaz">
+    <option value="es">ES</option><option value="en">EN</option><option value="de">DE</option>
+  </select>
 </header>
 
 <div class="home-ws-bar" id="homeWsBar">
   <select id="homeWsSelect" onchange="switchHomeWorkspace(this.value)"></select>
   <details class="ws-drop" id="wsDropPanel">
-    <summary>▾ Panel</summary>
+    <summary data-i18n="entry.panel">▾ Panel</summary>
     <div class="ws-drop-body">
-      <button onclick="createHomeWorkspace()">＋ Nuevo espacio</button>
-      <button onclick="duplicateHomeWorkspace()">⧉ Duplicar</button>
-      <button onclick="renameHomeWorkspace()">✎ Renombrar</button>
-      <button onclick="deleteHomeWorkspace()">🗑 Borrar espacio</button>
+      <button onclick="createHomeWorkspace()" data-i18n="entry.newSpace">＋ Nuevo espacio</button>
+      <button onclick="duplicateHomeWorkspace()" data-i18n="entry.duplicate">⧉ Duplicar</button>
+      <button onclick="renameHomeWorkspace()" data-i18n="entry.rename">✎ Renombrar</button>
+      <button onclick="deleteHomeWorkspace()" data-i18n="entry.deleteSpace">🗑 Borrar espacio</button>
     </div>
   </details>
   <details class="ws-drop" id="wsDropRooms">
-    <summary>▾ Rooms</summary>
+    <summary data-i18n="entry.rooms">▾ Rooms</summary>
     <div class="ws-drop-body">
-      <button onclick="toggleHomeRoomsPanel('add')">＋ Add room</button>
+      <button onclick="toggleHomeRoomsPanel('add')" data-i18n="entry.addRoom">＋ Add room</button>
     </div>
   </details>
 </div>
@@ -364,13 +398,13 @@
 <div class="modal-overlay" id="modal-ws-rooms">
   <div class="modal-card" style="max-width:520px;">
     <div class="modal-header">
-      <div class="brand" id="wsRoomsTitle">🏠 Salas del espacio</div>
+      <div class="brand" id="wsRoomsTitle" data-i18n="entry.spaceRooms">🏠 Salas del espacio</div>
       <button class="modal-close" onclick="document.getElementById('modal-ws-rooms').classList.remove('open')">&times;</button>
     </div>
     <div class="ws-new-list" id="wsAddRoom">
-      <a data-route="/assistant" style="border-color:#facc15;">🦜 The Command Roost <span>asistente KRK-9</span></a>
+      <a data-route="/assistant" style="border-color:#facc15;">🦜 The Command Roost <span data-i18n="entry.assistant">asistente KRK-9</span></a>
       <div id="wsGroupList" style="margin-top:6px;"></div>
-      <button type="button" class="btn-create-room ws-mini" id="wsAddSelected" style="margin-top:8px;">➕ Añadir al espacio</button>
+      <button type="button" class="btn-create-room ws-mini" id="wsAddSelected" style="margin-top:8px;" data-i18n="entry.addToSpace">➕ Añadir al espacio</button>
     </div>
   </div>
 </div>
@@ -751,6 +785,7 @@ function escHtml(s) {
 async function renderAula() {
   const box = document.getElementById('aula');
   if (!box) return;
+  await UI_READY;
   let d;
   try { d = await (await fetch('/api/study/aula')).json(); } catch (e) { return; }
   if (!d.ok) return;                       // apagada (KRK9_AULA=0)
@@ -769,9 +804,9 @@ async function renderAula() {
       <div class="pair">${escHtml(c.assistant)} ↔ ${escHtml(c.expert)}${c.ready ? '' : ' · (sala no encontrada)'}</div>
       <div class="lvl">${lv.length ? lv.map(l =>
           `<span>${escHtml(l.subject)}${l.topic ? ' · ' + escHtml(l.topic) : ''}: <b>${escHtml(l.level)}</b>${l.streak ? ' · racha ' + l.streak : ''}</span>`
-        ).join('') : '<span>sin niveles todavía</span>'}</div>
+        ).join('') : `<span>${uiT('entry.noLevels', 'sin niveles todavía')}</span>`}</div>
       ${pend.length ? `<div class="pend">${pend.join('')}</div>` : ''}
-      <a class="go" href="/studying-room?room=${c.room}&b=0">Entrar</a>
+      <a class="go" href="/studying-room?room=${c.room}&b=0">${uiT('entry.enter', 'Entrar')}</a>
     </div>`;
   }).join('');
   const hist = (d.history || []).map(h =>
@@ -786,14 +821,14 @@ async function renderAula() {
     ${(rep.topics_without_lesson || []).map(t => `· <a href="/studying-room?room=sr-3943aa9a&b=0">${escHtml(t.subject)} (${t.doubts} dudas sin lección)</a>`).join('')}
   </div>` : '';
   box.innerHTML = `
-    <div class="aula-head"><h2>🎓 Aula</h2><span>lo que pasa en las tres jaulas · resumen, no copia</span></div>
+    <div class="aula-head"><h2>🎓 Aula</h2><span>${uiT('entry.aulaSub', 'lo que pasa en las tres jaulas · resumen, no copia')}</span></div>
     ${repaso}
-    <div class="aula-grid">${cards || '<div class="aula-empty">sin jaulas</div>'}</div>
+    <div class="aula-grid">${cards || `<div class="aula-empty">${uiT('entry.noCages', 'sin jaulas')}</div>`}</div>
     ${hist ? `<div class="aula-hist">📈 notas: ${hist}</div>` : ''}
-    ${dudas ? `<details class="aula-dudas"><summary>🕘 últimas dudas</summary>${dudas}</details>` : ''}
+    ${dudas ? `<details class="aula-dudas"><summary>${uiT('entry.lastDoubts', '🕘 últimas dudas')}</summary>${dudas}</details>` : ''}
     <details class="aula-ajustes">
-      <summary>⚙ ajustes del ecosistema <span class="muted">(el arquitecto propone, tú aplicas)</span></summary>
-      <div id="ajustesBody">cargando…</div>
+      <summary>${uiT('entry.settings', '⚙ ajustes del ecosistema')} <span class="muted">${uiT('entry.settingsSub', '(el arquitecto propone, tú aplicas)')}</span></summary>
+      <div id="ajustesBody">${uiT('entry.loading', 'cargando…')}</div>
     </details>`;
   renderAjustes();
 }
@@ -807,11 +842,11 @@ async function renderAjustes() {
   if (!j.ok) { box.textContent = 'ajustes no disponibles: ' + (j.error || ''); return; }
   box.innerHTML = '<div class="ajustes">' + j.keys.map(k => `
     <label class="ajuste">
-      <span title="${escHtml(k.env ? 'entorno: ' + k.env : '')}">${escHtml(k.label)}</span>
+      <span title="${escHtml(k.env ? 'entorno: ' + k.env : '')}">${escHtml(uiT('setting.' + k.key, k.label))}</span>
       <input id="aj_${escHtml(k.key)}" value="${escHtml(k.value)}" ${k.type === 'int' ? 'type="number"' : ''}
              ${k.min != null ? `min="${k.min}" max="${k.max}"` : ''}>
-      <em class="src ${escHtml(k.source)}">${escHtml(k.source)}</em>
-      <button onclick="saveAjuste('${escHtml(k.key)}')">Guardar</button>
+      <em class="src ${escHtml(k.source)}">${escHtml(uiT('src.' + k.source, k.source))}</em>
+      <button onclick="saveAjuste('${escHtml(k.key)}')">${uiT('entry.save', 'Guardar')}</button>
       <button onclick="resetAjuste('${escHtml(k.key)}')" title="volver al entorno o al defecto">↺</button>
     </label>`).join('') + '</div>'
     + ((j.history || []).length ? '<ul class="hist">' + j.history.slice(0, 8).map(h =>

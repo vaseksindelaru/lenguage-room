@@ -123,6 +123,7 @@ SETTINGS_KEYS = {
     "tts_voice_de": {"label": "Voz alemana (edge-tts)", "type": "str",
                      "pattern": r"^[a-z]{2}-[A-Z]{2}-[A-Za-z]+Neural$", "env": "KRK9_TTS_VOICE_DE",
                      "default": "de-DE-KatjaNeural"},
+    "ui_lang": {"label": "Idioma de la interfaz", "type": "str", "pattern": r"^(es|en|de)$", "default": "es"},
 }
 
 
@@ -176,6 +177,28 @@ def _settings_summary() -> str:
     if not SETTINGS:
         return "sin ajustes guardados (todo con el entorno o el defecto)"
     return ", ".join(f"{k}={v}" for k, v in sorted(SETTINGS.items()))
+
+
+# --- Interfaz multilingüe ----------------------------------------------------
+# Los textos de la interfaz (no el contenido) viven en ui_strings.json: español
+# como base y lo que falte cae al español. KRK9_IDIOMAS=0 deja solo el español.
+UI_LANG_ENABLED = os.environ.get("KRK9_IDIOMAS", "1") != "0"
+UI_STRINGS = pathlib.Path(__file__).parent / "ui_strings.json"
+UI_LANGS = ("es", "en", "de")
+
+
+def _ui_strings(lang: str) -> Dict[str, str]:
+    """Diccionario de esa lengua con el español de base (nunca deja huecos)."""
+    try:
+        data = json.loads(UI_STRINGS.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    base = data.get("es") or {}
+    if lang == "es" or not UI_LANG_ENABLED:
+        return base
+    merged = dict(base)
+    merged.update(data.get(lang) or {})
+    return merged
 
 
 # --- Conversación del arquitecto ---------------------------------------------
@@ -2317,6 +2340,17 @@ async def study_exam_close_handler(request):
                               "profile": entry})
 
 
+async def study_ui_handler(request):
+    """GET ?lang= → los textos de la interfaz en esa lengua (español de base)."""
+    lang = (request.query.get("lang") or str(_setting_value("ui_lang") or "es"))[:2]
+    if lang not in UI_LANGS:
+        lang = "es"
+    return web.json_response({"ok": True, "enabled": UI_LANG_ENABLED, "lang": lang,
+                              "langs": list(UI_LANGS),
+                              "default": str(_setting_value("ui_lang") or "es"),
+                              "strings": _ui_strings(lang) if UI_LANG_ENABLED else {}})
+
+
 async def study_architect_handler(request):
     """GET ?room=&branch= → la conversación guardada del arquitecto (por sala y rama)."""
     room_id = request.query.get("room") or ""
@@ -2969,6 +3003,9 @@ async def study_design_handler(request):
         " conversación, en el dictado (STT ?lang=) y en la lectura (TTS lang, voces en PRACTICE_VOICES)."
         " Al cerrar, el asistente puntúa con ```evalua``` (subject ingles/aleman); si no lo emite,"
         " la nota se registra con POST /api/study/practice/score. KRK9_PRACTICA=0 la apaga.\n"
+        "- Interfaz multilingüe (ES · EN · DE): los textos de la interfaz (no el contenido) viven en"
+        " ui_strings.json y los sirve /api/study/ui; se eligen con el selector de la cabecera y lo"
+        " que falte cae al español. KRK9_IDIOMAS=0 la deja en español.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos.\n"
         "Recuerdas los últimos mensajes de esta sala y rama (la conversación se guarda): si el"
         " Operador dice «lo de antes», se refiere a ellos; la conversación se reinicia desde el panel."
@@ -3377,6 +3414,7 @@ def register_study_routes(app):
     app.router.add_post("/api/study/design", study_design_handler)
     app.router.add_get("/api/study/architect", study_architect_handler)
     app.router.add_post("/api/study/architect/reset", study_architect_reset_handler)
+    app.router.add_get("/api/study/ui", study_ui_handler)
     app.router.add_post("/api/study/tts", study_tts_handler)
     app.router.add_delete("/api/study/rooms/{room_id}", study_rooms_delete_handler)
     app.router.add_post("/api/study/rooms/{room_id}/progress", study_room_progress_handler)
