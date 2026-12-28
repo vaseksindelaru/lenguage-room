@@ -55,6 +55,12 @@ JENNY_ROOM = os.environ.get("KRK9_JENNY_ROOM", "python")   # jessy's cage
 JENNY_TIMEOUT = int(os.environ.get("KRK9_JENNY_TIMEOUT", "240"))
 JENNY_MIN_SCORE = int(os.environ.get("KRK9_JENNY_MIN_SCORE", "2"))  # solape mínimo con sus lecciones
 
+# --- AR49: el experto del método de transformación que consulta Lara ----------
+# En lara's cage, Lara consulta a AR49; él lee el libro y los documentos del
+# método en cgalpha-transform con sus propias herramientas.
+AR49_ROOM = os.environ.get("KRK9_AR49_ROOM", "sr-3943aa9a")   # lara's cage
+AR49_TIMEOUT = int(os.environ.get("KRK9_AR49_TIMEOUT", "240"))
+
 # ledger de lila1: una linea JSONL por consulta (como `hermes receipts`), para
 # poder auditar que respondio, con que modelo, cuanto tardo y cuantas fuentes
 # cito y cuantas se pudieron verificar en el repo.
@@ -972,7 +978,7 @@ async def _consult_expert(name: str, ask: Callable[[str], Dict[str, Any]], messa
     except Exception as exc:  # noqa: BLE001 - sin reformulación se manda la duda tal cual
         logger.warning("no se pudo reformular la consulta a %s: %s", name, exc)
         form = {}
-    q = ((form.get("text") or "").strip().splitlines() or [""])[0][:300] if form.get("ok") else ""
+    q = " ".join((form.get("text") or "").split())[:300] if form.get("ok") else ""
     q = q or message
     try:
         res = await asyncio.wait_for(asyncio.to_thread(ask, q), timeout=timeout)
@@ -1714,6 +1720,40 @@ async def study_chat_handler(request):
         if jenny_error:
             logger.warning("Jenny no disponible, responde el asistente solo: %s", jenny_error)
 
+    # AR49: en lara's cage, Lara consulta al experto del método de transformación
+    # del libro cgAlpha→NAF antes de presentar la lección al alumno.
+    ar49_used, ar49_error = False, ""
+    if room and room.get("id") == AR49_ROOM:
+        from hermes_bridge import ask_hermes_session
+        ctx_txt = ctx.strip()[:8000]
+        c = await _consult_expert(
+            "AR49",
+            lambda q: ask_hermes_session(
+                ("Eres AR49, experto del método de transformación del libro cgAlpha→NAF. "
+                 "Tu producto son lecciones: distingues lo que el libro registra del MÉTODO "
+                 "que va más allá. Otra asistente (Lara) te consulta y ella se lo presentará "
+                 "al alumno."
+                 "\n\nFuentes: el libro en ~/wiki-llm/book y los documentos del método en "
+                 "~/cgalpha-transform/design-session (léelos con tus herramientas si hacen falta)."
+                 f"\n\nConsulta: {q}\n\nContexto de la sala:\n{ctx_txt}\n\n"
+                 "Responde con el método por fases, cita los documentos que uses y no inventes."),
+                f"ar49-{room['id']}"),
+            message, timeout=AR49_TIMEOUT)
+        if c["ok"]:
+            ar49_used = True
+            consulta = {"expert": "AR49", "question": c["question"], "answer": c["reply"][:6000],
+                        "sources": []}
+            turns.append({"role": "system", "content": (
+                "Respuesta profesional de AR49 (experto del método de transformación; es tu fuente "
+                "principal y no debes contradecirla):\n" + c["reply"][:6000] + "\n\n"
+                "Tu trabajo: presentarla al alumno con tus palabras, sin perder el método.")})
+            _journal_consultation(room, "lara", "/ar49", "cgalpha-naf", "",
+                                  c["question"], c["reply"])
+        else:
+            ar49_error = c["error"]
+        if ar49_error:
+            logger.warning("AR49 no disponible, responde el asistente solo: %s", ar49_error)
+
     from llm_client import call_openrouter_meta
     try:
         res = await call_openrouter_meta(turns, max_tokens=1200)
@@ -1748,6 +1788,7 @@ async def study_chat_handler(request):
                               "model": res.get("model"), "latency_ms": res.get("latency_ms"),
                               "lila": lila_used, "lila_error": lila_error,
                               "jenny": jenny_used, "jenny_error": jenny_error,
+                              "ar49": ar49_used, "ar49_error": ar49_error,
                               "consulta": consulta,
                               "blocks": _blocks_saved,
                               "cites_verified": len(lila_cites["verified"]),
