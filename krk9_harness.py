@@ -159,6 +159,28 @@ def dispatch(
     return {"ok": True, "message": envelope}
 
 
+def _buscar_command(sr, arg: str) -> Dict[str, Any]:
+    """`/buscar <palabra>`: busca en las lecciones, el curso y las dudas de la sala."""
+    q = (arg or "").strip()
+    if not q:
+        return _cmd_resp("Uso: `/buscar <palabra>` · ejemplo: `/buscar cgAlpha`.")
+    if not getattr(sr, "SEARCH_ENABLED", True):
+        return _cmd_resp("La búsqueda está apagada (KRK9_SEARCH=0).")
+    res = sr._search(q)
+    if not res["total"]:
+        return _cmd_resp(f"🔎 «{q}»: sin resultados.")
+    lines = [f"🔎 «{q}»: {res['total']} resultados"]
+    for g in res["groups"]:
+        lines.append(f"  · {g['kind']}:")
+        for it in g["items"]:
+            head = it.get("title") or it.get("name") or it.get("subject") or "?"
+            lines.append(f"    - {head}")
+            for l in (it.get("matches") or [it.get("question") or ""])[:2]:
+                if l:
+                    lines.append(f"      {l}")
+    return _cmd_resp("\n".join(lines))
+
+
 def _nota_command(sr, arg: str) -> Dict[str, Any]:
     """`/nota <materia> [tema…] <0-5>`: apunta una nota y mueve el nivel con las reglas del perfil."""
     parts = arg.split()
@@ -212,6 +234,7 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
             "• /repaso — lo que toca repasar hoy  |  /nivel [materia]  |  /dudas\n"
             "• /nota <materia> [tema] <0-5> — apuntar una nota y mover el nivel\n"
             "• /sesion — la sesión de hoy: qué estudiar ahora (repasos, errores, dudas, examen)\n"
+            "• /buscar <palabra> — buscar en las lecciones, el curso y las dudas\n"
             "• MCP — herramientas externas conectadas a Hermes (`hermes mcp ls`); se usan por /hermes o @hermes\n"
             "• /estado — preferencias actuales y proveedores LLM\n"
             "• /limpiar — vaciar este hilo (no toca Discord)"
@@ -311,7 +334,7 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
                          f"dime «apunta la reunión el {prop}» y la pongo en el calendario)")
         return _cmd_resp("\n".join(lines))
 
-    if cmd in ("repaso", "nivel", "dudas", "estudio", "nota", "sesion", "sesión"):
+    if cmd in ("repaso", "nivel", "dudas", "estudio", "nota", "sesion", "sesión", "buscar"):
         # El loro mira (y con /nota apunta) la sala de estudio. Sin LLM.
         try:
             import study_routes as sr
@@ -319,6 +342,8 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
             return _cmd_resp(f"⚠ No pude leer la sala de estudio: {e}")
         if cmd == "nota":
             return _nota_command(sr, arg)
+        if cmd == "buscar":
+            return _buscar_command(sr, arg)
         if cmd in ("sesion", "sesión"):
             steps = sr._session_plan()
             lines = ["Sesión de hoy:"] + [f"{s.get('icon', '·')} {s.get('label', '')}" for s in steps]
