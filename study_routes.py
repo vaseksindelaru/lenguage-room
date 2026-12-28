@@ -3145,7 +3145,8 @@ async def study_aula_handler(request):
             history[key] = {k: h.get(k) for k in ("ts", "subject", "score", "max", "level_after", "moved")}
     rooms = {r["id"]: r for r in _all_rooms()}
     cages = [{"room": rid, "name": (rooms.get(rid) or {}).get("name") or rid,
-              "assistant": a, "expert": e, "ready": rid in rooms} for rid, a, e in CAGES]
+              "assistant": a, "expert": e, "ready": rid in rooms,
+              "last": _position(rid) if POSITION_ENABLED else {}} for rid, a, e in CAGES]
     return web.json_response({"ok": True, "levels": levels, "doubts": doubts, "lessons": lessons,
                               "tasks": tasks, "history": list(history.values()),
                               "cages": cages, "rules": prof.get("rules"),
@@ -3725,6 +3726,55 @@ async def study_bookmark_delete_handler(request):
     data[room] = left
     _bookmarks_write(data)
     return web.json_response({"ok": True, "deleted": bid})
+
+
+# --- Continuar donde lo dejaste: la última sección leída, por sala --------------
+POSITION_ENABLED = os.environ.get("KRK9_POSITION", "1") != "0"
+POSITIONS_STORE = pathlib.Path.home() / ".english-bot" / "study_positions.json"
+
+
+def _positions() -> Dict[str, Any]:
+    try:
+        return json.loads(POSITIONS_STORE.read_text(encoding="utf-8")) or {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _position(room: str) -> Dict[str, Any]:
+    return (_positions().get(room) or {}) if room else {}
+
+
+async def study_position_handler(request):
+    """GET ?room= → la última sección leída en esa sala."""
+    if not POSITION_ENABLED:
+        return web.json_response({"ok": False, "error": "posición apagada (KRK9_POSITION=0)"},
+                                 status=404)
+    return web.json_response({"ok": True, "position": _position(request.query.get("room", ""))})
+
+
+async def study_position_save_handler(request):
+    """POST {room, chapter, sec, label} → apunta dónde estás leyendo (lo hace la página sola)."""
+    if not POSITION_ENABLED:
+        return web.json_response({"ok": False, "error": "posición apagada (KRK9_POSITION=0)"},
+                                 status=404)
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "cuerpo inválido"}, status=400)
+    room = (body.get("room") or "").strip()
+    chapter = (body.get("chapter") or "").strip()
+    if not room or not chapter:
+        return web.json_response({"ok": False, "error": "faltan room o chapter"}, status=400)
+    from datetime import datetime
+    data = _positions()
+    data[room] = {"chapter": chapter, "sec": (body.get("sec") or "").strip(),
+                  "label": (body.get("label") or "").strip()[:200],
+                  "ts": datetime.now().isoformat(timespec="seconds")}
+    POSITIONS_STORE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = POSITIONS_STORE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(POSITIONS_STORE)
+    return web.json_response({"ok": True, "position": data[room]})
 
 
 # --- El acta del día: qué pasó hoy en la sala ------------------------------------
@@ -4559,6 +4609,8 @@ def register_study_routes(app):
     app.router.add_get("/api/study/bookmarks", study_bookmarks_handler)
     app.router.add_post("/api/study/bookmarks", study_bookmark_add_handler)
     app.router.add_post("/api/study/bookmarks/delete", study_bookmark_delete_handler)
+    app.router.add_get("/api/study/position", study_position_handler)
+    app.router.add_post("/api/study/position", study_position_save_handler)
     app.router.add_post("/api/study/complete", study_complete_handler)
     app.router.add_get("/api/study/files", study_files_handler)
     app.router.add_get("/api/study/files/{name}", study_file_get_handler)

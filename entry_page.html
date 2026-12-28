@@ -806,6 +806,7 @@ async function renderAula() {
       <div class="lvl">${lv.length ? lv.map(l =>
           `<span>${escHtml(l.subject)}${l.topic ? ' · ' + escHtml(l.topic) : ''}: <b>${escHtml(l.level)}</b>${l.streak ? ' · racha ' + l.streak : ''}</span>`
         ).join('') : `<span>${uiT('entry.noLevels', 'sin niveles todavía')}</span>`}</div>
+      ${c.last && c.last.label ? `<div class="pend"><a href="/studying-room?room=${c.room}&b=0&go=last" title="${uiT('entry.continueTitle', 'continuar donde lo dejaste')}">🔖 ${uiT('entry.continue', 'sigues en')}: ${escHtml(c.last.label)}</a></div>` : ''}
       ${pend.length ? `<div class="pend">${pend.join('')}</div>` : ''}
       <a class="go" href="/studying-room?room=${c.room}&b=0">${uiT('entry.enter', 'Entrar')}</a>
     </div>`;

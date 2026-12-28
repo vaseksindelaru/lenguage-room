@@ -1333,7 +1333,7 @@ async function loadData() {
   }
   const params = new URLSearchParams(location.search);
   const id = params.get('room');
-  if (id) { renderHome(); openRoom(id); return; }
+  if (id) { renderHome(); openRoom(id); if (params.get('go') === 'last') restorePosition(); return; }
   // Vuelve donde lo dejaste: la última sala abierta (salvo si se pidió el inicio con ?home=1).
   // Se comprueba ANTES de pintar la rejilla: si no, el inicio parpadea y salta de golpe.
   if (!params.get('home')) {
@@ -2258,6 +2258,7 @@ function courseGo(sec) {
   const ch = courseChapter();
   if (!ch) return;
   S.courseSec = sec;
+  schedulePosition();
   const frame = document.getElementById('courseFrame');
   const base = `/studying-room/chapter/${encodeURIComponent(ch)}/estudio.html`;
   const cur = (frame.getAttribute('src') || '').split('#')[0];
@@ -4567,6 +4568,35 @@ async function loadBookmarks() {
         <button class="mini-btn" onclick="delBookmark('${esc(b.id)}')" title="borrar">✕</button></div>`).join('')
       : '<span class="muted" style="font-size:.78rem;">aún no hay marcapáginas</span>';
   } catch (e) { el.textContent = 'no se pudieron leer los marcapáginas'; }
+}
+
+// Continuar donde lo dejaste: la última sección leída se apunta sola (con calma,
+// 1,2 s tras dejar de moverse) y, con ?go=last desde el Aula, la sala vuelve a ella.
+let positionTimer = null;
+function schedulePosition() {
+  clearTimeout(positionTimer);
+  positionTimer = setTimeout(savePosition, 1200);
+}
+
+function savePosition() {
+  const spot = currentSpot();
+  if (!spot || !S.room) return;
+  fetch('/api/study/position', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ room: S.room.id, ...spot }) }).catch(() => {});
+}
+
+async function restorePosition() {
+  for (let i = 0; i < 12; i++) {
+    if (S.room && courseChapters().length) break;
+    await new Promise(r => setTimeout(r, 150));
+  }
+  if (!S.room) return;
+  try {
+    const j = await (await fetch('/api/study/position?room=' + encodeURIComponent(S.room.id))).json();
+    const p = (j && j.position) || {};
+    if (p.chapter && courseChapters().includes(p.chapter)) openCourseChapter(p.chapter);
+    if (p.sec) courseGo(p.sec);
+  } catch (e) { /* si falla, se queda donde abrió */ }
 }
 
 function toggleLearner() {
