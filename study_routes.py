@@ -48,6 +48,13 @@ LILA_MODEL = os.environ.get("KRK9_LILA_MODEL", "subq")
 _lila_locks: Dict[str, threading.Lock] = {}
 _lila_locks_guard = threading.Lock()
 
+# --- Jenny: la experta de Python que consulta Jessy ----------------------------
+# El alumno nunca habla con Jenny: Jessy la consulta, enseña la consulta y la
+# respuesta profesional (plegadas) y debajo su propia simplificación.
+JENNY_ROOM = os.environ.get("KRK9_JENNY_ROOM", "python")   # jessy's cage
+JENNY_TIMEOUT = int(os.environ.get("KRK9_JENNY_TIMEOUT", "240"))
+JENNY_MIN_SCORE = int(os.environ.get("KRK9_JENNY_MIN_SCORE", "2"))  # solape mínimo con sus lecciones
+
 # ledger de lila1: una linea JSONL por consulta (como `hermes receipts`), para
 # poder auditar que respondio, con que modelo, cuanto tardo y cuantas fuentes
 # cito y cuantas se pudieron verificar en el repo.
@@ -910,6 +917,23 @@ def _apply_subjects(items) -> List[Dict[str, str]]:
     return done
 
 
+def _jenny_lookup(question: str, k: int = 5) -> List[Dict[str, Any]]:
+    """Fragmentos del curso de Jenny para la pregunta (vacío si no hay índice).
+
+    Del índice solo se leen los minutos relevantes; el texto sale del vtt real.
+    """
+    try:
+        import jenny_index
+        data = jenny_index.load()
+        hits = jenny_index.lookup(question, k=k, data=data)
+        return [{"lesson": h["lesson"], "minute": h["minute"], "score": h["score"],
+                 "text": jenny_index.lesson_text(h["lesson"], h["minute"], data=data)}
+                for h in hits if h["score"] >= JENNY_MIN_SCORE]
+    except Exception as exc:  # noqa: BLE001 - sin índice se responde sin consultar
+        logger.warning("índice de Jenny no disponible: %s", exc)
+        return []
+
+
 # Lo que el asistente puede anotar al final de su respuesta (bloques que el
 # servidor guarda y quita del texto visible).
 _ANNOTATE_HINT = (
@@ -1587,6 +1611,58 @@ async def study_chat_handler(request):
         if lila_error:
             logger.warning("lila1 no disponible, responde el asistente solo: %s", lila_error)
 
+    # Jenny: en jessy's cage, Jessy consulta a la experta de Python antes de
+    # simplificar. El alumno nunca habla con Jenny: ve la consulta y la respuesta
+    # profesional (plegadas) y debajo la simplificación, que es su respuesta.
+    jenny_used, jenny_error = False, ""
+    jenny_consulta: Dict[str, Any] = {}
+    if room and room.get("id") == JENNY_ROOM:
+        from hermes_bridge import ask_hermes_session
+        try:
+            hits = _jenny_lookup(message)
+            if hits:
+                frags = "\n\n".join(
+                    f"# {h['lesson']} · min {h['minute']}\n{h['text']}" for h in hits)
+                from llm_client import call_openrouter_meta as _call
+                # Jessy formula la consulta; si el modelo falla, se manda la duda tal cual.
+                form = await _call([{"role": "user", "content": (
+                    "Reformula la duda del alumno como UNA pregunta técnica breve y precisa "
+                    "para Jenny, profesora de Python. Responde solo la pregunta, sin comillas."
+                    f"\n\nDuda: {message}")}], max_tokens=90)
+                jenny_q = ((form.get("text") or "").strip().splitlines() or [""])[0][:300] \
+                    if form.get("ok") else ""
+                jenny_q = jenny_q or message
+                jenny_res = await asyncio.wait_for(
+                    asyncio.to_thread(ask_hermes_session,
+                        ("Eres Jenny, profesora experta de Python. Otra asistente (Jessy) te consulta "
+                         "y ella simplificará tu respuesta al alumno.\n\n"
+                         f"Consulta: {jenny_q}\n\nFragmentos de tus lecciones que pueden ayudar:\n{frags}\n\n"
+                         "Responde con el concepto, un ejemplo mínimo y cita la lección y el minuto "
+                         "cuando uses una idea de ella."),
+                        f"jenny-{room['id']}"),
+                    timeout=JENNY_TIMEOUT)
+                if jenny_res.get("ok") and (jenny_res.get("reply") or "").strip():
+                    jenny_used = True
+                    jenny_consulta = {"expert": "Jenny", "question": jenny_q,
+                                      "answer": jenny_res["reply"][:6000],
+                                      "lessons": [f"{h['lesson']} min {h['minute']}" for h in hits]}
+                    turns.append({"role": "system", "content": (
+                        "Respuesta profesional de Jenny (experta de Python; es tu fuente principal y "
+                        "no debes contradecirla):\n" + jenny_res["reply"][:6000] + "\n\n"
+                        "Tu trabajo: simplificarla al nivel del alumno y responder en su idioma.")})
+                    _append_doubt({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "room": room["name"],
+                                   "agent": "jessy", "route": "/jenny", "subject": "python",
+                                   "topic": hits[0]["lesson"], "question": jenny_q,
+                                   "answer": jenny_res["reply"][:1000], "resolved": True})
+                else:
+                    jenny_error = jenny_res.get("error") or "Jenny no respondió"
+        except asyncio.TimeoutError:
+            jenny_error = f"Jenny no respondió en {JENNY_TIMEOUT} s"
+        except Exception as exc:  # noqa: BLE001
+            jenny_error = f"Jenny: {exc}"
+        if jenny_error:
+            logger.warning("Jenny no disponible, responde el asistente solo: %s", jenny_error)
+
     from llm_client import call_openrouter_meta
     try:
         res = await call_openrouter_meta(turns, max_tokens=1200)
@@ -1620,6 +1696,8 @@ async def study_chat_handler(request):
     return web.json_response({"ok": True, "reply": reply, "echo": echo, "provider": res.get("provider"),
                               "model": res.get("model"), "latency_ms": res.get("latency_ms"),
                               "lila": lila_used, "lila_error": lila_error,
+                              "jenny": jenny_used, "jenny_error": jenny_error,
+                              "consulta": jenny_consulta,
                               "blocks": _blocks_saved,
                               "cites_verified": len(lila_cites["verified"]),
                               "cites_unverified": len(lila_cites["unverified"]),

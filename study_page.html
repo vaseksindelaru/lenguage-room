@@ -465,6 +465,11 @@
   /* Repetición corregida de lo dictado por voz */
   .msg .echo { font-style:italic; color:#9fb4ff; border-left:3px solid var(--blue);
                padding:2px 0 2px 8px; margin-bottom:6px; }
+  /* Consulta al experto: pregunta y respuesta profesional plegadas; debajo, la simplificación */
+  .msg details.consulta { margin-bottom:6px; font-size:.85rem; }
+  .msg details.consulta summary { cursor:pointer; color:#9fb4ff; }
+  .msg details.consulta .consulta-answer { white-space:pre-wrap; margin:6px 0 0 10px;
+               padding-left:8px; border-left:2px solid var(--line); color:var(--dim); }
   .chat-form { display:flex; gap:8px; padding:12px; border-top:1px solid var(--line);
                 background:linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(0,0,0,.12) 100%); }
   /* Caja de escritura: panel hundido con foco azul; el campo crece con el texto */
@@ -3511,6 +3516,25 @@ function askAboutCode(i) {
   document.getElementById('chatInput').focus();
 }
 
+// Bloque plegable de la consulta al experto: pregunta, respuesta profesional y lecciones.
+function _consultaBox(c) {
+  const det = document.createElement('details');
+  det.className = 'consulta';
+  const sum = document.createElement('summary');
+  sum.textContent = `🔎 consulta a ${c.expert}: ${c.question}`;
+  det.appendChild(sum);
+  const ans = document.createElement('div');
+  ans.className = 'consulta-answer';
+  ans.textContent = c.answer;
+  det.appendChild(ans);
+  if ((c.lessons || []).length) {
+    const les = document.createElement('div');
+    les.className = 'meta';
+    les.textContent = 'lecciones: ' + c.lessons.join(', ');
+    det.appendChild(les);
+  }
+  return det;
+}
 async function sendChat(ev) {
   if (ev) ev.preventDefault();
   const input = document.getElementById('chatInput');
@@ -3554,6 +3578,11 @@ async function sendChat(ev) {
       }
       const body = document.createElement('div');
       body.textContent = j.reply;
+      if (j.consulta && j.consulta.answer) {
+        // Consulta al experto: la pregunta y la respuesta profesional van plegadas;
+        // la simplificación (lo que Jessy responde) es el texto visible de abajo.
+        pending.appendChild(_consultaBox(j.consulta));
+      }
       pending.appendChild(body);
       const m = document.createElement('span'); m.className='meta';
       m.textContent = [j.provider, j.model, j.latency_ms ? j.latency_ms + ' ms' : ''].filter(Boolean).join(' · ');
