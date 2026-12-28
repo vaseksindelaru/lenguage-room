@@ -23,7 +23,7 @@ import tempfile
 import threading
 import time
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from aiohttp import web
 
@@ -75,11 +75,15 @@ def _lila_ledger(entry: Dict[str, Any]) -> None:
 
 
 def _lila_roots() -> List[pathlib.Path]:
-    """Dónde puede citar lila1: su repo y la wiki que comparte con KRK-9."""
+    """Dónde puede citar lila1: el repo de la app, la wiki y el proyecto cgAlpha."""
     roots = [pathlib.Path(__file__).resolve().parent]
     wiki = pathlib.Path(os.environ.get("KRK9_WIKI_ROOT", str(pathlib.Path.home() / "wiki-llm")))
     if wiki.is_dir():
         roots.append(wiki)
+    # cgAlpha es su materia: sus módulos y docs viven fuera de este repo
+    cg = pathlib.Path(os.environ.get("KRK9_CGALPHA_ROOT", str(pathlib.Path.home() / "cgalpha-transform")))
+    if cg.is_dir():
+        roots.append(cg)
     return roots
 
 
@@ -103,7 +107,15 @@ def verify_citations(reply: str) -> Dict[str, List[Dict[str, Any]]]:
         seen.add(key)
         path = pathlib.Path(os.path.expanduser(raw))
         if not path.is_absolute():
-            path = next((r / raw for r in roots if (r / raw).exists()), roots[0] / raw)
+            cand = next((r / raw for r in roots if (r / raw).exists()), None)
+            if cand is None and "/" not in raw:
+                # nombre suelto ("demo.py:3-6"): se busca por nombre bajo las raíces
+                matches = [p for r in roots for p in r.rglob(raw)
+                           if p.is_file() and not any(s in p.parts for s in
+                                                     (".git", "node_modules", "__pycache__",
+                                                      ".venv", "venv", "cache"))]
+                cand = matches[0] if len(matches) == 1 else None
+            path = cand or (roots[0] / raw)
         item = {"path": raw, "line": int(m.group("line") or 0),
                 "end": int(m.group("end") or m.group("line") or 0), "reason": ""}
         try:
@@ -572,6 +584,14 @@ def _constitution_template(room: Dict[str, Any], branch_i: int = 0) -> str:
   mismo: razona sobre ese contexto.
 {('- lila1, el experto de cgAlpha: corre en una sesión de Hermes con acceso a los ficheros' + chr(10) +
   '  del proyecto y responde con citas comprobadas contra el repo. Solo en ramas cg.') if kind == 'cg' else ''}
+- Los expertos (Lila, Jenny, AR49) NO hablan con el usuario: los consulta su asistente
+  (Alice→Lila, Jessy→Jenny, Lara→AR49) y el usuario solo ve al asistente.
+- La consulta al experto es el mecanismo COMPARTIDO entre todas las jaulas: la función
+  _consult_expert() de study_routes.py reformula la duda, se la pasa al experto y deja su
+  respuesta para que el asistente la simplifique. La respuesta del chat lleva el campo
+  «consulta» {expert, question, answer, sources|lessons} y la interfaz (study_page.html,
+  _consultaBox) la pinta plegada encima de la simplificación: pregunta → respuesta
+  profesional → simplificación. Si se cambia, afecta a TODAS las jaulas.
 - El arquitecto (yo) va aparte: no comparte contexto con ellos; diseño la sala y su prompt.
 
 ## 4. Mi propósito como arquitecto
@@ -932,6 +952,49 @@ def _jenny_lookup(question: str, k: int = 5) -> List[Dict[str, Any]]:
     except Exception as exc:  # noqa: BLE001 - sin índice se responde sin consultar
         logger.warning("índice de Jenny no disponible: %s", exc)
         return []
+
+
+async def _consult_expert(name: str, ask: Callable[[str], Dict[str, Any]], message: str,
+                          timeout: int = 240) -> Dict[str, Any]:
+    """Reformula la duda del alumno y se la pasa al experto (en un hilo aparte).
+
+    Es el mecanismo compartido por todas las jaulas: el asistente consulta a su
+    experto, el alumno nunca habla con él. `ask` recibe la pregunta reformulada y
+    devuelve lo que devuelva el experto ({"ok", "reply", "error", ...}).
+    Devuelve {"ok", "question", "reply", "error", "data"}.
+    """
+    from llm_client import call_openrouter_meta
+    try:
+        form = await call_openrouter_meta([{"role": "user", "content": (
+            "Reformula la duda del alumno como UNA pregunta técnica breve y precisa "
+            f"para {name}, experta. Responde solo la pregunta, sin comillas."
+            f"\n\nDuda: {message}")}], max_tokens=90)
+    except Exception as exc:  # noqa: BLE001 - sin reformulación se manda la duda tal cual
+        logger.warning("no se pudo reformular la consulta a %s: %s", name, exc)
+        form = {}
+    q = ((form.get("text") or "").strip().splitlines() or [""])[0][:300] if form.get("ok") else ""
+    q = q or message
+    try:
+        res = await asyncio.wait_for(asyncio.to_thread(ask, q), timeout=timeout)
+    except asyncio.TimeoutError:
+        return {"ok": False, "question": q, "reply": "", "data": {},
+                "error": f"{name} no respondió en {timeout} s"}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "question": q, "reply": "", "data": {}, "error": f"{name}: {exc}"}
+    reply = (res.get("reply") or "").strip()
+    if not res.get("ok") or not reply:
+        return {"ok": False, "question": q, "reply": "", "data": res,
+                "error": res.get("error") or f"{name} no respondió"}
+    return {"ok": True, "question": q, "reply": reply, "error": "", "data": res}
+
+
+def _journal_consultation(room: Dict[str, Any], assistant: str, route: str, subject: str,
+                          topic: str, question: str, answer: str) -> None:
+    """Anota una consulta al experto en el diario (ruta del experto, tema y respuesta)."""
+    _append_doubt({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                   "room": room.get("name", ""), "agent": assistant,
+                   "route": route, "subject": subject, "topic": topic,
+                   "question": question, "answer": answer[:1000], "resolved": True})
 
 
 # Lo que el asistente puede anotar al final de su respuesta (bloques que el
@@ -1573,41 +1636,46 @@ async def study_chat_handler(request):
     # lila1: en la sala cgalpha el asistente responde apoyándose en lila1 (experto
     # técnico de cgAlpha, sesión propia lila1-<sala> del perfil cgalpha). lila1
     # responde con fuentes; el asistente lo traduce al lenguaje del alumno.
+    # `consulta` es la misma capa plegable para cualquier experto (la pinta la UI).
     lila_used, lila_error = False, ""
     lila_cites = {"verified": [], "unverified": []}
+    consulta: Dict[str, Any] = {}
     if room and room.get("id") == LILA_ROOM:
-        try:
-            ctx_txt = ctx.strip()[:8000]
-            lila_q = (f"Pregunta del alumno (técnica): {message}\n\n"
-                      f"Contexto de la sala:\n{ctx_txt}\n\n"
-                      "Responde con fuentes (ruta:línea, capítulo, state.db, doc de NAF).")
-            lila_res = await asyncio.wait_for(
-                asyncio.to_thread(ask_lila, lila_q, f"lila1-{room['id']}"), timeout=LILA_TIMEOUT)
-            if lila_res.get("ok") and (lila_res.get("reply") or "").strip():
-                lila_used = True
-                lila_cites = lila_res.get("citations") or lila_cites
-                # El traductor solo ve fuentes comprobadas contra el disco; las
-                # que no se pudieron verificar van marcadas para que no las
-                # presente como ciertas (el experto que cita se puede verificar).
-                fuentes = "\n".join(
-                    f"- [verificada] {c['path']}" + (f":{c['line']}" if c["line"] else "")
-                    for c in lila_cites["verified"]) or "- (ninguna cita ruta:línea)"
-                malas = "\n".join(
-                    f"- [SIN VERIFICAR: {c['reason']}] {c['path']}" + (f":{c['line']}" if c["line"] else "")
-                    for c in lila_cites["unverified"])
-                turns.append({"role": "system", "content": (
-                    "Respuesta técnica del experto lila1 (tu fuente principal; cítala y "
-                    "tradúcela a un lenguaje sencillo para el alumno, sin contradecirla):\n"
-                    + lila_res["reply"][:6000]
-                    + "\n\nFuentes comprobadas contra el repo:\n" + fuentes
-                    + (("\nFuentes que NO se pudieron verificar (no las presentes como ciertas):\n" + malas)
-                       if malas else ""))})
-            else:
-                lila_error = lila_res.get("error") or "lila1 no respondió"
-        except asyncio.TimeoutError:
-            lila_error = f"lila1 no respondió en {LILA_TIMEOUT} s"
-        except Exception as exc:  # noqa: BLE001
-            lila_error = f"lila1: {exc}"
+        ctx_txt = ctx.strip()[:8000]
+        c = await _consult_expert(
+            "Lila",
+            lambda q: ask_lila(
+                f"Pregunta del alumno (técnica): {q}\n\nContexto de la sala:\n{ctx_txt}\n\n"
+                "Responde con fuentes (ruta:línea, capítulo, state.db, doc de NAF).",
+                f"lila1-{room['id']}"),
+            message, timeout=LILA_TIMEOUT)
+        if c["ok"]:
+            lila_used = True
+            lila_cites = c["data"].get("citations") or lila_cites
+            # El traductor solo ve fuentes comprobadas contra el disco; las
+            # que no se pudieron verificar van marcadas para que no las
+            # presente como ciertas (el experto que cita se puede verificar).
+            fuentes = "\n".join(
+                f"- [verificada] {x['path']}" + (f":{x['line']}" if x["line"] else "")
+                for x in lila_cites["verified"]) or "- (ninguna cita ruta:línea)"
+            malas = "\n".join(
+                f"- [SIN VERIFICAR: {x['reason']}] {x['path']}" + (f":{x['line']}" if x["line"] else "")
+                for x in lila_cites["unverified"])
+            turns.append({"role": "system", "content": (
+                "Respuesta técnica del experto lila1 (tu fuente principal; cítala y "
+                "tradúcela a un lenguaje sencillo para el alumno, sin contradecirla):\n"
+                + c["reply"][:6000]
+                + "\n\nFuentes comprobadas contra el repo:\n" + fuentes
+                + (("\nFuentes que NO se pudieron verificar (no las presentes como ciertas):\n" + malas)
+                   if malas else ""))})
+            consulta = {"expert": "Lila", "question": c["question"], "answer": c["reply"][:6000],
+                        "sources": [x["path"] + (f":{x['line']}" if x["line"] else "")
+                                    for x in lila_cites["verified"][:5]]}
+            _journal_consultation(room, "alice", "/lila", "cgalpha",
+                                  pathlib.Path(lila_cites["verified"][0]["path"]).name
+                                  if lila_cites["verified"] else "", c["question"], c["reply"])
+        else:
+            lila_error = c["error"]
         if lila_error:
             logger.warning("lila1 no disponible, responde el asistente solo: %s", lila_error)
 
@@ -1615,51 +1683,34 @@ async def study_chat_handler(request):
     # simplificar. El alumno nunca habla con Jenny: ve la consulta y la respuesta
     # profesional (plegadas) y debajo la simplificación, que es su respuesta.
     jenny_used, jenny_error = False, ""
-    jenny_consulta: Dict[str, Any] = {}
     if room and room.get("id") == JENNY_ROOM:
         from hermes_bridge import ask_hermes_session
-        try:
-            hits = _jenny_lookup(message)
-            if hits:
-                frags = "\n\n".join(
-                    f"# {h['lesson']} · min {h['minute']}\n{h['text']}" for h in hits)
-                from llm_client import call_openrouter_meta as _call
-                # Jessy formula la consulta; si el modelo falla, se manda la duda tal cual.
-                form = await _call([{"role": "user", "content": (
-                    "Reformula la duda del alumno como UNA pregunta técnica breve y precisa "
-                    "para Jenny, profesora de Python. Responde solo la pregunta, sin comillas."
-                    f"\n\nDuda: {message}")}], max_tokens=90)
-                jenny_q = ((form.get("text") or "").strip().splitlines() or [""])[0][:300] \
-                    if form.get("ok") else ""
-                jenny_q = jenny_q or message
-                jenny_res = await asyncio.wait_for(
-                    asyncio.to_thread(ask_hermes_session,
-                        ("Eres Jenny, profesora experta de Python. Otra asistente (Jessy) te consulta "
-                         "y ella simplificará tu respuesta al alumno.\n\n"
-                         f"Consulta: {jenny_q}\n\nFragmentos de tus lecciones que pueden ayudar:\n{frags}\n\n"
-                         "Responde con el concepto, un ejemplo mínimo y cita la lección y el minuto "
-                         "cuando uses una idea de ella."),
-                        f"jenny-{room['id']}"),
-                    timeout=JENNY_TIMEOUT)
-                if jenny_res.get("ok") and (jenny_res.get("reply") or "").strip():
-                    jenny_used = True
-                    jenny_consulta = {"expert": "Jenny", "question": jenny_q,
-                                      "answer": jenny_res["reply"][:6000],
-                                      "lessons": [f"{h['lesson']} min {h['minute']}" for h in hits]}
-                    turns.append({"role": "system", "content": (
-                        "Respuesta profesional de Jenny (experta de Python; es tu fuente principal y "
-                        "no debes contradecirla):\n" + jenny_res["reply"][:6000] + "\n\n"
-                        "Tu trabajo: simplificarla al nivel del alumno y responder en su idioma.")})
-                    _append_doubt({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "room": room["name"],
-                                   "agent": "jessy", "route": "/jenny", "subject": "python",
-                                   "topic": hits[0]["lesson"], "question": jenny_q,
-                                   "answer": jenny_res["reply"][:1000], "resolved": True})
-                else:
-                    jenny_error = jenny_res.get("error") or "Jenny no respondió"
-        except asyncio.TimeoutError:
-            jenny_error = f"Jenny no respondió en {JENNY_TIMEOUT} s"
-        except Exception as exc:  # noqa: BLE001
-            jenny_error = f"Jenny: {exc}"
+        hits = _jenny_lookup(message)
+        if hits:
+            frags = "\n\n".join(
+                f"# {h['lesson']} · min {h['minute']}\n{h['text']}" for h in hits)
+            c = await _consult_expert(
+                "Jenny",
+                lambda q: ask_hermes_session(
+                    ("Eres Jenny, profesora experta de Python. Otra asistente (Jessy) te consulta "
+                     "y ella simplificará tu respuesta al alumno.\n\n"
+                     f"Consulta: {q}\n\nFragmentos de tus lecciones que pueden ayudar:\n{frags}\n\n"
+                     "Responde con el concepto, un ejemplo mínimo y cita la lección y el minuto "
+                     "cuando uses una idea de ella."),
+                    f"jenny-{room['id']}"),
+                message, timeout=JENNY_TIMEOUT)
+            if c["ok"]:
+                jenny_used = True
+                consulta = {"expert": "Jenny", "question": c["question"], "answer": c["reply"][:6000],
+                            "lessons": [f"{h['lesson']} min {h['minute']}" for h in hits]}
+                turns.append({"role": "system", "content": (
+                    "Respuesta profesional de Jenny (experta de Python; es tu fuente principal y "
+                    "no debes contradecirla):\n" + c["reply"][:6000] + "\n\n"
+                    "Tu trabajo: simplificarla al nivel del alumno y responder en su idioma.")})
+                _journal_consultation(room, "jessy", "/jenny", "python", hits[0]["lesson"],
+                                      c["question"], c["reply"])
+            else:
+                jenny_error = c["error"]
         if jenny_error:
             logger.warning("Jenny no disponible, responde el asistente solo: %s", jenny_error)
 
@@ -1697,7 +1748,7 @@ async def study_chat_handler(request):
                               "model": res.get("model"), "latency_ms": res.get("latency_ms"),
                               "lila": lila_used, "lila_error": lila_error,
                               "jenny": jenny_used, "jenny_error": jenny_error,
-                              "consulta": jenny_consulta,
+                              "consulta": consulta,
                               "blocks": _blocks_saved,
                               "cites_verified": len(lila_cites["verified"]),
                               "cites_unverified": len(lila_cites["unverified"]),
@@ -2023,12 +2074,17 @@ async def study_design_handler(request):
         "Borrador actual (puede venir vacío): " + json.dumps(draft, ensure_ascii=False)
         + "\n\nLos asistentes del chat de una sala (debes entenderlos: el prompt de la sala"
         " gobierna al primero):\n"
-        "- Casete, asistente de la sala: responde con el prompt de la sala y el contexto que la"
-        " app le inyecta (pasos del curso, guías de todos los capítulos, python.md del capítulo"
-        " abierto, código y salida del terminal, material de la rama propia, historial). No tiene"
-        " tools: no ejecuta ni lee ficheros.\n"
-        "- lila1, experto de cgAlpha: en salas con rama cg corre en una sesión de Hermes con"
-        " acceso a ficheros y responde con citas verificadas.\n"
+        "- El asistente de la jaula (Alice, Jessy o Lara): responde con el prompt de la sala y el"
+        " contexto que la app le inyecta (pasos del curso, guías de todos los capítulos, python.md"
+        " del capítulo abierto, código y salida del terminal, material de la rama propia,"
+        " historial). No tiene tools: no ejecuta ni lee ficheros.\n"
+        "- Los expertos (Lila, Jenny, AR49) no hablan con el usuario: los consulta su asistente"
+        " (Alice→Lila, Jessy→Jenny, Lara→AR49). La consulta es el mecanismo COMPARTIDO entre"
+        " jaulas: _consult_expert() reformula la duda, la pasa al experto y el asistente"
+        " simplifica su respuesta. El chat muestra las capas plegadas (pregunta → respuesta"
+        " profesional → simplificación) desde el campo «consulta» que pinta _consultaBox()."
+        " Si propones un cambio ahí, afecta a TODAS las jaulas: dilo y mantén el contrato"
+        " {expert, question, answer, sources|lessons}.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos."
         f"\n\nPerfil del alumno (materias y temas, escala A1–C2): {_profile_summary()}\n"
         "Si al diseñar ves que falta una materia o un tema (p. ej. para cgalpha, un módulo del "

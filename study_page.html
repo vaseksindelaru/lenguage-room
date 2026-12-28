@@ -3527,10 +3527,11 @@ function _consultaBox(c) {
   ans.className = 'consulta-answer';
   ans.textContent = c.answer;
   det.appendChild(ans);
-  if ((c.lessons || []).length) {
+  if ((c.lessons || []).length || (c.sources || []).length) {
     const les = document.createElement('div');
     les.className = 'meta';
-    les.textContent = 'lecciones: ' + c.lessons.join(', ');
+    les.textContent = (c.lessons ? 'lecciones: ' + c.lessons.join(', ') : '')
+      + (c.sources ? (c.lessons ? ' · ' : '') + 'fuentes: ' + c.sources.join(', ') : '');
     det.appendChild(les);
   }
   return det;
