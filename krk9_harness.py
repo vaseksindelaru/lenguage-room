@@ -181,6 +181,36 @@ def _buscar_command(sr, arg: str) -> Dict[str, Any]:
     return _cmd_resp("\n".join(lines))
 
 
+def _hoy_command(sr) -> Dict[str, Any]:
+    """`/hoy`: el acta del día - notas, tareas, dudas y lecciones de hoy."""
+    if not getattr(sr, "TODAY_ENABLED", True):
+        return _cmd_resp("El acta del día está apagada (KRK9_TODAY=0).")
+    j = sr._today_digest()
+    lines = [j["label"]]
+    if j.get("avg") is not None:
+        lines.append(f"  media de hoy: {j['avg']}/5 en {j['notes']} notas")
+    return _cmd_resp("\n".join(lines))
+
+
+def _marcapaginas_command(sr) -> Dict[str, Any]:
+    """`/marcapaginas`: dónde te quedaste en el libro, en todas las salas."""
+    if not getattr(sr, "BOOKMARKS_ENABLED", True):
+        return _cmd_resp("Los marcapáginas están apagados (KRK9_BOOKMARKS=0).")
+    bms = sr._bookmarks()
+    if not bms:
+        return _cmd_resp("🔖 no hay marcapáginas todavía "
+                         "(en la sala: perfil · marcapáginas · guardar aquí)")
+    names = {r["id"]: r.get("name") or r["id"] for r in sr._all_rooms()}
+    lines = [f"🔖 marcapáginas ({len(bms)}):"]
+    for b in bms[:12]:
+        lines.append(f"• {names.get(b.get('room'), b.get('room'))} · {b.get('label') or b.get('sec') or '?'}"
+                     + (f" · {b['note']}" if b.get("note") else "")
+                     + f" ({(b.get('ts') or '')[:10]})")
+    if len(bms) > 12:
+        lines.append(f"  … y {len(bms) - 12} más")
+    return _cmd_resp("\n".join(lines))
+
+
 def _nota_command(sr, arg: str) -> Dict[str, Any]:
     """`/nota <materia> [tema…] <0-5>`: apunta una nota y mueve el nivel con las reglas del perfil."""
     parts = arg.split()
@@ -235,6 +265,7 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
             "• /nota <materia> [tema] <0-5> — apuntar una nota y mover el nivel\n"
             "• /sesion — la sesión de hoy: qué estudiar ahora (repasos, errores, dudas, examen)\n"
             "• /buscar <palabra> — buscar en las lecciones, el curso y las dudas\n"
+            "• /hoy — lo que ya pasó hoy  |  /marcapaginas — dónde te quedaste\n"
             "• MCP — herramientas externas conectadas a Hermes (`hermes mcp ls`); se usan por /hermes o @hermes\n"
             "• /estado — preferencias actuales y proveedores LLM\n"
             "• /limpiar — vaciar este hilo (no toca Discord)"
@@ -334,7 +365,8 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
                          f"dime «apunta la reunión el {prop}» y la pongo en el calendario)")
         return _cmd_resp("\n".join(lines))
 
-    if cmd in ("repaso", "nivel", "dudas", "estudio", "nota", "sesion", "sesión", "buscar"):
+    if cmd in ("repaso", "nivel", "dudas", "estudio", "nota", "sesion", "sesión", "buscar",
+               "hoy", "marcapaginas", "marcapáginas"):
         # El loro mira (y con /nota apunta) la sala de estudio. Sin LLM.
         try:
             import study_routes as sr
@@ -344,6 +376,10 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
             return _nota_command(sr, arg)
         if cmd == "buscar":
             return _buscar_command(sr, arg)
+        if cmd == "hoy":
+            return _hoy_command(sr)
+        if cmd in ("marcapaginas", "marcapáginas"):
+            return _marcapaginas_command(sr)
         if cmd in ("sesion", "sesión"):
             steps = sr._session_plan()
             lines = ["Sesión de hoy:"] + [f"{s.get('icon', '·')} {s.get('label', '')}" for s in steps]
