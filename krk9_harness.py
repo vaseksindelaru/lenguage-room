@@ -182,6 +182,7 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
             "• /dev <texto> — Hermes cambia el código, lo verifica y reinicia el servidor\n"
             "• /reunion — convocar la reunión de secciones y ver su estado real\n"
             "• /recados — ver cola del harnés (@hermes, @lila, @ibbex)\n"
+            "• /repaso — lo que toca repasar hoy  |  /nivel [materia]  |  /dudas\n"
             "• MCP — herramientas externas conectadas a Hermes (`hermes mcp ls`); se usan por /hermes o @hermes\n"
             "• /estado — preferencias actuales y proveedores LLM\n"
             "• /limpiar — vaciar este hilo (no toca Discord)"
@@ -279,6 +280,50 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
             prop = (date.today() + timedelta(days=7)).isoformat()
             lines.append(f"Próxima reunión propuesta: {prop} (no hay ninguna en la agenda; "
                          f"dime «apunta la reunión el {prop}» y la pongo en el calendario)")
+        return _cmd_resp("\n".join(lines))
+
+    if cmd in ("repaso", "nivel", "dudas", "estudio"):
+        # El loro mira la sala de estudio (solo lectura, sin LLM).
+        try:
+            import study_routes as sr
+        except Exception as e:  # noqa: BLE001
+            return _cmd_resp(f"⚠ No pude leer la sala de estudio: {e}")
+        if cmd in ("repaso", "estudio"):
+            r = sr._repaso()
+            lines = [f"Repaso de hoy ({r['count']}):"]
+            for d in (r.get("due") or [])[:8]:
+                lines.append(f"• {d.get('title', '?')} · {d.get('subject', '')} · {d.get('state', '')}"
+                             f" (vence {d.get('next_review') or 'hoy'})")
+            for t in (r.get("topics_without_lesson") or [])[:5]:
+                lines.append(f"• {t['subject']}: {t['doubts']} dudas sin lección")
+            if r["count"] == 0:
+                lines.append("Nada vencido: al día.")
+            lines.append("Abrir: http://localhost:8081/estudio")
+            return _cmd_resp("\n".join(lines))
+        if cmd == "nivel":
+            prof = sr._profile()
+            subs = prof.get("subjects") or {}
+            want = arg.strip().lower()
+            if not subs:
+                return _cmd_resp("Aún sin niveles: se crean con la primera nota de un examen.")
+            if want:
+                v = subs.get(want) or next((x for k, x in subs.items() if k.startswith(want)), None)
+                if v is None:
+                    return _cmd_resp(f"No hay materia «{want}». Hay: {', '.join(sorted(subs))}.")
+                lines = [f"{want}: {v.get('level', 'A1')}"]
+                for t, n in sorted((v.get("topics") or {}).items()):
+                    lines.append(f"• {t}: {n.get('level', 'A1')} ({n.get('streak', 0)} buen(os) seguidos)")
+                return _cmd_resp("\n".join(lines))
+            return _cmd_resp("Niveles: " + " · ".join(
+                f"{k} {v.get('level', 'A1')}" for k, v in sorted(subs.items())))
+        # dudas
+        ds = sr._doubts(50)
+        pend = [d for d in ds if d.get("resolved") is False]
+        lines = [f"Dudas: {len(ds)} en el diario · {len(pend)} sin resolver"]
+        for d in pend[:5]:
+            lines.append(f"• [{d.get('subject', '?')}] {str(d.get('question') or '')[:90]}")
+        if not pend:
+            lines.append("Todas resueltas.")
         return _cmd_resp("\n".join(lines))
 
     if cmd in ("estado", "status"):
