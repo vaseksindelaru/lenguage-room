@@ -563,6 +563,11 @@
               color:#a9e3b2; background:#080a10; }
   .term-out.err { color:#ff9c94; }
   .term-out:empty { display:none; }
+  /* tarea del asistente: escrita en el terminal, sin ejecutar; explicación tras la salida real */
+  .tarea-note { margin:6px 0; padding:6px 10px; border-left:3px solid #e8c07a; background:#1a1f2c;
+                border-radius:4px; font-size:.85rem; color:#e8c07a; }
+  .task-reveal { margin-top:8px; padding:8px 10px; border-top:1px dashed var(--line);
+                 color:#d7e2f0; font-size:.88rem; white-space:pre-wrap; }
   .term-actions { display:flex; gap:8px; padding:8px 10px; border-top:1px solid var(--line); background:#141926; flex-wrap:wrap; }
   .term-actions .btn { padding:6px 12px; font-size:.82rem; }
   /* barra de archivo del terminal: nombre del programa, guardar, abrir, nuevo */
@@ -3460,10 +3465,46 @@ async function runCode(i) {
     state.textContent = j.ok ? '' : 'error';
     S.lastRun[i] = {code, output: txt};
     studyBroadcastTerm(i);
+    if (S.tarea && S.tarea.id) { reportTaskRun(S.tarea.id, txt, !!j.ok); showTaskReveal(i); }
   } catch (e) {
     outEl.textContent = 'Error de red al ejecutar.';
     outEl.className = 'term-out err';
     dot.className = 'dot err'; state.textContent = 'error';
+  }
+}
+
+async function reportTaskRun(id, output, ok) {
+  // La tarea queda con su salida REAL: es lo que después corrige la experta.
+  try {
+    await fetch('/api/study/tasks/output', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({id, output, ok})});
+  } catch (e) {}
+}
+
+function showTaskReveal(i) {
+  const outEl = document.getElementById('t' + i + 'Out');
+  if (!outEl || document.getElementById('reveal' + i)) return;
+  const b = document.createElement('button');
+  b.id = 'reveal' + i; b.className = 'btn ghost'; b.textContent = '🔍 Revelar la explicación';
+  b.style.marginTop = '8px';
+  b.onclick = () => revealTask(i, b);
+  outEl.appendChild(b);
+}
+
+async function revealTask(i, btn) {
+  const t = S.tarea, r = S.lastRun[i];
+  if (!t || !r) return;
+  btn.disabled = true; btn.textContent = '⏳ pensando…';
+  try {
+    const resp = await fetch('/api/study/tasks/reveal', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({id: t.id, output: r.output})});
+    const j = await resp.json();
+    const div = document.createElement('div');
+    div.className = 'task-reveal';
+    div.textContent = j.ok ? j.explanation : ('No se pudo: ' + (j.error || 'sin respuesta'));
+    btn.replaceWith(div);
+  } catch (e) {
+    btn.disabled = false; btn.textContent = '🔍 Revelar la explicación';
   }
 }
 
@@ -3583,6 +3624,16 @@ async function sendChat(ev) {
         // Consulta al experto: la pregunta y la respuesta profesional van plegadas;
         // la simplificación (lo que Jessy responde) es el texto visible de abajo.
         pending.appendChild(_consultaBox(j.consulta));
+      }
+      if (j.tarea && j.tarea.code) {
+        // Tarea del asistente: va al terminal del alumno, pero no se ejecuta:
+        // el límite no es un permiso del modelo, es que nadie pulsa Ejecutar.
+        S.tarea = j.tarea;
+        setCode(S.branch, j.tarea.code);
+        const tb = document.createElement('div');
+        tb.className = 'tarea-note';
+        tb.textContent = '📝 tarea' + (j.tarea.question ? ': ' + j.tarea.question : '') + ' · escrita en el terminal, sin ejecutar';
+        pending.appendChild(tb);
       }
       pending.appendChild(body);
       const m = document.createElement('span'); m.className='meta';

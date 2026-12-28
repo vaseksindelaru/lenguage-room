@@ -34,6 +34,10 @@ STUDY_STORE = pathlib.Path.home() / ".english-bot" / "study_rooms.json"
 # Documento fundacional de cada arquitecto (por sala y rama): texto aparte, no
 # dentro de la ficha de la sala, para no engordar cada /api/study/rooms.
 CONSTITUTION_STORE = pathlib.Path.home() / ".english-bot" / "study_constitutions.json"
+# Tareas del terminal: el asistente propone, el alumno ejecuta. Una línea JSONL
+# por evento (propuesta, ejecución); la última gana. KRK9_STUDY_TASKS=0 las apaga.
+TASKS_STORE = pathlib.Path.home() / ".english-bot" / "study_tasks.jsonl"
+TASKS_ENABLED = os.environ.get("KRK9_STUDY_TASKS", "1") != "0"
 
 # --- lila1: el experto tecnico de cgAlpha de la sala cgalpha -------------------
 # Cada sala tiene su propia sesion de Hermes (lila1-<sala>) en el perfil cgalpha:
@@ -579,6 +583,10 @@ def _constitution_template(room: Dict[str, Any], branch_i: int = 0) -> str:
 - Recibe el material de la rama y lo muestra en el panel de curso (texto y pasos).
 - El asistente responde con el prompt de la sala y el contexto de lo que el usuario ve.
 - El terminal (estilo Colab) ejecuta Python de verdad y su código se guarda solo.
+- Las tareas del terminal (mecanismo compartido): el asistente puede cerrar con
+  ```tarea {"question","code"}```; el código se escribe en la entrada SIN ejecutarse y la
+  salida real se guarda con la tarea (study_tasks.jsonl). «Revelar» explica esa salida
+  citándola. KRK9_STUDY_TASKS=0 lo apaga; si se cambia, afecta a todas las jaulas.
 - Los paneles son ventanas movibles; su estado se guarda por sala y por ventana (dos monitores).
 - El arquitecto (yo) diseño cambios: ramas, nombre, objetivo y prompt; el servidor los valida.
 
@@ -1014,19 +1022,23 @@ _ANNOTATE_HINT = (
     "Si eres evaluador (Lila, Jenny o AR49) también puedes ajustar el nivel con ```perfil "
     '{"subject","topic","level","note"}``` (nivel A1–C2), y si puntúas una respuesta añade '
     '```evalua {"subject","topic","score","max","route","note"}``` (score 0..max; route como en duda).\n'
+    "Si el alumno debe PRACTICAR, cierra con UNA ```tarea {\"question\",\"code\"}```: la pregunta "
+    "que debe responder y el código para su terminal, con #comentarios y huecos TODO que él "
+    "completa (nunca la solución). Se escribe en su terminal pero NO se ejecuta hasta que él "
+    "pulse Ejecutar.\n"
     "No lo uses para charla normal: solo dudas resueltas y niveles cambiados."
 )
 
-_BLOCK_RE = re.compile(r"```(duda|perfil|evalua)\s*(\{.*?\})\s*```", re.DOTALL)
+_BLOCK_RE = re.compile(r"```(duda|perfil|evalua|tarea)\s*(\{.*?\})\s*```", re.DOTALL)
 
 
 def _take_blocks(text: str):
-    """Separa los bloques ```duda```/```perfil```/```evalua``` de la respuesta visible.
+    """Separa los bloques ```duda```/```perfil```/```evalua```/```tarea``` de la respuesta visible.
 
-    Devuelve (texto sin bloques, {"duda": [...], "perfil": [...], "evalua": [...]}).
+    Devuelve (texto sin bloques, {"duda": [...], "perfil": [...], "evalua": [...], "tarea": [...]}).
     Un bloque mal formado no rompe la respuesta: se queda como texto.
     """
-    blocks: Dict[str, List[Dict[str, Any]]] = {"duda": [], "perfil": [], "evalua": []}
+    blocks: Dict[str, List[Dict[str, Any]]] = {"duda": [], "perfil": [], "evalua": [], "tarea": []}
 
     def _repl(m):
         try:
@@ -1042,9 +1054,34 @@ def _take_blocks(text: str):
     return clean.strip(), blocks
 
 
+def _tasks() -> Dict[str, Dict[str, Any]]:
+    """Las tareas del terminal por id, fundiendo sus eventos (la última gana)."""
+    tasks: Dict[str, Dict[str, Any]] = {}
+    try:
+        lines = TASKS_STORE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return tasks
+    for line in lines:
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        tid = ev.get("id") or ""
+        if tid:
+            tasks.setdefault(tid, {}).update(ev)
+    return tasks
+
+
+def _append_task(ev: Dict[str, Any]) -> None:
+    """Una línea JSONL por evento de tarea (solo-añadir)."""
+    TASKS_STORE.parent.mkdir(parents=True, exist_ok=True)
+    with TASKS_STORE.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(ev, ensure_ascii=False) + "\n")
+
+
 def _apply_blocks(blocks: Dict[str, List[Dict[str, Any]]], room_name: str = "") -> Dict[str, Any]:
-    """Guarda lo que el asistente anotó: dudas resueltas, niveles y puntuaciones."""
-    saved: Dict[str, Any] = {"doubts": 0, "levels": 0, "evals": 0, "errors": []}
+    """Guarda lo que el asistente anotó: dudas resueltas, niveles, puntuaciones y tareas."""
+    saved: Dict[str, Any] = {"doubts": 0, "levels": 0, "evals": 0, "tasks": [], "errors": []}
     for d in blocks.get("duda") or []:
         route = (d.get("route") or "").strip()
         if route not in DOUBT_ROUTES:
@@ -1087,6 +1124,16 @@ def _apply_blocks(blocks: Dict[str, List[Dict[str, Any]]], room_name: str = "") 
                 except ValueError as exc:
                     saved["errors"].append(str(exc))
             _save_profile(data)
+    for t in (blocks.get("tarea") or [])[:1] if TASKS_ENABLED else []:
+        code = (t.get("code") or "").strip()
+        if not code:
+            saved["errors"].append("tarea sin código")
+            continue
+        tid = uuid.uuid4().hex[:12]
+        task = {"id": tid, "question": (t.get("question") or "").strip()[:500], "code": code[:8000]}
+        _append_task({"id": tid, "event": "propuesta", "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                      "room": room_name, **task})
+        saved["tasks"].append(task)
     return saved
 
 
@@ -1790,6 +1837,7 @@ async def study_chat_handler(request):
                               "jenny": jenny_used, "jenny_error": jenny_error,
                               "ar49": ar49_used, "ar49_error": ar49_error,
                               "consulta": consulta,
+                              "tarea": (_blocks_saved.get("tasks") or [{}])[0],
                               "blocks": _blocks_saved,
                               "cites_verified": len(lila_cites["verified"]),
                               "cites_unverified": len(lila_cites["unverified"]),
@@ -1915,6 +1963,52 @@ async def study_run_handler(request):
             tb = 'Traceback (most recent call last):\n' + tb[tb.index('File "<terminal>"'):]
         err.write(tb if tb.strip().endswith(str(exc)) else f"{type(exc).__name__}: {exc}\n")
     return web.json_response({"ok": ok, "output": out.getvalue() + err.getvalue()})
+
+
+async def study_task_output_handler(request):
+    """POST {id, output, ok} → anota la ejecución real de una tarea del terminal."""
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    tid = (body.get("id") or "").strip()
+    if tid not in _tasks():
+        return web.json_response({"ok": False, "error": "tarea desconocida"}, status=404)
+    _append_task({"id": tid, "event": "run", "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                  "ok": bool(body.get("ok")), "output": (body.get("output") or "")[:4000]})
+    return web.json_response({"ok": True})
+
+
+async def study_task_reveal_handler(request):
+    """POST {id, output?} → explicación breve del asistente, anclada a la salida real."""
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    task = _tasks().get((body.get("id") or "").strip()) or {}
+    if not task:
+        return web.json_response({"ok": False, "error": "tarea desconocida"}, status=404)
+    output = (body.get("output") or task.get("output") or "")[:3000]
+    from llm_client import call_openrouter_meta
+    res = await call_openrouter_meta([{"role": "user", "content": (
+        "Eres el asistente de la Sala de estudio y explicas al alumno lo que acaba de hacer "
+        "en el terminal.\n"
+        f"Pregunta de la tarea: {task.get('question') or '(sin pregunta)'}\n"
+        f"Código propuesto:\n{task.get('code') or ''}\n\n"
+        f"Salida real del alumno:\n{output or '(aún no lo ejecutó)'}\n\n"
+        "Explica en 3-5 frases qué pasó de verdad: cita al menos una frase literal de la salida, "
+        "di qué hizo bien el alumno y qué le faltó (los TODO). No inventes líneas que no aparezcan."
+    )}], max_tokens=400)
+    if not res.get("ok") or not (res.get("text") or "").strip():
+        return web.json_response({"ok": False, "error": res.get("error") or "el asistente no respondió"},
+                                 status=502)
+    return web.json_response({"ok": True, "explanation": res["text"].strip()})
+
+
+async def study_tasks_handler(request):
+    """GET → tareas del terminal (últimas primero) con su último estado."""
+    items = sorted(_tasks().values(), key=lambda t: t.get("ts") or "", reverse=True)[:50]
+    return web.json_response({"ok": True, "tasks": items})
 
 
 async def study_page_handler(request):
@@ -2126,6 +2220,12 @@ async def study_design_handler(request):
         " profesional → simplificación) desde el campo «consulta» que pinta _consultaBox()."
         " Si propones un cambio ahí, afecta a TODAS las jaulas: dilo y mantén el contrato"
         " {expert, question, answer, sources|lessons}.\n"
+        "- La terminal de la sala EJECUTA Python de verdad (exec aislado; no es un PTY: sin shell,"
+        " sin señales). Si el asistente cierra con ```tarea {\"question\",\"code\"}```, el código se"
+        " escribe en la entrada del terminal SIN ejecutarse y su salida real se guarda con la tarea"
+        " en ~/.english-bot/study_tasks.jsonl; /api/study/tasks/reveal la explica anclada a esa"
+        " salida. KRK9_STUDY_TASKS=0 lo apaga. Si propones pasar a un PTY real (xterm.js + pty),"
+        " es un cambio grande de frontend y backend: dilo.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos."
         f"\n\nPerfil del alumno (materias y temas, escala A1–C2): {_profile_summary()}\n"
         "Si al diseñar ves que falta una materia o un tema (p. ej. para cgalpha, un módulo del "
@@ -2541,6 +2641,9 @@ def register_study_routes(app):
     app.router.add_get("/api/study/rules", study_rules_handler)
     app.router.add_post("/api/study/rules", study_rules_handler)
     app.router.add_post("/api/study/run", study_run_handler)
+    app.router.add_post("/api/study/tasks/output", study_task_output_handler)
+    app.router.add_post("/api/study/tasks/reveal", study_task_reveal_handler)
+    app.router.add_get("/api/study/tasks", study_tasks_handler)
     app.router.add_post("/api/study/stt", study_stt_handler)
     app.router.add_post("/api/study/complete", study_complete_handler)
     app.router.add_get("/api/study/files", study_files_handler)
