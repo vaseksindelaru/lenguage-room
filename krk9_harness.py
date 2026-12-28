@@ -159,6 +159,33 @@ def dispatch(
     return {"ok": True, "message": envelope}
 
 
+def _nota_command(sr, arg: str) -> Dict[str, Any]:
+    """`/nota <materia> [tema…] <0-5>`: apunta una nota y mueve el nivel con las reglas del perfil."""
+    parts = arg.split()
+    if len(parts) < 2:
+        return _cmd_resp("Uso: `/nota <materia> [tema] <0-5>` · ejemplo: `/nota english grammar 4`.")
+    try:
+        score = int(parts[-1])
+    except ValueError:
+        return _cmd_resp("La nota va al final y es un entero: `/nota english grammar 4`.")
+    subject = parts[0].lower()
+    topic = " ".join(parts[1:-1]).lower()
+    with sr._profile_lock:
+        data = sr._profile()
+        try:
+            entry = sr._score(data, {"subject": subject, "topic": topic, "score": score,
+                                     "note": "nota desde el CLI"}, "krk9-cli")
+        except ValueError as exc:
+            return _cmd_resp(f"⚠ {exc}")
+        sr._save_profile(data)
+    node = (data["subjects"].get(subject) or {})
+    if topic:
+        node = (node.get("topics") or {}).get(topic) or node
+    moved = {"sube": " ↑ subió", "baja": " ↓ bajó"}.get(entry.get("moved") or "", "")
+    return _cmd_resp(f"{entry['subject']}{'/' + entry['topic'] if entry['topic'] else ''}: "
+                     f"{score}/{entry['max']} → nivel {node.get('level', 'A1')}{moved}")
+
+
 def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
     parsed = parse_slash_command(message)
     if parsed is None:
@@ -183,6 +210,7 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
             "• /reunion — convocar la reunión de secciones y ver su estado real\n"
             "• /recados — ver cola del harnés (@hermes, @lila, @ibbex)\n"
             "• /repaso — lo que toca repasar hoy  |  /nivel [materia]  |  /dudas\n"
+            "• /nota <materia> [tema] <0-5> — apuntar una nota y mover el nivel\n"
             "• MCP — herramientas externas conectadas a Hermes (`hermes mcp ls`); se usan por /hermes o @hermes\n"
             "• /estado — preferencias actuales y proveedores LLM\n"
             "• /limpiar — vaciar este hilo (no toca Discord)"
@@ -282,12 +310,14 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
                          f"dime «apunta la reunión el {prop}» y la pongo en el calendario)")
         return _cmd_resp("\n".join(lines))
 
-    if cmd in ("repaso", "nivel", "dudas", "estudio"):
-        # El loro mira la sala de estudio (solo lectura, sin LLM).
+    if cmd in ("repaso", "nivel", "dudas", "estudio", "nota"):
+        # El loro mira (y con /nota apunta) la sala de estudio. Sin LLM.
         try:
             import study_routes as sr
         except Exception as e:  # noqa: BLE001
             return _cmd_resp(f"⚠ No pude leer la sala de estudio: {e}")
+        if cmd == "nota":
+            return _nota_command(sr, arg)
         if cmd in ("repaso", "estudio"):
             r = sr._repaso()
             lines = [f"Repaso de hoy ({r['count']}):"]
