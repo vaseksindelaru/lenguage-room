@@ -3150,7 +3150,8 @@ async def study_aula_handler(request):
                               "tasks": tasks, "history": list(history.values()),
                               "cages": cages, "rules": prof.get("rules"),
                               "repaso": _repaso() if REPASO_ENABLED else {},
-                              "sesion": _session_plan() if SESSION_ENABLED else []})
+                              "sesion": _session_plan() if SESSION_ENABLED else [],
+                              "hoy": (_today_digest() if TODAY_ENABLED else {}).get("label") or ""})
 
 
 # --- lecciones de repaso (AR49 las escribe, las expertas las revisan) ---------
@@ -3638,6 +3639,37 @@ async def study_export_handler(request):
     return web.Response(text=json.dumps(prof, ensure_ascii=False, indent=1),
                         content_type="application/json",
                         headers={"Content-Disposition": 'attachment; filename="krk9-perfil.json"'})
+
+
+# --- El acta del día: qué pasó hoy en la sala ------------------------------------
+# La sesión mira hacia delante; esto mira hacia atrás. Determinista, sin LLM.
+TODAY_ENABLED = os.environ.get("KRK9_TODAY", "1") != "0"
+
+
+def _today_digest() -> Dict[str, Any]:
+    from datetime import date
+    today = date.today().isoformat()
+    prof = _profile()
+    notes = [h for h in (prof.get("history") or []) if (h.get("ts") or "").startswith(today)]
+    avg = round(sum(h.get("score") or 0 for h in notes) / len(notes), 1) if notes else None
+    dudas = [d for d in _doubts(limit=500) if (d.get("ts") or "").startswith(today)]
+    lessons = [m for m in (_read_lesson(p) for p in _lesson_files())
+               if (m.get("created") or "").startswith(today)]
+    tasks = [t for t in _tasks().values() if (t.get("ts") or "").startswith(today)]
+    parts = []
+    if notes:
+        parts.append(f"{len(notes)} nota{'s' if len(notes) != 1 else ''}"
+                     + (f" (media {avg})" if avg is not None else ""))
+    if tasks:
+        parts.append(f"{len(tasks)} tarea{'s' if len(tasks) != 1 else ''}")
+    if dudas:
+        parts.append(f"{len(dudas)} duda{'s' if len(dudas) != 1 else ''}")
+    if lessons:
+        parts.append(f"{len(lessons)} lección{'es' if len(lessons) != 1 else ''} nueva"
+                     f"{'s' if len(lessons) != 1 else ''}")
+    label = "📋 hoy: " + (" · ".join(parts) if parts else "nada todavía, estrena el día")
+    return {"date": today, "notes": len(notes), "avg": avg, "tasks": len(tasks),
+            "doubts": len(dudas), "lessons": len(lessons), "label": label}
 
 
 async def _review_lesson(request, lesson: Dict[str, Any], body: Dict[str, Any]):
