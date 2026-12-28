@@ -3874,6 +3874,18 @@ function _consultaBox(c) {
       + (c.sources ? (c.lessons ? ' · ' : '') + 'fuentes: ' + c.sources.join(', ') : '');
     det.appendChild(les);
   }
+  // malla de expertos: a quién consultó el experto antes de responder
+  (c.peers || []).forEach(p => {
+    const d2 = document.createElement('details');
+    d2.className = 'consulta';
+    const s2 = document.createElement('summary');
+    s2.textContent = `↳ consultó a ${p.expert}: ${p.question}`;
+    const a2 = document.createElement('div');
+    a2.className = 'consulta-answer';
+    a2.textContent = p.answer;
+    d2.appendChild(s2); d2.appendChild(a2);
+    det.appendChild(d2);
+  });
   return det;
 }
 async function sendChat(ev, opts) {

@@ -1200,6 +1200,53 @@ async def _consult_expert(name: str, ask: Callable[[str], Dict[str, Any]], messa
     return {"ok": True, "question": q, "reply": reply, "error": "", "data": res}
 
 
+# --- Malla de expertos: un experto consulta a otro ---------------------------
+# AR49 (experto del libro) puede pedir ayuda a Lila (verdad de cgAlpha) o a
+# Jenny (claridad de Python) mientras prepara una lección. Una ronda como
+# máximo, sin recursión: quien consulta no vuelve a consultar.
+EXPERT_MESH_ENABLED = os.environ.get("KRK9_MESH", "1") != "0"
+MESH_TIMEOUT = int(os.environ.get("KRK9_MESH_TIMEOUT", "150"))   # tope por sub-consulta
+_MESH_RE = re.compile(r"```consulta\s*(\{.*?\})\s*```", re.DOTALL)
+
+
+def _mesh_requests(text: str) -> List[Dict[str, Any]]:
+    """Las consultas a otros expertos que pide un experto ({experto, pregunta})."""
+    out = []
+    for m in _MESH_RE.finditer(text or ""):
+        try:
+            data = json.loads(m.group(1))
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict) and str(data.get("experto") or "").strip():
+            out.append(data)
+    return out
+
+
+def _mesh_clean(text: str) -> str:
+    """La respuesta visible del experto, sin sus bloques de consulta."""
+    return _MESH_RE.sub("", text or "").strip()
+
+
+def _ar49_prompt(q: str, ctx_txt: str, peers: str = "") -> str:
+    """El encargo de AR49; con `peers`, integra lo que respondieron sus colegas."""
+    p = ("Eres AR49, experto del método de transformación del libro cgAlpha→NAF. "
+         "Tu producto son lecciones: distingues lo que el libro registra del MÉTODO "
+         "que va más allá. Otra asistente (Lara) te consulta y ella se lo presentará "
+         "al alumno."
+         "\n\nFuentes: el libro en ~/wiki-llm/book y los documentos del método en "
+         "~/cgalpha-transform/design-session (léelos con tus herramientas si hacen falta).")
+    if peers:
+        p += ("\n\nTus colegas respondieron a lo que les pediste (úsalo como fuente, "
+              "no lo repitas ni lo contradigas):\n" + peers)
+    else:
+        p += ("\n\nSi necesitas la verdad de cgAlpha o la claridad de Python, pide ayuda con "
+              "```consulta {\"experto\":\"lila\"|\"jenny\",\"pregunta\":\"...\"}``` (máx. 2): "
+              "el sistema se la pasará al colega y te traerá su respuesta antes de cerrar.")
+    p += f"\n\nConsulta: {q}\n\nContexto de la sala:\n{ctx_txt}\n\n"
+    p += "Responde con el método por fases, cita los documentos que uses y no inventes."
+    return p
+
+
 def _journal_consultation(room: Dict[str, Any], assistant: str, route: str, subject: str,
                           topic: str, question: str, answer: str,
                           resolved: bool = True) -> None:
@@ -2061,26 +2108,61 @@ async def study_chat_handler(request):
     if room and room.get("id") == _setting("ar49_room", AR49_ROOM):
         from hermes_bridge import ask_hermes_session
         ctx_txt = ctx.strip()[:8000]
-        c = await _consult_expert(
-            "AR49",
-            lambda q: ask_hermes_session(
-                ("Eres AR49, experto del método de transformación del libro cgAlpha→NAF. "
-                 "Tu producto son lecciones: distingues lo que el libro registra del MÉTODO "
-                 "que va más allá. Otra asistente (Lara) te consulta y ella se lo presentará "
-                 "al alumno."
-                 "\n\nFuentes: el libro en ~/wiki-llm/book y los documentos del método en "
-                 "~/cgalpha-transform/design-session (léelos con tus herramientas si hacen falta)."
-                 f"\n\nConsulta: {q}\n\nContexto de la sala:\n{ctx_txt}\n\n"
-                 "Responde con el método por fases, cita los documentos que uses y no inventes."),
-                f"ar49-{room['id']}"),
-            message, timeout=AR49_TIMEOUT)
+        ask_ar49 = lambda q, peers="": ask_hermes_session(_ar49_prompt(q, ctx_txt, peers), f"ar49-{room['id']}")
+        c = await _consult_expert("AR49", ask_ar49, message, timeout=AR49_TIMEOUT)
         if c["ok"]:
             ar49_used = True
-            consulta = {"expert": "AR49", "question": c["question"], "answer": c["reply"][:6000],
-                        "sources": []}
+            ar_reply = _mesh_clean(c["reply"])
+            peers: List[Dict[str, str]] = []
+            for req in (_mesh_requests(c["reply"])[:2] if EXPERT_MESH_ENABLED else []):
+                who = str(req.get("experto") or "").strip().lower()
+                q = " ".join(str(req.get("pregunta") or "").split())[:400]
+                if not q or who not in ("lila", "jenny"):
+                    continue
+                if who == "lila":
+                    cc = await _consult_expert(
+                        "Lila",
+                        lambda qq: ask_lila(
+                            f"AR49, experto del libro, te consulta mientras prepara una lección "
+                            f"para el alumno: {qq}\n\n"
+                            "Responde con fuentes (ruta:línea, capítulo, state.db, doc de NAF).",
+                            f"lila1-{room['id']}"),
+                        q, timeout=min(MESH_TIMEOUT, LILA_TIMEOUT))
+                    route, subject = "/ar49/lila", "cgalpha"
+                else:
+                    hits = _jenny_lookup(q)
+                    frags = "\n\n".join(
+                        f"# {h['lesson']} · min {h['minute']}\n{h['text']}" for h in hits)
+                    cc = await _consult_expert(
+                        "Jenny",
+                        lambda qq: ask_hermes_session(
+                            ("Eres Jenny, profesora experta de Python. AR49, experto del libro, "
+                             "te consulta mientras prepara una lección de repaso.\n\n"
+                             f"Consulta: {qq}\n\nFragmentos de tus lecciones que pueden ayudar:\n"
+                             f"{frags or '(ninguno)'}\n\n"
+                             "Responde con el concepto, un ejemplo mínimo y cita la lección y el minuto."),
+                            f"jenny-{room['id']}"),
+                        q, timeout=min(MESH_TIMEOUT, JENNY_TIMEOUT))
+                    route, subject = "/ar49/jenny", "python"
+                if cc["ok"]:
+                    peers.append({"expert": "Lila" if who == "lila" else "Jenny",
+                                  "question": cc["question"], "answer": cc["reply"][:3000]})
+                    _journal_consultation(room, "lara", route, subject, "", cc["question"], cc["reply"])
+                else:
+                    _journal_consultation(room, "lara", route, subject, "", q, cc["error"], resolved=False)
+            if peers:
+                colegas = "\n\n".join(
+                    f"Respuesta de {p['expert']} a tu consulta «{p['question']}»:\n{p['answer']}"
+                    for p in peers)
+                c2 = await _consult_expert("AR49", lambda q: ask_ar49(q, colegas), message,
+                                           timeout=AR49_TIMEOUT)
+                if c2["ok"]:
+                    ar_reply = _mesh_clean(c2["reply"])
+            consulta = {"expert": "AR49", "question": c["question"], "answer": ar_reply[:6000],
+                        "sources": [], "peers": peers}
             turns.append({"role": "system", "content": (
                 "Respuesta profesional de AR49 (experto del método de transformación; es tu fuente "
-                "principal y no debes contradecirla):\n" + c["reply"][:6000] + "\n\n"
+                "principal y no debes contradecirla):\n" + ar_reply[:6000] + "\n\n"
                 "Tu trabajo: presentarla al alumno con tus palabras, sin perder el método.")})
             _journal_consultation(room, "lara", "/ar49", "cgalpha-naf", "",
                                   c["question"], c["reply"])
@@ -3006,6 +3088,9 @@ async def study_design_handler(request):
         "- Interfaz multilingüe (ES · EN · DE): los textos de la interfaz (no el contenido) viven en"
         " ui_strings.json y los sirve /api/study/ui; se eligen con el selector de la cabecera y lo"
         " que falte cae al español. KRK9_IDIOMAS=0 la deja en español.\n"
+        "- Malla de expertos: AR49 puede consultar a Lila o a Jenny (```consulta {\"experto\",\"pregunta\"}```,"
+        " máx. 2); el servidor se la pasa al colega, la anota en el diario y AR49 integra la respuesta"
+        " en una segunda vuelta. Sin recursión. KRK9_MESH=0 lo apaga.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos.\n"
         "Recuerdas los últimos mensajes de esta sala y rama (la conversación se guarda): si el"
         " Operador dice «lo de antes», se refiere a ellos; la conversación se reinicia desde el panel."
