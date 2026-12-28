@@ -4228,6 +4228,7 @@ async function loadLearner() {
       const temas = Object.entries(v.topics || {}).map(([t, x]) =>
         `${esc(t)} ${esc(x.level)}${_scoreLine(x)}`).join('<br>');
       return `<div><b>${esc(k)}</b>: ${esc(v.level)}${_scoreLine(v)}` +
+        ` <button class="mini-btn" onclick="appealNote('${esc(k)}')" title="apelar: rebate con tu prueba">⚖ apelar</button>` +
         (temas ? `<div class="muted" style="margin-left:1em">${temas}</div>` : '') + '</div>';
     }).join('') || '<span class="muted">Aún no hay materias: el arquitecto las añade (a sugerencia de Lila, Jenny o AR49).</span>') +
       (rules.max_score ? `<div class="muted">reglas: 0-${rules.max_score}, aprueba ${rules.pass_score}, +${rules.up_streak} sube / ${rules.down_streak} baja</div>` : '');
@@ -4240,6 +4241,25 @@ function toggleLearner() {
   const hidden = b.classList.toggle('hidden');
   document.getElementById('learnerCaret').textContent = hidden ? '⌄' : '⌃';
   if (!hidden) loadLearner();
+}
+// Apelación de una nota: el alumno rebate con su prueba y la experta decide.
+async function appealNote(subject) {
+  const text = prompt(`Apelación de ${subject}: ¿qué prueba tienes de que la nota no refleja lo que sabes?`);
+  if (!text || !text.trim()) return;
+  addMsg('assistant', `⚖ apelación de ${subject} enviada a su experta…`);
+  try {
+    const d = await fetch('/api/study/appeal', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject, text: text.trim() }),
+    }).then(r => r.json());
+    addMsg('assistant', d.ok
+      ? `⚖ apelación ${d.accepted ? 'ACEPTADA' : 'rechazada'}${d.level ? ` → nivel ${d.level}` : ''}` +
+        `${d.motivo ? `: ${d.motivo}` : ''}\n${d.reply || ''}`
+      : `⚖ no se pudo apelar: ${d.error || 'error'}`);
+    loadLearner();
+  } catch (e) {
+    addMsg('assistant', `⚖ no se pudo apelar: ${e.message || e}`);
+  }
 }
 function learnerExam() {
   const inp = document.getElementById('chatInput');

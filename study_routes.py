@@ -927,7 +927,7 @@ DOUBTS_STORE = pathlib.Path.home() / ".english-bot" / "study_doubts.jsonl"
 LEVELS = ("A1", "A2", "B1", "B2", "C1", "C2")
 # Ruta de una duda: quién respondió y a quién consultó.
 #   /lila · /jenny · /ar49 (por sí solo) · /ar49/lila · /ar49/jenny (consultando)
-DOUBT_ROUTES = ("/lila", "/jenny", "/ar49", "/ar49/lila", "/ar49/jenny")
+DOUBT_ROUTES = ("/lila", "/jenny", "/ar49", "/ar49/lila", "/ar49/jenny", "/apelacion")
 
 _profile_lock = threading.Lock()
 
@@ -1261,6 +1261,28 @@ def _journal_consultation(room: Dict[str, Any], assistant: str, route: str, subj
                    "question": question, "answer": answer[:1000], "resolved": resolved})
 
 
+# --- Apelación de una nota ---------------------------------------------------
+# El alumno rebate el nivel/nota de una materia con su prueba («esto ya lo sé
+# porque...»). La experta de esa materia revisa con el perfil y el historial y
+# decide con evidencia; si acepta con un nivel, el perfil lo registra.
+APPEAL_ENABLED = os.environ.get("KRK9_APELACION", "1") != "0"
+APPEAL_TIMEOUT = int(os.environ.get("KRK9_APPEAL_TIMEOUT", "180"))
+SUBJECT_EXPERT = {"cgalpha": "lila", "python": "jenny"}
+_APPEAL_RE = re.compile(r"```apelacion\s*(\{.*?\})\s*```", re.DOTALL)
+
+
+def _appeal_decision(text: str) -> Dict[str, Any]:
+    """La decisión que escribe la experta en un bloque ```apelacion {...}```."""
+    m = _APPEAL_RE.search(text or "")
+    if not m:
+        return {}
+    try:
+        data = json.loads(m.group(1))
+    except json.JSONDecodeError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 # Lo que el asistente puede anotar al final de su respuesta (bloques que el
 # servidor guarda y quita del texto visible).
 _ANNOTATE_HINT = (
@@ -1460,6 +1482,84 @@ async def study_profile_handler(request):
             return web.json_response({"ok": False, "error": str(exc)}, status=400)
         _save_profile(data)
     return web.json_response({"ok": True, "entry": entry, "profile": data})
+
+
+async def study_appeal_handler(request):
+    """POST {subject, topic?, text} → el alumno apela una nota y su experta revisa.
+
+    La experta de la materia (Lila para cgAlpha, Jenny para Python) ve el perfil,
+    el historial y la apelación, y decide con evidencia. Si acepta con un nivel,
+    el perfil lo registra (queda en el historial como apelación).
+    """
+    if not APPEAL_ENABLED:
+        return web.json_response({"ok": False, "error": "apelación desactivada"}, status=403)
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    subject = (body.get("subject") or "").strip().lower()
+    topic = (body.get("topic") or "").strip().lower()
+    text = (body.get("text") or "").strip()[:2000]
+    if not subject or not text:
+        return web.json_response({"ok": False, "error": "materia y texto requeridos"}, status=400)
+    data = _profile()
+    if subject not in (data.get("subjects") or {}):
+        return web.json_response({"ok": False, "error": f"materia desconocida: {subject}"}, status=400)
+    s = data["subjects"][subject]
+    entry = (s.get("topics") or {}).get(topic) if topic else s
+    hist = [h for h in (data.get("history") or []) if h.get("subject") == subject][-8:]
+    who = SUBJECT_EXPERT.get(subject, "lila")
+    prompt = (
+        f"Eres la experta evaluadora de la materia {subject}. El alumno APELA su nota/nivel.\n\n"
+        f"Perfil de la materia: nivel {s.get('level')}"
+        + (f", tema {topic}: nivel {(entry or {}).get('level')}" if topic else "")
+        + f"\nHistorial reciente: {json.dumps(hist, ensure_ascii=False)}\n"
+        f"Su apelación (texto literal): {text}\n\n"
+        "Decide CON EVIDENCIA (lo que demuestra, no lo que promete): ¿aceptas la apelación? "
+        "Si la aceptas puedes subir el nivel (A1..C2); si no, di qué prueba falta.\n"
+        'Responde con un bloque ```apelacion {"aceptada": true|false, "nivel": "A2", "motivo": "..."}```'
+        " y después 2-3 frases para el alumno."
+    )
+    if who == "jenny":
+        from hermes_bridge import ask_hermes_session
+        hits = _jenny_lookup(text)
+        frags = "\n\n".join(f"# {h['lesson']} · min {h['minute']}\n{h['text']}" for h in hits)
+        if frags:
+            prompt += f"\n\nFragmentos de tus lecciones que pueden ayudar:\n{frags}"
+        res = await _consult_expert(
+            "Jenny", lambda qq: ask_hermes_session(prompt, f"jenny-{subject}"),
+            text, timeout=APPEAL_TIMEOUT)
+    else:
+        res = await _consult_expert(
+            "Lila", lambda qq: ask_lila(prompt, f"lila1-{subject}"),
+            text, timeout=APPEAL_TIMEOUT)
+    reply = (res.get("reply") or res.get("error") or "").strip()
+    if not res.get("ok") or not reply:
+        _journal_consultation({"name": "apelación"}, who, "/apelacion", subject, topic,
+                              text, reply or "sin respuesta", resolved=False)
+        return web.json_response({"ok": False, "error": reply or "la experta no respondió"})
+    decision = _appeal_decision(reply)
+    accepted = bool(decision.get("aceptada"))
+    applied = ""
+    if accepted:
+        level = str(decision.get("nivel") or "").strip().upper()
+        if level in LEVELS:
+            with _profile_lock:
+                fresh = _profile()
+                try:
+                    _level_change(fresh, subject, topic, level, who,
+                                  "apelación aceptada: " + str(decision.get("motivo") or "")[:200])
+                    _save_profile(fresh)
+                    applied = level
+                    data = fresh
+                except ValueError:
+                    applied = ""
+    _journal_consultation({"name": "apelación"}, who, "/apelacion", subject, topic,
+                          text, reply, resolved=accepted)
+    return web.json_response({"ok": True, "accepted": accepted, "level": applied,
+                              "motivo": str(decision.get("motivo") or ""),
+                              "reply": _APPEAL_RE.sub("", reply).strip(),
+                              "profile": data})
 
 
 async def study_subjects_handler(request):
@@ -3091,6 +3191,10 @@ async def study_design_handler(request):
         "- Malla de expertos: AR49 puede consultar a Lila o a Jenny (```consulta {\"experto\",\"pregunta\"}```,"
         " máx. 2); el servidor se la pasa al colega, la anota en el diario y AR49 integra la respuesta"
         " en una segunda vuelta. Sin recursión. KRK9_MESH=0 lo apaga.\n"
+        "- Apelación: el alumno puede rebatir el nivel/nota de una materia con su prueba (botón ⚖ en su perfil);"
+        " la experta de la materia revisa perfil, historial y apelación, y decide con evidencia"
+        " (```apelacion {\"aceptada\", \"nivel\"?, \"motivo\"}```); si acepta con nivel, el perfil lo registra"
+        " en el historial. KRK9_APELACION=0 lo apaga.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos.\n"
         "Recuerdas los últimos mensajes de esta sala y rama (la conversación se guarda): si el"
         " Operador dice «lo de antes», se refiere a ellos; la conversación se reinicia desde el panel."
@@ -3510,6 +3614,7 @@ def register_study_routes(app):
     app.router.add_post("/api/study/chat", study_chat_handler)
     app.router.add_get("/api/study/profile", study_profile_handler)
     app.router.add_post("/api/study/profile", study_profile_handler)
+    app.router.add_post("/api/study/appeal", study_appeal_handler)
     app.router.add_post("/api/study/subjects", study_subjects_handler)
     app.router.add_get("/api/study/doubts", study_doubts_handler)
     app.router.add_post("/api/study/doubts", study_doubts_handler)
