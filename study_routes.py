@@ -3439,6 +3439,35 @@ async def study_lesson_diff_handler(request):
                               "cut": cut})
 
 
+# --- Cuaderno de errores: lo que falló, para volver a intentarlo ---------------
+# Lee las tareas del terminal y deja las que en su última ejecución salieron mal
+# (2) o a medias (4): lo que se arregla corriendo otra vez bien desaparece solo.
+MISTAKES_ENABLED = os.environ.get("KRK9_MISTAKES", "1") != "0"
+
+
+def _mistakes(limit: int = 30) -> List[Dict[str, Any]]:
+    out = []
+    for t in _tasks().values():
+        light = t.get("light") or {}
+        if t.get("event") == "run" and light and int(light.get("score") or 5) <= 4:
+            out.append({"id": t.get("id"), "ts": t.get("ts") or "",
+                        "room": t.get("room") or "", "question": t.get("question") or "",
+                        "code": t.get("code") or "", "score": light.get("score"),
+                        "verdict": light.get("verdict") or "",
+                        "output": (t.get("output") or "")[:400]})
+    out.sort(key=lambda x: x["ts"], reverse=True)
+    return out[:limit]
+
+
+async def study_mistakes_handler(request):
+    """GET → el cuaderno de errores: tareas con la última ejecución fallida o a medias."""
+    if not MISTAKES_ENABLED:
+        return web.json_response({"ok": False, "error": "cuaderno apagado (KRK9_MISTAKES=0)"},
+                                 status=404)
+    m = _mistakes()
+    return web.json_response({"ok": True, "mistakes": m, "count": len(m)})
+
+
 async def _review_lesson(request, lesson: Dict[str, Any], body: Dict[str, Any]):
     """Consulta a la experta que toca y guarda su veredicto; revisada si aprueban todas."""
     subject = lesson.get("subject") or "general"
@@ -3767,6 +3796,9 @@ async def study_design_handler(request):
         "- Pronunciación: POST /api/study/pronounce {target, said} compara palabra a palabra\n"
         " lo que dijo el alumno con la frase (sin LLM) y devuelve score 0-100, veredicto y las\n"
         " palabras que faltan; el botón 🔁 Repetir lo usa con la última frase tuya. KRK9_PRONOUNCE=0 lo apaga.\n"
+        "- Cuaderno de errores: GET /api/study/mistakes devuelve las tareas del terminal cuya\n"
+        " última ejecución no salió bien (nota 4 o 2), con su código y salida; desde el perfil de\n"
+        " la sala se pueden volver a practicar. KRK9_MISTAKES=0 lo apaga.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos.\n"
         "Recuerdas los últimos mensajes de esta sala y rama (la conversación se guarda): si el"
         " Operador dice «lo de antes», se refiere a ellos; la conversación se reinicia desde el panel."
@@ -4226,6 +4258,7 @@ def register_study_routes(app):
     app.router.add_post("/api/study/lessons/{lesson_id}/diff", study_lesson_diff_handler)
     app.router.add_post("/api/study/stt", study_stt_handler)
     app.router.add_post("/api/study/pronounce", study_pronounce_handler)
+    app.router.add_get("/api/study/mistakes", study_mistakes_handler)
     app.router.add_post("/api/study/complete", study_complete_handler)
     app.router.add_get("/api/study/files", study_files_handler)
     app.router.add_get("/api/study/files/{name}", study_file_get_handler)

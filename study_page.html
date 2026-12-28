@@ -678,6 +678,7 @@
       <div class="course-body" id="learnerBody">
         <div class="course-text" id="learnerProfile"></div>
         <ul class="steps" id="learnerDoubts"></ul>
+        <div id="learnerMistakes" style="margin-top:8px"></div>
       </div>
     </div>
 
@@ -4351,11 +4352,28 @@ async function loadLearner() {
       (rules.max_score ? `<div class="muted">reglas: 0-${rules.max_score}, aprueba ${rules.pass_score}, +${rules.up_streak} sube / ${rules.down_streak} baja</div>` : '');
     document.getElementById('learnerDoubts').innerHTML = ((d.doubts) || []).map(x =>
       `<li><code>${esc(x.route || '')}</code> ${esc(x.question || '')}</li>`).join('');
+    // cuaderno de errores: lo que falló en el terminal y aún no se ha arreglado
+    const mk = await fetch('/api/study/mistakes').then(r => r.json()).catch(() => ({}));
+    MISTAKES = mk.mistakes || [];
+    document.getElementById('learnerMistakes').innerHTML = MISTAKES.length
+      ? '<div class="muted">🩹 errores recientes (la última salida no salió bien):</div>' +
+        MISTAKES.map((m, k) => `<div>· <b>${esc(m.question || m.id)}</b> ` +
+          `<span class="badge">${esc(String(m.score))}/5 ${esc(m.verdict || '')}</span> ` +
+          `<button class="mini-btn" onclick="practiceMistake(${k})" title="escribe su código en el terminal">▶ practicar</button></div>`).join('')
+      : '';
   } catch (e) { /* la página nunca depende de esto */ }
 }
 function toggleLearner() {
   // compatibilidad: el perfil ahora es un panel de la fila (viewTools)
   toggleView('perfil');
+}
+// Los errores del terminal, para volver a intentarlos desde el perfil.
+let MISTAKES = [];
+function practiceMistake(k) {
+  const m = MISTAKES[k];
+  if (!m) return;
+  S.tarea = m;
+  setCode(S.branch, m.code || '');
 }
 // Apelación de una nota: el alumno rebate con su prueba y la experta decide.
 async function appealNote(subject) {
