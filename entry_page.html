@@ -833,9 +833,37 @@ async function renderAula() {
     <details class="aula-dudas">
       <summary>📋 reunión semanal <span class="muted">(agenda de lo pendiente · se cierra con notas)</span></summary>
       <div id="reunionBody">${uiT('entry.loading', 'cargando…')}</div>
+    </details>
+    <details class="aula-dudas">
+      <summary>📬 mensajes <span class="muted" id="msgUnread"></span></summary>
+      <div id="messagesBody">${uiT('entry.loading', 'cargando…')}</div>
     </details>`;
   renderAjustes();
   renderReunion();
+  renderMessages();
+}
+
+// ─── Buzón: avisos de las jaulas y del sistema (no leídos primero) ───────────
+async function renderMessages() {
+  const box = document.getElementById('messagesBody');
+  if (!box) return;
+  let d;
+  try { d = await (await fetch('/api/study/messages')).json(); } catch (e) { box.textContent = 'no se pudo cargar'; return; }
+  if (!d.ok) { box.textContent = 'buzón no disponible: ' + (d.error || ''); return; }
+  const u = document.getElementById('msgUnread');
+  if (u) u.textContent = d.unread ? `(${d.unread} sin leer)` : '';
+  const msgs = d.messages || [];
+  box.innerHTML = (msgs.length ? msgs.map(m =>
+    `<div>${m.read ? '·' : '<b>•</b>'} <span class="muted">${escHtml((m.ts || '').replace('T', ' '))}</span> ` +
+    `${escHtml(m.from || '')}: <b>${escHtml(m.subject || '')}</b> ${escHtml((m.text || '').slice(0, 300))}</div>`).join('')
+    : '<div>sin mensajes</div>')
+    + (d.unread ? `<button class="mini-btn" onclick="readAllMessages()">marcar todo leído</button>` : '');
+}
+
+async function readAllMessages() {
+  await fetch('/api/study/messages/read', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ all: true }) });
+  renderMessages();
 }
 
 // ─── Reunión semanal: la agenda se genera de lo real y se cierra con notas ───

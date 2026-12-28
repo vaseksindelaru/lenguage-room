@@ -1280,6 +1280,8 @@ def _journal_consultation(room: Dict[str, Any], assistant: str, route: str, subj
                    "room": room.get("name", ""), "agent": assistant,
                    "route": route, "subject": subject, "topic": topic,
                    "question": question, "answer": answer[:1000], "resolved": resolved})
+    if not resolved:
+        _notify(assistant, "consulta sin resolver", f"{route} · {(question or '')[:150]}")
 
 
 # --- Apelación de una nota ---------------------------------------------------
@@ -1375,7 +1377,102 @@ async def study_meeting_handler(request):
     MEETINGS_STORE.parent.mkdir(parents=True, exist_ok=True)
     with open(MEETINGS_STORE, "a", encoding="utf-8") as f:
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    _notify("sistema", "reunión cerrada",
+            f"agenda {entry['date']}: {entry['summary']} · notas: {(entry['notes'] or '(sin notas)')[:200]}")
     return web.json_response({"ok": True, "meeting": entry})
+
+
+# --- Buzón de mensajes -------------------------------------------------------
+# Avisos cortos entre agentes y el Operador (consulta sin resolver, apelación
+# decidida, reunión cerrada, lección nueva): quedan en cola con leído/no leído
+# para no perder nada entre sesiones.
+MESSAGES_ENABLED = os.environ.get("KRK9_MENSAJES", "1") != "0"
+MESSAGES_STORE = pathlib.Path.home() / ".english-bot" / "study_messages.jsonl"
+MESSAGES_MAX = int(os.environ.get("KRK9_MENSAJES_MAX", "200"))
+
+
+def _messages(limit: int = 50) -> List[Dict[str, Any]]:
+    """Los últimos mensajes del buzón, el más reciente primero, con su id (línea)."""
+    if not MESSAGES_STORE.is_file():
+        return []
+    out = []
+    for i, line in enumerate(MESSAGES_STORE.read_text(encoding="utf-8").splitlines()):
+        try:
+            m = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(m, dict):
+            m["id"] = i
+            out.append(m)
+    return out[::-1][:limit]
+
+
+def _notify(agent: str, subject: str, text: str) -> None:
+    """Deja un aviso en el buzón (nunca rompe lo que lo llama)."""
+    if not MESSAGES_ENABLED:
+        return
+    try:
+        MESSAGES_STORE.parent.mkdir(parents=True, exist_ok=True)
+        entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "from": str(agent)[:40],
+                 "subject": str(subject)[:120], "text": str(text)[:1200], "read": False}
+        with open(MESSAGES_STORE, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        lines = MESSAGES_STORE.read_text(encoding="utf-8").splitlines()
+        if len(lines) > MESSAGES_MAX:   # el buzón no crece sin fin: se quedan los últimos
+            MESSAGES_STORE.write_text("\n".join(lines[-MESSAGES_MAX:]) + "\n", encoding="utf-8")
+    except OSError as exc:
+        logger.warning("No se pudo escribir el buzón: %s", exc)
+
+
+async def study_messages_handler(request):
+    """GET → el buzón con no leídos · POST {from?, subject, text} → deja un mensaje."""
+    if not MESSAGES_ENABLED:
+        return web.json_response({"ok": False, "error": "buzón apagado (KRK9_MENSAJES=0)"},
+                                 status=404)
+    if request.method == "GET":
+        msgs = _messages()
+        return web.json_response({"ok": True, "messages": msgs,
+                                  "unread": sum(1 for m in msgs if not m.get("read"))})
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    text = (body.get("text") or "").strip()
+    if not text:
+        return web.json_response({"ok": False, "error": "texto requerido"}, status=400)
+    _notify((body.get("from") or "operador").strip(), (body.get("subject") or "(sin asunto)").strip(), text)
+    return web.json_response({"ok": True,
+                              "unread": sum(1 for m in _messages() if not m.get("read"))})
+
+
+async def study_messages_read_handler(request):
+    """POST {id} (uno) o {all: true} → marca leído y devuelve el buzón."""
+    if not MESSAGES_ENABLED:
+        return web.json_response({"ok": False, "error": "buzón apagado (KRK9_MENSAJES=0)"},
+                                 status=404)
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        body = {}
+    if not MESSAGES_STORE.is_file():
+        return web.json_response({"ok": True, "marked": 0, "messages": [], "unread": 0})
+    lines = MESSAGES_STORE.read_text(encoding="utf-8").splitlines()
+    marked = 0
+    for i, line in enumerate(lines):
+        try:
+            m = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(m, dict) or m.get("read"):
+            continue
+        if body.get("all") or i == body.get("id"):
+            m["read"] = True
+            lines[i] = json.dumps(m, ensure_ascii=False)
+            marked += 1
+    MESSAGES_STORE.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    msgs = _messages()
+    return web.json_response({"ok": True, "marked": marked, "messages": msgs,
+                              "unread": sum(1 for m in msgs if not m.get("read"))})
 
 
 # Lo que el asistente puede anotar al final de su respuesta (bloques que el
@@ -1651,6 +1748,8 @@ async def study_appeal_handler(request):
                     applied = ""
     _journal_consultation({"name": "apelación"}, who, "/apelacion", subject, topic,
                           text, reply, resolved=accepted)
+    _notify(who, f"apelación {'aceptada' if accepted else 'rechazada'}: {subject}",
+            (str(decision.get("motivo") or "") or reply)[:400])
     return web.json_response({"ok": True, "accepted": accepted, "level": applied,
                               "motivo": str(decision.get("motivo") or ""),
                               "reply": _APPEAL_RE.sub("", reply).strip(),
@@ -3302,6 +3401,9 @@ async def study_design_handler(request):
         " (su prompt, ramas, diseño y documento fundacional) y el GLOBAL, que posee las funciones\n"
         " compartidas entre jaulas y guarda su conversación aparte (global:0). Propone, no reescribe\n"
         " los prompts de las salas, y el Operador aplica.\n"
+        "- Buzón de mensajes (📬 en el Aula): avisos cortos de agentes y sistema al Operador\n"
+        " (consulta sin resolver, apelación decidida, reunión cerrada) con leído/no leído; se\n"
+        " guarda en ~/.english-bot/study_messages.jsonl. KRK9_MENSAJES=0 lo apaga.\n"
         "El arquitecto (tú) es una sesión aparte: no compartes contexto con ellos.\n"
         "Recuerdas los últimos mensajes de esta sala y rama (la conversación se guarda): si el"
         " Operador dice «lo de antes», se refiere a ellos; la conversación se reinicia desde el panel."
@@ -3729,6 +3831,9 @@ def register_study_routes(app):
     app.router.add_post("/api/study/appeal", study_appeal_handler)
     app.router.add_get("/api/study/meeting", study_meeting_handler)
     app.router.add_post("/api/study/meeting/close", study_meeting_handler)
+    app.router.add_get("/api/study/messages", study_messages_handler)
+    app.router.add_post("/api/study/messages", study_messages_handler)
+    app.router.add_post("/api/study/messages/read", study_messages_read_handler)
     app.router.add_post("/api/study/subjects", study_subjects_handler)
     app.router.add_get("/api/study/doubts", study_doubts_handler)
     app.router.add_post("/api/study/doubts", study_doubts_handler)
