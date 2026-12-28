@@ -182,6 +182,7 @@ def handle_slash_command(uid: str, message: str) -> Optional[Dict[str, Any]]:
             "• /dev <texto> — Hermes cambia el código, lo verifica y reinicia el servidor\n"
             "• /reunion — convocar la reunión de secciones y ver su estado real\n"
             "• /recados — ver cola del harnés (@hermes, @lila, @ibbex)\n"
+            "• MCP — herramientas externas conectadas a Hermes (`hermes mcp ls`); se usan por /hermes o @hermes\n"
             "• /estado — preferencias actuales y proveedores LLM\n"
             "• /limpiar — vaciar este hilo (no toca Discord)"
         )
@@ -331,6 +332,15 @@ _CLI_HELP = (
     "PUENTES\n"
     "  /hermes <texto>          pensar con Hermes (sin tocar código)\n"
     "  /dev <texto>             pedir un cambio de código (jaula, commit local, reversión)\n"
+    "\n"
+    "MCP (herramientas externas)\n"
+    "  hermes mcp ls                                   ver servidores MCP conectados\n"
+    "  hermes mcp add <nombre> --url <url>              conectar uno remoto (HTTP/OAuth)\n"
+    "  hermes mcp add <nombre> --command <cmd> --args <args...>   uno local (stdio)\n"
+    "  hermes mcp test <nombre>                         probar la conexión\n"
+    "  hermes mcp login <nombre>                        autenticar (OAuth)\n"
+    "  Los MCP conectados dan SUS herramientas a la sesión de Hermes: en KRK-9 se\n"
+    "  usan por el puente /hermes o con @hermes (no hay cola propia de MCP).\n"
 )
 
 
