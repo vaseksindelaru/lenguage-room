@@ -3014,6 +3014,7 @@ function renderCourse(room) {
   document.getElementById('courseBar').style.width =
     (steps.length ? Math.round(100 * done.length / steps.length) : 0) + '%';
   document.getElementById('courseTextBody').innerHTML = mdToHtml(material);
+  addRepeatButtons();
   const yt = document.getElementById('ytLink');
   const ytUrl = roomMaterial(room).match(/https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)[A-Za-z0-9_-]{6,}/);
   yt.hidden = !ytUrl;
@@ -3663,21 +3664,24 @@ function practiceLang() {
   return (sel && sel.value) || 'en';
 }
 
-// --- repetir después de mí: dice la última frase del asistente, escucha la tuya
+// --- repetir después de mí: dice una frase, escucha la tuya
 // y te dice qué palabras no se entendieron (comparación determinista, sin LLM).
-async function repeatDrill() {
-  const msgs = ((activeChat() || {}).messages) || [];
-  const last = [...msgs].reverse().find(m => m.role === 'assistant' && (m.content || '').trim());
-  if (!last) { addMsg('assistant', 'Aún no hay frase que repetir: pídeme algo primero.'); return; }
-  const target = last.content.replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+async function repeatDrill(targetArg, outEl) {
+  let target = (targetArg || '').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+  if (!target) {
+    const msgs = ((activeChat() || {}).messages) || [];
+    const last = [...msgs].reverse().find(m => m.role === 'assistant' && (m.content || '').trim());
+    if (!last) { addMsg('assistant', 'Aún no hay frase que repetir: pídeme algo primero.'); return; }
+    target = last.content.replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+  }
   const btn = document.getElementById('repeatBtn');
   if (MIC && MIC.recorder && MIC.recorder.state === 'recording') { MIC.stop(); return; }
   speak(target);   // primero la oyes
-  document.getElementById('practiceState').textContent = '· repite la frase en voz alta…';
-  btn.classList.add('rec');
-  startMic(btn, document.getElementById('chatInput'), {onText: async (said) => {
-    btn.classList.remove('rec');
-    const el = document.getElementById('practiceState');
+  const el = outEl || document.getElementById('practiceState');
+  el.textContent = '· repite la frase en voz alta…';
+  if (btn) btn.classList.add('rec');
+  startMic(btn || document.getElementById('chatInput'), document.getElementById('chatInput'), {onText: async (said) => {
+    if (btn) btn.classList.remove('rec');
     try {
       const j = await (await fetch('/api/study/pronounce', {method:'POST',
         headers:{'Content-Type':'application/json'}, body: JSON.stringify({target, said})})).json();
@@ -3687,6 +3691,30 @@ async function repeatDrill() {
         (bad.length ? ` · repasa: ${bad.join(', ')}` : '') + ` · dijo: «${said}»`;
     } catch (e) { el.textContent = '· error de red al medir la pronunciación'; }
   }});
+}
+
+// Cada párrafo del texto del curso se puede repetir en voz alta con su 🔁.
+function addRepeatButtons() {
+  document.querySelectorAll('#courseTextBody p').forEach(p => {
+    if (p.dataset.repeatReady || !(p.textContent || '').trim()) return;
+    p.dataset.repeatReady = '1';
+    p.dataset.sentence = p.textContent.trim();
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'mini-btn'; b.textContent = '🔁';
+    b.title = 'Repetir esta frase en voz alta (mide tu pronunciación)';
+    b.style.marginLeft = '6px';
+    b.onclick = (e) => {
+      e.stopPropagation();
+      let out = p.nextElementSibling;
+      if (!out || !out.classList || !out.classList.contains('repeat-out')) {
+        out = document.createElement('div');
+        out.className = 'repeat-out muted';
+        p.after(out);
+      }
+      repeatDrill(p.dataset.sentence, out);
+    };
+    p.appendChild(b);
+  });
 }
 
 async function togglePractice() {
