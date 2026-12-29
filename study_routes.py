@@ -3841,6 +3841,46 @@ async def study_position_save_handler(request):
     return web.json_response({"ok": True, "position": data[room]})
 
 
+# --- Los interruptores a la vista -----------------------------------------------
+# Cada pieza se puede apagar con su variable de entorno; aquí se ven todas de golpe.
+
+def _flags() -> List[Dict[str, Any]]:
+    pares = [
+        ("KRK9_AULA", AULA_ENABLED, "el Aula de entrada"),
+        ("KRK9_REPASO", REPASO_ENABLED, "lo que toca repasar"),
+        ("KRK9_EXAMEN", EXAMS_ENABLED, "los exámenes"),
+        ("KRK9_PRACTICA", PRACTICE_ENABLED, "la práctica oral"),
+        ("KRK9_JUEGO", GAME_ENABLED, "el juego"),
+        ("KRK9_ARQUITECTO", ARCHITECT_ENABLED, "el arquitecto"),
+        ("KRK9_MESH", EXPERT_MESH_ENABLED, "la malla de expertas"),
+        ("KRK9_APELACION", APPEAL_ENABLED, "apelar notas"),
+        ("KRK9_REUNION", MEETING_ENABLED, "las reuniones"),
+        ("KRK9_MENSAJES", MESSAGES_ENABLED, "los recados"),
+        ("KRK9_DOCTOR", DOCTOR_ENABLED, "el diagnóstico"),
+        ("KRK9_PRONOUNCE", PRONOUNCE_ENABLED, "la pronunciación"),
+        ("KRK9_MISTAKES", MISTAKES_ENABLED, "el cuaderno de errores"),
+        ("KRK9_HISTORY", HISTORY_ENABLED, "mi camino"),
+        ("KRK9_SESSION", SESSION_ENABLED, "la sesión de hoy"),
+        ("KRK9_SEARCH", SEARCH_ENABLED, "buscar en la sala"),
+        ("KRK9_EXPORT", EXPORT_ENABLED, "exportar"),
+        ("KRK9_BOOKMARKS", BOOKMARKS_ENABLED, "los marcapáginas"),
+        ("KRK9_POSITION", POSITION_ENABLED, "continuar donde lo dejaste"),
+        ("KRK9_TODAY", TODAY_ENABLED, "el acta del día"),
+        ("KRK9_SETTINGS", SETTINGS_ENABLED, "los ajustes"),
+        ("KRK9_IDIOMAS", UI_LANG_ENABLED, "la interfaz en 3 idiomas"),
+        ("KRK9_STUDY_LESSONS", LESSONS_ENABLED, "las lecciones"),
+        ("KRK9_STUDY_TASKS", TASKS_ENABLED, "las tareas del terminal"),
+    ]
+    return [{"env": env, "on": bool(on), "what": what} for env, on, what in pares]
+
+
+async def study_flags_handler(request):
+    """GET → todos los interruptores KRK9 con su estado (solo lectura)."""
+    flags = _flags()
+    return web.json_response({"ok": True, "flags": flags,
+                              "off": [f["env"] for f in flags if not f["on"]]})
+
+
 # --- El acta del día: qué pasó hoy en la sala ------------------------------------
 # La sesión mira hacia delante; esto mira hacia atrás. Determinista, sin LLM.
 TODAY_ENABLED = os.environ.get("KRK9_TODAY", "1") != "0"
@@ -4675,6 +4715,7 @@ def register_study_routes(app):
     app.router.add_post("/api/study/bookmarks/delete", study_bookmark_delete_handler)
     app.router.add_get("/api/study/position", study_position_handler)
     app.router.add_post("/api/study/position", study_position_save_handler)
+    app.router.add_get("/api/study/flags", study_flags_handler)
     app.router.add_post("/api/study/complete", study_complete_handler)
     app.router.add_get("/api/study/files", study_files_handler)
     app.router.add_get("/api/study/files/{name}", study_file_get_handler)

@@ -706,6 +706,7 @@
         <ul class="steps" id="learnerDoubts"></ul>
         <div id="learnerMistakes" style="margin-top:8px"></div>
         <div id="learnerHistory" style="margin-top:8px"></div>
+        <div id="learnerFlags" style="margin-top:8px"></div>
         <div id="learnerBookmarks" style="margin-top:8px">
           <div class="muted" style="font-size:.8rem;">🔖 marcapáginas
             <button class="mini-btn" onclick="saveBookmark()" title="guardar la sección que estás viendo">guardar aquí</button></div>
@@ -4527,6 +4528,13 @@ async function loadLearner() {
           `${e.topic ? ' ' + esc(e.topic) : ''} ${esc(String(e.score))}/${esc(String(e.max || 5))}` +
           (e.moved ? ` <span class="badge">${e.moved === 'sube' ? '↑' : '↓'} ${esc(e.level_before || '')}→${esc(e.level_after || '')}</span>` : '') +
           `</div>`).join('')
+      : '';
+    const fl = await fetch('/api/study/flags').then(r => r.json()).catch(() => ({}));
+    const flags = fl.flags || [];
+    const off = flags.filter(f => !f.on);
+    document.getElementById('learnerFlags').innerHTML = flags.length
+      ? `<div class="muted" style="font-size:.8rem;">⚙ interruptores: ${flags.length - off.length}/${flags.length} encendidos` +
+        (off.length ? ` · apagados: ${off.map(f => esc(f.env)).join(', ')}` : '') + '</div>'
       : '';
     await loadBookmarks();
   } catch (e) { /* la página nunca depende de esto */ }
