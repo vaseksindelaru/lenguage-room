@@ -3654,11 +3654,26 @@ async def study_search_handler(request):
 EXPORT_ENABLED = os.environ.get("KRK9_EXPORT", "1") != "0"
 
 
-def _export_csv(prof: Dict[str, Any]) -> str:
+def _export_csv(prof: Dict[str, Any], what: str = "notes") -> str:
     import csv
     import io
     buf = io.StringIO()
     w = csv.writer(buf)
+    if what == "doubts":
+        w.writerow(["fecha", "materia", "ruta", "pregunta", "respuesta"])
+        for d in _doubts(limit=100000):
+            w.writerow([d.get("ts") or "", d.get("subject") or "", d.get("route") or "",
+                        (d.get("question") or "").replace("\n", " ")[:500],
+                        (d.get("answer") or "").replace("\n", " ")[:500]])
+        return buf.getvalue()
+    if what == "mistakes":
+        w.writerow(["fecha", "sala", "pregunta", "nota", "veredicto", "salida"])
+        for m in _mistakes(limit=100000):
+            w.writerow([m.get("ts") or "", m.get("room") or "",
+                        (m.get("question") or "").replace("\n", " ")[:300],
+                        m.get("score"), m.get("verdict") or "",
+                        (m.get("output") or "").replace("\n", " ")[:300]])
+        return buf.getvalue()
     w.writerow(["fecha", "materia", "tema", "nota", "max", "nivel_antes", "nivel_despues", "movimiento"])
     for h in prof.get("history") or []:
         w.writerow([h.get("ts") or "", h.get("subject") or "", h.get("topic") or "",
@@ -3668,18 +3683,27 @@ def _export_csv(prof: Dict[str, Any]) -> str:
 
 
 async def study_export_handler(request):
-    """GET ?format=json|csv → el perfil entero o tus notas en tabla, como descarga."""
+    """GET ?format=json|csv&what=notes|doubts|mistakes → el perfil o tus cuadernos, como descarga."""
     if not EXPORT_ENABLED:
         return web.json_response({"ok": False, "error": "exportar apagado (KRK9_EXPORT=0)"},
                                  status=404)
     fmt = (request.query.get("format") or "json").lower()
+    what = (request.query.get("what") or "notes").lower()
     prof = _profile()
     if fmt == "csv":
-        return web.Response(text=_export_csv(prof), content_type="text/csv",
-                            headers={"Content-Disposition": 'attachment; filename="krk9-notas.csv"'})
-    return web.Response(text=json.dumps(prof, ensure_ascii=False, indent=1),
+        name = {"doubts": "krk9-dudas.csv", "mistakes": "krk9-errores.csv"}.get(what, "krk9-notas.csv")
+        return web.Response(text=_export_csv(prof, what), content_type="text/csv",
+                            headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    if what == "doubts":
+        payload: Any = _doubts(limit=100000)
+        name = "krk9-dudas.json"
+    elif what == "mistakes":
+        payload, name = _mistakes(limit=100000), "krk9-errores.json"
+    else:
+        payload, name = prof, "krk9-perfil.json"
+    return web.Response(text=json.dumps(payload, ensure_ascii=False, indent=1),
                         content_type="application/json",
-                        headers={"Content-Disposition": 'attachment; filename="krk9-perfil.json"'})
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 # --- Marcapáginas: dónde te quedaste, por sala ----------------------------------
