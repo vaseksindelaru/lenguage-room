@@ -176,22 +176,29 @@ async def call_openrouter(messages, system="", temperature=0.8,
 
             content = _clean_llm_text(raw)
             if not content:
-                if finish_reason == "length" and provider.get("reasoning_model") and max_tokens < 4000:
+                if provider.get("reasoning_model") and max_tokens < 4000:
                     # El modelo razona antes de escribir: con poco margen la respuesta
-                    # llega vacía (finish_reason=length). Reintentar con más espacio.
-                    logger.warning(f"⚠️ {provider['name']} se quedó sin tokens razonando; reintento con max_tokens=4000")
-                    retry = await asyncio.to_thread(
-                        provider["client"].chat.completions.create,
-                        model=provider["model"],
-                        messages=payload_messages,
-                        temperature=provider.get("temperature_override", temperature),
-                        max_tokens=4000,
-                        timeout=provider.get("timeout", 60),
-                    )
-                    content = _clean_llm_text(retry.choices[0].message.content)
+                    # llega vacía (finish_reason=length o None). Reintentar con más espacio.
+                    logger.warning(f"⚠️ {provider['name']} devolvió vacío (finish_reason={finish_reason}); "
+                                   f"reintento con max_tokens=4000")
+                    try:
+                        retry = await asyncio.to_thread(
+                            provider["client"].chat.completions.create,
+                            model=provider["model"],
+                            messages=payload_messages,
+                            temperature=provider.get("temperature_override", temperature),
+                            max_tokens=4000,
+                            timeout=provider.get("timeout", 60),
+                        )
+                        content = _clean_llm_text(retry.choices[0].message.content)
+                    except Exception as e2:  # noqa: BLE001
+                        last_error = e2
+                        logger.warning(f"⚠️ {provider['name']} falló en el reintento: {e2}")
+                        continue
                     if content:
                         logger.info(f"✅ LLM response from {provider['name']} ({provider['model']}) tras reintento")
                         return content
+                last_error = last_error or f"{provider['name']}: respuesta vacía (finish_reason={finish_reason})"
                 logger.warning(f"⚠️ {provider['name']} returned empty content, trying next...")
                 continue
 

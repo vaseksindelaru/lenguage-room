@@ -1635,7 +1635,7 @@ def _doctor() -> Dict[str, Any]:
         import hashlib
         app_dir = pathlib.Path(__file__).resolve().parent
         claves = ["study_routes.py", "study_page.html", "entry_page.html", "krk9_harness.py",
-                  "krk9_cli.py", "static/study_windows.js", "static/nav_submenu.js"]
+                  "krk9_cli.py", "llm_client.py", "static/study_windows.js", "static/nav_submenu.js"]
         igual, distinto, falta = 0, [], []
         for name in claves:
             a = app_dir / name
@@ -2677,7 +2677,7 @@ async def study_chat_handler(request):
 
     from llm_client import call_openrouter_meta
     try:
-        res = await call_openrouter_meta(turns, max_tokens=1200)
+        res = await call_openrouter_meta(turns, max_tokens=4000)
     except Exception as exc:  # noqa: BLE001
         return web.json_response({"ok": False, "error": f"LLM: {exc}"}, status=502)
     if not res.get("ok"):
