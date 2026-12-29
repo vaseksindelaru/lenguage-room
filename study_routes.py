@@ -3615,10 +3615,10 @@ def _search(q: str, room: str = "", limit: int = 6) -> Dict[str, Any]:
     for r in _all_rooms():
         if room and r["id"] != room:
             continue
-        for b in r.get("branches") or []:
+        for bi, b in enumerate(r.get("branches") or []):
             matches = lines_of(b.get("material") or "")
             if matches:
-                hits.append({"room": r["id"], "name": r.get("name"),
+                hits.append({"room": r["id"], "name": r.get("name"), "i": bi,
                              "branch": b.get("kind"), "matches": matches})
     if hits:
         out["groups"].append({"kind": "curso", "items": hits[:limit]})

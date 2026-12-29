@@ -1669,9 +1669,11 @@ async function runSearch() {
     if (!j.ok) { out.textContent = j.error || 'no se pudo buscar'; return; }
     out.innerHTML = j.total ? j.groups.map(g => `
       <div class="sr-group"><b>${esc(g.kind)}</b>
-        ${g.items.map(it => `<div class="sr-item${it.id ? ' sr-click' : ''}"${it.id ? ` onclick="openSearchLesson('${esc(it.id)}')" title="abrir la lección"` : ''}>${hiEsc(it.title || it.name || it.subject || '', q)}
+        ${g.items.map(it => {
+          const jump = it.id ? `openSearchLesson('${esc(it.id)}')` : (it.i != null ? `jumpToBranch('${esc(it.room)}', ${Number(it.i)})` : '');
+          return `<div class="sr-item${jump ? ' sr-click' : ''}"${jump ? ` onclick="${jump}" title="${it.id ? 'abrir la lección' : 'ir a esa rama de la sala'}"` : ''}>${hiEsc(it.title || it.name || it.subject || '', q)}
           ${(it.matches || (it.question ? [it.question] : [])).map(l => `<span>${hiEsc(l, q)}</span>`).join('')}
-        </div>`).join('')}
+        </div>`; }).join('')}
       </div>`).join('') : '<div class="sr-empty">sin resultados</div>';
   } catch (e) { out.textContent = 'no se pudo buscar'; }
 }
@@ -4607,6 +4609,16 @@ async function restorePosition() {
     if (p.chapter && courseChapters().includes(p.chapter)) openCourseChapter(p.chapter);
     if (p.sec) courseGo(p.sec);
   } catch (e) { /* si falla, se queda donde abrió */ }
+}
+
+// Un resultado de curso lleva a su rama (cambiando de sala si hace falta).
+async function jumpToBranch(room, i) {
+  if (!S.room || S.room.id !== room) {
+    await openRoom(room);
+  }
+  selectBranch(Number(i));
+  const el = document.getElementById('br-' + i);
+  if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
 function toggleLearner() {
