@@ -3001,6 +3001,60 @@ async def study_exam_close_handler(request):
                               "profile": entry})
 
 
+# ─── Websites: las páginas del abanico del botón 📖 ───────────────────────────
+# Los cursos CTF viven en el servidor del curso PTY (pty-curso) y se abren en un
+# navegador del escritorio, fuera de KRK-9; la guía de lectura se queda dentro.
+CTF_URL = os.environ.get("KRK9_CTF_URL", "http://127.0.0.1:8092").rstrip("/")
+CTF_BROWSER = os.environ.get("KRK9_CTF_BROWSER", "google-chrome")
+CTF_DISPLAY = os.environ.get("KRK9_CTF_DISPLAY", ":0")
+WEBSITES_ENABLED = os.environ.get("KRK9_WEBSITES", "1") != "0"
+
+
+def _ctf_cursos() -> List[Dict[str, str]]:
+    """Cursos del servidor PTY: [{id, nombre}] (lista vacía si no responde)."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(CTF_URL + "/api/courses", timeout=3) as r:
+            data = json.loads(r.read().decode("utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    return [{"id": cid, "nombre": (c.get("titulo") or cid) if isinstance(c, dict) else cid}
+            for cid, c in data.items()]
+
+
+async def study_websites_handler(request):
+    """GET → el abanico de Websites: los cursos CTF que se abren fuera de KRK-9."""
+    if not WEBSITES_ENABLED:
+        return web.json_response({"ok": False, "sites": [], "error": "websites apagado (KRK9_WEBSITES=0)"})
+    sites = [{"id": c["id"], "nombre": c["nombre"], "icon": "⌨️", "donde": "en el navegador"}
+             for c in _ctf_cursos()]
+    return web.json_response({"ok": True, "sites": sites, "browser": CTF_BROWSER})
+
+
+async def study_websites_open_handler(request):
+    """POST {id} → abre ese curso CTF en el navegador del escritorio (fuera de KRK-9)."""
+    if not WEBSITES_ENABLED:
+        return web.json_response({"ok": False, "error": "websites apagado (KRK9_WEBSITES=0)"}, status=404)
+    try:
+        body = await request.json()
+    except ValueError:
+        body = {}
+    cid = str((body or {}).get("id") or "")
+    if cid not in [c["id"] for c in _ctf_cursos()]:
+        return web.json_response({"ok": False, "error": "curso desconocido"}, status=400)
+    url = f"{CTF_URL}/?curso={cid}"
+    env = dict(os.environ)
+    env.setdefault("DISPLAY", CTF_DISPLAY)
+    try:
+        subprocess.Popen([CTF_BROWSER, url], env=env, start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as e:
+        return web.json_response({"ok": False, "error": f"no se pudo abrir {CTF_BROWSER}: {e}"}, status=500)
+    return web.json_response({"ok": True, "url": url, "browser": CTF_BROWSER})
+
+
 async def study_ui_handler(request):
     """GET ?lang= → los textos de la interfaz en esa lengua (español de base)."""
     lang = (request.query.get("lang") or str(_setting_value("ui_lang") or "es"))[:2]
@@ -3964,7 +4018,9 @@ async def study_page_handler(request):
     resp = web.FileResponse(str(STUDY_HTML))
     # El HTML nunca se sirve de caché sin revalidar: una copia vieja deja la
     # página en estados raros (p. ej. bucle de recarga tras mover una sala).
-    resp.headers["Cache-Control"] = "no-cache"
+    # no-store impide además el bfcache: al volver a la página se recarga de
+    # verdad en vez de restaurarse una copia anterior.
+    resp.headers["Cache-Control"] = "no-store"
     return resp
 
 
@@ -4660,6 +4716,8 @@ def register_study_routes(app):
     app.router.add_get("/api/study/architect", study_architect_handler)
     app.router.add_post("/api/study/architect/reset", study_architect_reset_handler)
     app.router.add_get("/api/study/ui", study_ui_handler)
+    app.router.add_get("/api/websites", study_websites_handler)
+    app.router.add_post("/api/websites/open", study_websites_open_handler)
     app.router.add_post("/api/study/tts", study_tts_handler)
     app.router.add_delete("/api/study/rooms/{room_id}", study_rooms_delete_handler)
     app.router.add_post("/api/study/rooms/{room_id}/progress", study_room_progress_handler)

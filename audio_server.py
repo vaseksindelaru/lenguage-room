@@ -910,7 +910,10 @@ async def no_cache_static_middleware(request, handler):
     if is_asset or is_page:
         response.headers.pop('Etag', None)
         response.headers.pop('Last-Modified', None)
-        response.headers['Cache-Control'] = 'no-cache, must-revalidate'
+        # no-store (no solo no-cache): impide además que el navegador guarde la
+        # página en su caché de ida y vuelta (bfcache) y la muestre "restaurada"
+        # con el código viejo aunque se recargue la pestaña.
+        response.headers['Cache-Control'] = 'no-store'
     return response
 
 

@@ -65,7 +65,7 @@
   /* autohide: la fila se oculta y reaparece al acercar el cursor al borde superior
      (como los paneles XFCE en modo «ocultar automáticamente»). Se queda visible
      mientras el cursor está sobre ella o el foco de teclado está dentro. */
-  .view-tools.autohide { position:fixed; top:0; left:0; right:0; z-index:60;
+  .view-tools.autohide { position:fixed; top:0; left:0; right:0; z-index:1003;
     margin:0; padding:8px 14px; align-items:center;
     background:var(--bg, #16171d); border-bottom:1px solid var(--line);
     box-shadow:0 4px 14px rgba(0,0,0,.35);
@@ -82,6 +82,30 @@
   .view-tools .vt-action { border-style:dashed; }
   .view-tools .vt-action.on { border-style:solid; border-color:var(--blue); color:var(--txt);
                               background:rgba(88,101,242,.12); }
+  /* Websites: al pasar el cursor, el abanico de páginas (como en el dashboard) */
+  .vt-fan-wrap { position:relative; display:inline-flex; }
+  .vt-fan { display:none; position:absolute; top:100%; left:0; z-index:500; padding-top:6px;
+            min-width:250px; text-align:left; }
+  .vt-fan-wrap:hover .vt-fan, .vt-fan-wrap.abierto .vt-fan { display:block; }
+  .vt-fan-inner { background:var(--panel); border:1px solid var(--line); border-radius:10px;
+                  padding:6px; box-shadow:0 12px 32px rgba(0,0,0,.55); }
+  .vt-fan button { display:flex; gap:6px; align-items:center; width:100%; text-align:left;
+                   border:1px solid transparent; background:none; color:var(--txt);
+                   border-radius:8px; padding:6px 9px; font-size:.84rem; }
+  .vt-fan button:hover { background:rgba(88,101,242,.15); border-color:var(--blue); }
+  .vt-fan .fan-head { color:var(--dim); font-size:.72rem; padding:4px 9px 2px;
+                      text-transform:uppercase; letter-spacing:.04em; }
+  .vt-fan .fan-sep { height:1px; background:var(--line); margin:4px 6px; }
+  /* Con el abanico abierto, el resto de la fila no se asoma por detrás: en
+     ventanas estrechas la fila ocupa dos líneas y sus botones quedaban
+     recortados alrededor del abanico (parecían de otro menú). */
+  .view-tools > * { transition:opacity .12s ease; }
+  .view-tools.fan-abierto > :not(.vt-fan-wrap) { opacity:0; pointer-events:none; }
+  /* tampoco se asoma lo que hay justo debajo del abanico: migas, buscador y
+     la cabecera/contenido de la sala que cae bajo el panel, ni el menú
+     superior (sus pestañas parecían botones recortados de otro menú) */
+  #top-nav, #crumb, #roomSearchRow, #room-actions, #grid, #tabsRow, #courseBarWrap { transition:opacity .12s ease; }
+  body.abanico-abierto :is(#top-nav, #crumb, #roomSearchRow, #room-actions, #grid, #tabsRow, #courseBarWrap) { opacity:0; }
   .hide-term .term-block { display:none !important; }
   .hide-box { display:none !important; }
   .no-branches #branchPanels .card { display:none !important; }
@@ -1705,6 +1729,7 @@ function renderCrumb(room) {
      <span class="sep">/</span>
      <strong>${esc(room.icon || '🎓')} ${esc(room.name)}</strong>
      <span class="spec">${esc(room.specialty || '')}</span>
+     <span class="krk9-build" style="opacity:.45;font-size:11px;margin-left:8px" title="versión de la página">· pág 30DIC-22:35</span>
      <span class="room-tools">
        <select onchange="if(this.value) location.href=roomUrl(this.value)">
          <option value="">Cambiar de sala…</option>${opts}
@@ -1715,7 +1740,7 @@ function renderCrumb(room) {
 // --- ocultar/abrir cada bloque grande con botones en fila (se recuerda por navegador) ---
 const VIEW_PARTS = [
   {key: 'course', icon: '🗺', label: 'Curso'},
-  {key: 'page', icon: '📖', label: 'Página'},
+  {key: 'page', icon: '📖', label: 'Websites'},
   {key: 'video', icon: '🎬', label: 'Vídeo'},
   {key: 'terminal', icon: '⌨️', label: 'Terminal'},
   {key: 'chat', icon: '💬', label: 'Asistente'},
@@ -1744,9 +1769,24 @@ function renderViewTools(room) {
   document.getElementById('viewTools').innerHTML = VIEW_PARTS.map(p => {
     const on = viewState(p.key);
     const how = on ? 'un toque lo oculta' : 'un toque lo muestra';
-    return `<button id="vt-${p.key}" data-key="${p.key}" onclick="toggleView('${p.key}')" aria-expanded="${on}"
-      title="${p.label}: ${how}">
-      ${p.icon} ${p.label}<span class="caret">${on ? '⌃' : '⌄'}</span></button>`;
+    // Websites: el clic abre el abanico (y lo deja fijado hasta elegir o
+    // pulsar fuera); la guía de lectura se abre eligiéndola en el abanico.
+    const accion = p.key === 'page' ? "fanPin(this.closest('.vt-fan-wrap'))" : `toggleView('${p.key}')`;
+    const ttl = p.key === 'page' ? 'Websites: elige la página (también se abre al pasar el cursor)'
+                                : `${p.label}: ${how}`;
+    const btn = `<button id="vt-${p.key}" data-key="${p.key}" onclick="${accion}" aria-expanded="${on}"
+      title="${ttl}">
+      ${p.icon} ${p.label}<span class="caret">${p.key === 'page' ? '⌄' : (on ? '⌃' : '⌄')}</span></button>`;
+    if (p.key !== 'page') return btn;
+    // Websites: al acercar el cursor se despliega el abanico de páginas; la guía
+    // de lectura se abre aquí dentro y los cursos CTF en el navegador del escritorio.
+    return `<span class="vt-fan-wrap" onmouseenter="cargarWebsites(); ajustarAbanico(this)">${btn}
+      <span class="vt-fan"><span class="vt-fan-inner">
+        <button type="button" onclick="toggleView('page')">📖 Guía de lectura <span style="color:var(--dim)">· aquí dentro</span></button>
+        <span class="fan-sep"></span>
+        <div class="fan-head">CTF · en el navegador</div>
+        <div id="vtFanCtf"><div class="fan-head">acerca el cursor para ver los cursos</div></div>
+      </span></span></span>`;
   }).join('') +
   `<span class="vt-sep" aria-hidden="true"></span>
    <button id="vt-eval" class="vt-action" onclick="learnerExam()"
@@ -1756,6 +1796,170 @@ function renderViewTools(room) {
      aria-expanded="false">🏛 Arquitecto</button>`;
   applyView();
   syncRoomActions();
+  fanHoverIntent();
+  // Precarga la lista de páginas: así el abanico no cambia de tamaño justo
+  // cuando el cursor ya está encima de una opción.
+  cargarWebsites();
+}
+
+// El abanico de Websites se abre con intención de hover (clase propia + 250 ms
+// de gracia medida por el rectángulo, no por el :hover del navegador): así no
+// se cierra solo si el cursor cruza un hueco de un par de píxeles, si el
+// contenido cambia debajo o si algo transparente se pone en medio. Además, al
+// abrirlo se cierran los submenús del menú superior: se abren al pasar por la
+// fila de arriba (hay que cruzarla para llegar a la barra) y se dibujan por
+// encima del abanico.
+// Mientras el abanico está abierto, ni la fila de botones ni las migas ni el
+// buscador de la sala se asoman recortados alrededor (eso era lo que parecía
+// «otro menú solapado»). Se marcan la barra y la sala, y el CSS los oculta.
+function marcarAbanico(w, on) {
+  const barra = w && w.closest('.view-tools');
+  if (barra) barra.classList.toggle('fan-abierto', on);
+  document.body.classList.toggle('abanico-abierto', on);
+  fanScrim(on);
+}
+
+// Mientras el abanico está abierto, una lámina opaca cubre todo lo que queda
+// por debajo de la fila: así no se asoma ningún botón recortado de ningún
+// panel ni menú por los lados del abanico. Un clic en la lámina lo cierra.
+function fanScrim(on) {
+  let s = document.getElementById('fanScrim');
+  if (!s) {
+    s = document.createElement('div');
+    s.id = 'fanScrim';
+    Object.assign(s.style, { position: 'fixed', left: '0', right: '0', bottom: '0',
+                             zIndex: '1002', display: 'none' });
+    s.addEventListener('click', () => {
+      document.querySelectorAll('.vt-fan-wrap').forEach(w => {
+        w.dataset.pin = '0'; w.classList.remove('abierto'); marcarAbanico(w, false);
+      });
+    });
+    document.body.appendChild(s);
+  }
+  if (!on) { s.style.display = 'none'; return; }
+  const barra = document.getElementById('viewTools');
+  const r = barra ? barra.getBoundingClientRect() : null;
+  s.style.top = Math.max(0, Math.round(r ? r.bottom : 0)) + 'px';
+  s.style.background = getComputedStyle(document.body).backgroundColor || '#0a0c11';
+  s.style.display = 'block';
+}
+
+function fanHoverIntent() {
+  document.querySelectorAll('.vt-fan-wrap').forEach(w => {
+    if (w.dataset.intent) return;
+    w.dataset.intent = '1';
+    let t = null;
+    const fan = w.querySelector('.vt-fan');
+    const enRect = (r, x, y) => r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    const abierto = () => w.classList.contains('abierto');
+    const dentro = (x, y) => enRect(w.getBoundingClientRect(), x, y) ||
+      (abierto() && fan && enRect(fan.getBoundingClientRect(), x, y));
+    const marcar = on => marcarAbanico(w, on);
+    const abrir = () => {
+      clearTimeout(t); t = null;
+      document.querySelectorAll('.krk9-submenu.open').forEach(p => p.classList.remove('open'));
+      w.classList.add('abierto');
+      marcar(true);
+      cargarWebsites();
+      ajustarAbanico(w);
+    };
+    const cerrar = () => { clearTimeout(t); t = setTimeout(() => { w.classList.remove('abierto'); marcar(false); t = null; }, 250); };
+    w.addEventListener('mouseenter', abrir);
+    document.addEventListener('mousemove', e => {
+      if (dentro(e.clientX, e.clientY)) {
+        if (t) { clearTimeout(t); t = null; }
+        if (!abierto() && w.matches(':hover')) abrir();
+      } else if (abierto() && !t && w.dataset.pin !== '1') cerrar();
+    });
+  });
+}
+
+// Fija el abanico de Websites con un clic: se queda abierto aunque el cursor se
+// aleje (y aunque el hover falle por lo que sea), hasta elegir una opción o
+// pulsar fuera. Un segundo clic en el botón lo suelta.
+function fanPin(w) {
+  if (!w) return;
+  const marcar = on => marcarAbanico(w, on);
+  const fijado = w.dataset.pin === '1';
+  document.querySelectorAll('.vt-fan-wrap').forEach(o => {
+    if (o === w) return;
+    o.dataset.pin = '0';
+    o.classList.remove('abierto');
+  });
+  if (fijado) {
+    w.dataset.pin = '0';
+    w.classList.remove('abierto');
+    marcar(false);
+    return;
+  }
+  w.dataset.pin = '1';
+  document.querySelectorAll('.krk9-submenu.open').forEach(p => p.classList.remove('open'));
+  w.classList.add('abierto');
+  marcar(true);
+  cargarWebsites();
+  ajustarAbanico(w);
+}
+
+// Clic fuera del abanico (o en una opción) suelta el abanico fijado.
+document.addEventListener('click', e => {
+  document.querySelectorAll('.vt-fan-wrap[data-pin="1"]').forEach(w => {
+    if (!w.contains(e.target) || (e.target.closest && e.target.closest('.vt-fan'))) {
+      w.dataset.pin = '0';
+      w.classList.remove('abierto');
+      marcarAbanico(w, false);
+    }
+  });
+});
+
+// ─── Websites: el abanico del botón 📖 ───────────────────────────────────────
+// La lista de cursos CTF la sirve KRK-9 (/api/websites), que a su vez pregunta
+// al servidor del curso PTY; los cursos nuevos aparecen solos.
+// ajusta el abanico para que no se salga por los lados de la ventana
+function ajustarAbanico(wrap) {
+  const fan = wrap.querySelector('.vt-fan');
+  if (!fan) return;
+  fan.style.left = '0px';
+  fan.style.display = 'block';
+  const r = fan.getBoundingClientRect(), m = 8;
+  let dx = 0;
+  if (r.left < m) dx = m - r.left;
+  else if (r.right > innerWidth - m) dx = (innerWidth - m) - r.right;
+  fan.style.left = dx + 'px';
+  fan.style.display = '';
+}
+
+async function cargarWebsites() {
+  const host = document.getElementById('vtFanCtf');
+  if (!host || host.dataset.cargado === '1') return;
+  try {
+    const d = await (await fetch('/api/websites')).json();
+    const sitios = d.sites || [];
+    host.innerHTML = sitios.length
+      ? sitios.map(s => `<button type="button" onclick="abrirWebsite('${esc(s.id)}', this)">${esc(s.icon || '⌨️')} ${esc(s.nombre)} <span style="color:var(--dim)">· ${esc(s.donde || 'navegador')}</span></button>`).join('')
+      : '<div class="fan-head">sin cursos CTF</div>';
+    // Solo se da por cargada si llegó la lista con cursos: si estaba vacía
+    // (servidor de cursos apagado), se vuelve a preguntar al abrir de nuevo.
+    if (sitios.length) host.dataset.cargado = '1';
+  } catch (e) {
+    host.innerHTML = '<div class="fan-head">no se pudo leer la lista</div>';
+  }
+}
+
+async function abrirWebsite(id, btn) {
+  const antes = btn ? btn.innerHTML : '';
+  if (btn) btn.innerHTML = '⏳ abriendo…';
+  try {
+    const r = await fetch('/api/websites/open', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({id}),
+    });
+    const d = await r.json();
+    if (btn) btn.innerHTML = d.ok ? '✓ abierto en el navegador' : '✕ ' + esc(d.error || 'no se pudo abrir');
+    if (!d.ok) setTimeout(() => { if (btn) btn.innerHTML = antes; }, 2500);
+  } catch (e) {
+    if (btn) btn.innerHTML = '✕ no se pudo abrir';
+    setTimeout(() => { if (btn) btn.innerHTML = antes; }, 2500);
+  }
 }
 
 // La fila de botones se oculta sola y reaparece al acercar el cursor al borde superior
@@ -1766,14 +1970,34 @@ function viewToolsAutoHide() {
   if (!bar || bar.dataset.autohide) return;
   bar.dataset.autohide = '1';
   const ZONA = 14; // px desde el borde superior que abren la fila
+  // La barra no debe meterse debajo del menú superior (z-index más alto):
+  // se coloca justo debajo de él. Así el abanico de Websites queda entero
+  // visible y no se corta contra los botones del menú.
+  const colocarBarra = () => {
+    const nav = document.getElementById('top-nav') || document.querySelector('.top-nav');
+    const b = nav ? Math.round(nav.getBoundingClientRect().bottom) : 0;
+    if (b > 0) bar.style.top = b + 'px';
+  };
+  colocarBarra();
+  window.addEventListener('resize', colocarBarra);
+  let intentos = 0;
+  const esperarNav = setInterval(() => {
+    colocarBarra();
+    const nav = document.getElementById('top-nav') || document.querySelector('.top-nav');
+    if ((nav && nav.getBoundingClientRect().bottom > 0) || ++intentos >= 20) clearInterval(esperarNav);
+  }, 300);
   const ocultar = () => {
+    // con el abanico abierto la barra no se esconde: se llevaría el abanico
+    if (document.querySelector('.vt-fan-wrap.abierto')) return;
     if (!bar.contains(document.activeElement)) bar.classList.remove('shown');
   };
   document.addEventListener('mousemove', e => {
+    // Una vez desplegada, la barra aguanta mientras el cursor esté entre el
+    // borde superior y su borde inferior (hay que cruzar el menú para llegar
+    // a ella), o sobre ella o cualquier hijo suyo (el abanico de Websites).
     const r = bar.getBoundingClientRect();
-    // encima de la barra (cuando está desplegada) o en la franja superior: se muestra
-    const sobreBarra = bar.classList.contains('shown') && e.clientY >= r.top - 2 && e.clientY <= r.bottom;
-    if (e.clientY <= ZONA || sobreBarra) bar.classList.add('shown');
+    const alcanza = bar.classList.contains('shown') ? e.clientY <= r.bottom : e.clientY <= ZONA;
+    if (alcanza || bar.contains(e.target)) bar.classList.add('shown');
     else ocultar();
   });
   bar.addEventListener('focusin', () => bar.classList.add('shown'));
@@ -3104,7 +3328,8 @@ function renderCourse(room) {
   document.getElementById('courseBar').style.width =
     (steps.length ? Math.round(100 * done.length / steps.length) : 0) + '%';
   document.getElementById('courseTextBody').innerHTML = mdToHtml(material);
-  addRepeatButtons();
+  // Sin botones 🔁 por párrafo: estas salas estudian cgAlpha, no pronunciación.
+  // La función addRepeatButtons() queda para una sala que sí enseñe a hablar.
   const yt = document.getElementById('ytLink');
   const ytUrl = roomMaterial(room).match(/https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)[A-Za-z0-9_-]{6,}/);
   yt.hidden = !ytUrl;
