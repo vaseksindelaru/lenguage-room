@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>curso en el terminal · PTY</title>
+<link rel="stylesheet" href="/static/xterm.css">
+<style>
+  :root { --bg: #111418; --panel: #161b20; --line: #262d35; --text: #d7dde3;
+          --muted: #8b95a1; --accent: #d6a84a; --ok: #4fae7a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  header { display: flex; align-items: baseline; gap: 12px; padding: 10px 16px;
+           border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 12px; }
+  header nav { display: flex; gap: 6px; }
+  header nav a { color: var(--muted); text-decoration: none; font-size: 12px;
+                 border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
+  header nav a.on { color: var(--accent); border-color: var(--accent); }
+  #estado { margin-left: auto; font-size: 12px; color: var(--muted); }
+  #estado .punto { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+                   background: var(--muted); margin-right: 5px; }
+  #estado.on .punto { background: var(--ok); }
+  main { display: flex; height: calc(100vh - 45px); }
+  #terminal-wrap { flex: 1 1 64%; min-width: 0; padding: 8px; background: #0b0e11; }
+  #terminal { width: 100%; height: 100%; }
+  aside { flex: 1 1 36%; overflow-y: auto; padding: 12px; border-left: 1px solid var(--line); }
+  .nivel { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; }
+  .nivel.bloqueado { padding: 8px 12px; color: var(--muted); font-size: 12.5px; opacity: .55; }
+  .nivel.abierto { padding: 8px 12px; color: var(--muted); font-size: 12.5px; }
+  .nivel.hecho { padding: 8px 12px; font-size: 12.5px; }
+  .nivel.hecho .marca { color: var(--ok); }
+  .nivel.activo { background: var(--panel); padding: 10px 12px; border-color: var(--accent); }
+  .nivel h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--accent); }
+  .nivel h3 .num { color: var(--muted); font-weight: 400; }
+  .nivel p { margin: 0 0 8px; }
+  .nivel pre { background: #0b0e11; border: 1px solid var(--line); border-radius: 6px;
+               padding: 8px 10px; overflow-x: auto; margin: 0 0 8px; font-size: 12.5px;
+               white-space: pre-wrap; }
+  .nivel pre .cmd { display: flex; align-items: center; gap: 8px; }
+  .nivel pre .cmd + .cmd { margin-top: 8px; }
+  .nivel pre .cmd code { flex: 1; white-space: pre-wrap; word-break: break-all; }
+  .nivel pre .cmd button { flex: none; padding: 1px 7px; font-size: 12px; border-radius: 5px; }
+  .nivel pre .cmd button.hecho { color: var(--ok); border-color: var(--ok); }
+  .nivel button { background: transparent; color: var(--accent); border: 1px solid var(--accent);
+                  border-radius: 6px; padding: 3px 10px; cursor: pointer; font: inherit; font-size: 12px; }
+  .nivel button:hover { background: rgba(214, 168, 74, .1); }
+  .revelado { margin-top: 8px; color: var(--text); font-size: 13px; display: none;
+              border-left: 2px solid var(--line); padding-left: 10px; }
+  .revelado.abierto { display: block; }
+  .revelado code, .nivel.hecho code { color: var(--accent); }
+  @media (max-width: 900px) {
+    main { flex-direction: column; height: auto; }
+    #terminal-wrap { flex: none; height: 55vh; }
+    aside { flex: none; border-left: 0; border-top: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="titulo">curso</h1>
+  <span class="sub" id="sub"></span>
+  <nav id="cursos"></nav>
+  <span id="estado"><span class="punto"></span><span id="estado-txt">conectando…</span></span>
+</header>
+<main>
+  <div id="terminal-wrap"><div id="terminal"></div></div>
+  <aside id="pasos"></aside>
+</main>
+
+<script src="/static/xterm.js"></script>
+<script src="/static/addon-fit.js"></script>
+<script>
+const cursoId = new URLSearchParams(location.search).get('curso') || 'cgalpha';
+const cont = document.getElementById('pasos');
+let curso = null, paso = 0, maxVisto = 0;
+const hechos = new Set();   // niveles superados alguna vez: volver atrás no los bloquea
+
+function revelarBoton(exp, btn) {
+  exp.classList.toggle('abierto');
+  btn.textContent = exp.classList.contains('abierto') ? 'Ocultar' : 'Revelar';
+}
+
+async function copiar(texto, btn) {
+  try {
+    await navigator.clipboard.writeText(texto);
+  } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = texto; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); ta.remove();
+  }
+  btn.textContent = '✓'; btn.classList.add('hecho');
+  setTimeout(() => { btn.textContent = '📋'; btn.classList.remove('hecho'); }, 1300);
+}
+
+function cmdNodes(comandos) {
+  return comandos.map(c => {
+    const linea = document.createElement('div');
+    linea.className = 'cmd';
+    const code = document.createElement('code');
+    code.textContent = c;
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.textContent = '📋'; btn.title = 'Copiar';
+    btn.onclick = () => copiar(c, btn);
+    linea.append(code, btn);
+    return linea;
+  });
+}
+
+function render() {
+  cont.innerHTML = '';
+  (curso.pasos || []).forEach((p, i) => {
+    const d = document.createElement('div');
+    if (i !== paso && hechos.has(i)) {
+      d.className = 'nivel hecho';
+      d.innerHTML = '<span class="marca">✓</span> Nivel ' + (i + 1) + ' · ' + (p.titulo || '') + ' · superado ';
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.textContent = 'Revelar';
+      const exp = document.createElement('div');
+      exp.className = 'revelado'; exp.innerHTML = p.revelar || '';
+      btn.onclick = () => revelarBoton(exp, btn);
+      d.appendChild(btn); d.appendChild(exp);
+    } else if (i === paso) {
+      d.className = 'nivel activo';
+      d.innerHTML = '<h3><span class="num">Nivel ' + (i + 1) + ' · </span></h3><p></p><pre></pre>';
+      d.querySelector('h3').append(p.titulo || '');
+      d.querySelector('p').textContent = p.pregunta || '';
+      d.querySelector('pre').replaceChildren(...cmdNodes(p.comandos || []));
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.textContent = 'Revelar';
+      const exp = document.createElement('div');
+      exp.className = 'revelado'; exp.innerHTML = p.revelar || '';
+      btn.onclick = () => revelarBoton(exp, btn);
+      d.appendChild(btn); d.appendChild(exp);
+      if (i > 0) {
+        const atras = document.createElement('button');
+        atras.type = 'button'; atras.textContent = '← nivel anterior';
+        atras.style.marginLeft = '6px';
+        atras.onclick = () => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'atras' })); };
+        d.appendChild(atras);
+      }
+    } else if (i <= maxVisto) {
+      // Ya estuvo abierto antes: volver atrás no lo bloquea, se puede regresar.
+      d.className = 'nivel abierto';
+      d.textContent = 'Nivel ' + (i + 1) + ' · ' + (p.titulo || '') + ' ';
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.textContent = 'volver aquí →';
+      btn.onclick = () => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'adelante' })); };
+      d.appendChild(btn);
+    } else {
+      d.className = 'nivel bloqueado';
+      d.textContent = 'Nivel ' + (i + 1) + ' · bloqueado';
+    }
+    cont.appendChild(d);
+  });
+  const activo = cont.querySelector('.nivel.activo');
+  if (activo) activo.scrollIntoView({ block: 'nearest' });
+}
+
+fetch('/api/courses').then(r => r.json()).then(c => {
+  curso = c[cursoId] || c.cgalpha;
+  document.getElementById('titulo').textContent = curso.titulo || 'curso';
+  document.getElementById('sub').textContent = curso.sub || '';
+  document.title = (curso.titulo || 'curso') + ' · PTY';
+  const nav = document.getElementById('cursos');
+  Object.entries(c).forEach(([id, cu]) => {
+    const a = document.createElement('a');
+    a.href = '?curso=' + id;
+    a.textContent = id;
+    if (id === cursoId) a.className = 'on';
+    nav.appendChild(a);
+  });
+  render();
+});
+
+const term = new Terminal({ cursorBlink: true, fontSize: 13, scrollback: 5000,
+                           theme: { background: '#0b0e11' } });
+const fit = new FitAddon.FitAddon();
+term.loadAddon(fit);
+term.open(document.getElementById('terminal'));
+fit.fit();
+
+const estado = document.getElementById('estado'), estadoTxt = document.getElementById('estado-txt');
+const wsUrl = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?curso=' + encodeURIComponent(cursoId);
+let ws;
+
+function enviarTam() {
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+  }
+}
+
+function conectar() {
+  ws = new WebSocket(wsUrl);
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => {
+    estado.classList.add('on'); estadoTxt.textContent = 'conectado';
+    enviarTam(); term.focus();
+  };
+  ws.onmessage = (ev) => {
+    if (typeof ev.data === 'string') {
+      if (ev.data.startsWith('{')) {          // trama de control del curso
+        try {
+          const t = JSON.parse(ev.data);
+          if (t.type === 'paso') {
+            if (t.paso > paso) for (let k = paso; k < t.paso; k++) hechos.add(k);
+            paso = t.paso; maxVisto = Math.max(maxVisto, paso); render();
+          }
+        } catch (e) {}
+        return;
+      }
+      term.write(ev.data);
+    } else {
+      term.write(new Uint8Array(ev.data));
+    }
+  };
+  ws.onclose = () => {
+    estado.classList.remove('on'); estadoTxt.textContent = 'desconectado · recargando en 2 s';
+    setTimeout(() => location.reload(), 2000);
+  };
+  ws.onerror = () => { estadoTxt.textContent = 'error de conexión'; };
+}
+
+term.onData((d) => { if (ws && ws.readyState === 1) ws.send(d); });
+window.addEventListener('resize', () => { fit.fit(); enviarTam(); });
+conectar();
+</script>
+</body>
+</html>

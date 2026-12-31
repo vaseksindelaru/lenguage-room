@@ -1,0 +1,5 @@
+# cursos en un terminal de verdad
+
+Una página de curso con xterm.js en el navegador contra un PTY real (bash) en el backend: cada tecla va al PTY y su salida vuelve en streaming. Hay dos cursos en `courses.json`: `cgalpha` (el lanzador, la TUI y su estado residual) y `bus` (el capítulo 03.2, el bus que publica, valida y persiste). Los niveles se desbloquean al resolverlos: el backend comprueba la salida real del terminal contra el patrón de cada paso y avisa a la página, así que el curso no avanza por pulsar «siguiente» sino por hacer la cosa. Cada paso es pregunta → comandos concretos → botón Revelar, y cada explicación cita la salida que acaba de aparecer.
+
+Arranque: `venv/bin/python pty_curso.py` (necesita aiohttp; el venv de KRK-9 lo tiene) y abre http://localhost:8092 - el curso del bus con http://localhost:8092/?curso=bus. Requisitos: bash, `uv` para los niveles que ejecutan el bus, y cgalpha en el PATH (`~/.local/bin/cgalpha`) para el efecto completo; si falta, el propio terminal lo avisa al abrirse y los pasos siguen.

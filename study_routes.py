@@ -28,6 +28,8 @@ from typing import Any, Callable, Dict, List, Optional
 
 from aiohttp import web
 
+import mixed_cage
+
 DOSSIERS = pathlib.Path.home() / "dossiers"
 CONCEPTOS = DOSSIERS / "PYTHON-CONCEPTOS.md"
 STUDY_HTML = pathlib.Path(__file__).parent / "study_page.html"
@@ -511,6 +513,18 @@ def _normalize_room(room: Dict[str, Any]) -> Dict[str, Any]:
         r["branches"] = [_branch(sec, r.get("name", ""), r.get("chapter", ""), r.get("material", ""))]
     r["specialty"] = r.get("specialty") or _specialty(r["branches"])
     return r
+
+
+def _cage_room_id(cage: str, rooms: List[Dict[str, Any]]) -> str:
+    """La sala donde vive una jaula (lara/alice/jessy → su room id), para redirigir."""
+    key = {a.lower(): k for k, a, _ in CAGES}.get(cage.lower(), cage.lower())
+    for r in rooms:
+        if r.get("id") == key:
+            return r["id"]
+    for r in rooms:
+        if cage.lower() in (r.get("name") or "").lower():
+            return r["id"]
+    return ""
 
 
 def _all_rooms() -> List[Dict[str, Any]]:
@@ -2459,6 +2473,15 @@ async def study_chat_handler(request):
     _learner = _learner_context()
     if _learner:
         ctx += _learner + "\n\n"
+    if room and room.get("type") == "mixed-cage":
+        # Shared cage: el asistente ve el mapa y el nivel abierto (sin spoilers del siguiente).
+        lv = mixed_cage.resume(room)
+        ctx += "Shared cage (lección compartida entre jaulas): " + mixed_cage.digest(room) + "\n"
+        if lv:
+            ctx += ("Nivel abierto %d «%s» (jaula %s)\nTarea: %s\nPista: %s\n"
+                    % (lv["n"], lv.get("titulo", ""), lv.get("cage", ""),
+                       lv.get("tarea", ""), lv.get("pista", "")))
+        ctx += "\n"
     if chapter:
         ctx += _python_context(chapter) + "\n\n"
     if len(ctx) > 60000:  # no llenar el prompt sin límite (3 guías + python.md entran)
@@ -2867,6 +2890,25 @@ async def study_stt_handler(request):
             pass
 
 
+def _lesson_attempt_from_output(room_id: str, output: str) -> Optional[Dict[str, Any]]:
+    """En una mixed-cage, cada ejecución del terminal es un intento del nivel abierto.
+
+    La puerta es la misma de siempre (pass_level): si la salida no casa, no hay avance.
+    """
+    room_id = (room_id or "").strip()
+    if not room_id:
+        return None
+    room = next((r for r in _all_rooms() if r["id"] == room_id), None)
+    if not room or room.get("type") != "mixed-cage":
+        return None
+    room = _session_room(room)
+    mixed_cage.resume(room)
+    passed, message = mixed_cage.pass_level(room, output)
+    _save_room(room)
+    return {"passed": passed, "message": message, "lesson": _public_lesson(room.get("lesson")),
+            "open": mixed_cage.open_level(room), "digest": mixed_cage.digest(room)}
+
+
 async def study_run_handler(request):
     """Ejecuta el código del terminal (mismo Python que el servidor) y devuelve la salida."""
     import contextlib
@@ -2894,8 +2936,12 @@ async def study_run_handler(request):
     try:
         await asyncio.wait_for(asyncio.to_thread(_run), timeout=10)
     except asyncio.TimeoutError:
-        return web.json_response({"ok": False, "output": out.getvalue() + err.getvalue(),
-                                  "error": "timeout: más de 10 s ejecutando"}, status=200)
+        resp = {"ok": False, "output": out.getvalue() + err.getvalue(),
+                "error": "timeout: más de 10 s ejecutando"}
+        lesson = _lesson_attempt_from_output(body.get("room_id"), resp["output"])
+        if lesson:
+            resp["lesson"] = lesson
+        return web.json_response(resp, status=200)
     except Exception as exc:  # noqa: BLE001
         ok = False
         tb = traceback.format_exc()
@@ -2903,7 +2949,12 @@ async def study_run_handler(request):
         if 'File "<terminal>"' in tb:
             tb = 'Traceback (most recent call last):\n' + tb[tb.index('File "<terminal>"'):]
         err.write(tb if tb.strip().endswith(str(exc)) else f"{type(exc).__name__}: {exc}\n")
-    return web.json_response({"ok": ok, "output": out.getvalue() + err.getvalue()})
+    resp = {"ok": ok, "output": out.getvalue() + err.getvalue()}
+    # Shared cage: si el terminal corre dentro de una mixed-cage, la salida real es el intento.
+    lesson = _lesson_attempt_from_output(body.get("room_id"), resp["output"])
+    if lesson:
+        resp["lesson"] = lesson
+    return web.json_response(resp)
 
 
 async def study_task_output_handler(request):
@@ -4102,6 +4153,10 @@ async def study_rooms_create_handler(request):
             return web.json_response({"ok": False, "error": "Una sección propia necesita material"}, status=400)
         if len(material) > 60000:
             return web.json_response({"ok": False, "error": "Material demasiado largo (máx. 60 000)"}, status=400)
+    # cage compartida (mixed-cage): una lección que salta de jaula en jaula
+    tipo = (body.get("type") or "").strip()
+    cages = [c for c in (body.get("cages") or ["lara", "alice", "jessy"]) if isinstance(c, str)]
+    levels = body.get("levels") if isinstance(body.get("levels"), list) else None
     # ramas: la principal es section/chapter/material; body.branches añade o cambia ramas
     branches = [_branch(section, "", chapter, material)]
     for b in body.get("branches") or []:
@@ -4112,6 +4167,19 @@ async def study_rooms_create_handler(request):
     data = _load_rooms()
     room = {"id": "sr-" + uuid.uuid4().hex[:8], "name": name, "branches": branches,
             "specialty": _specialty(branches)}
+    if tipo == "mixed-cage":
+        todas = _all_rooms()
+        room.update({
+            "type": "mixed-cage",
+            # La Shared cage (🐦) se distingue de las jaulas individuales (🎓).
+            "specialty": "lección compartida",
+            "icon": "🐦",
+            "subtitle": " · ".join(cages),
+            "cages": [{"name": c, "room": _cage_room_id(c, todas)} for c in cages],
+            "lesson": mixed_cage.new_lesson(
+                body.get("lesson_title") or "Shared cage · primera lección",
+                levels or mixed_cage.LECCION_032),
+        })
     data["rooms"].append(room)
     _save_rooms(data)
     return web.json_response({"ok": True, "room": _normalize_room(room)}, status=201)
@@ -4208,6 +4276,9 @@ async def study_design_handler(request):
         "que el usuario quiera estudiar, p. ej. una lista de vocabulario, apuntes, frases). "
         "Es para temas que no son cgAlpha ni Python (idiomas, vocabulario, cualquier tema). "
         "En 'custom' el campo material es obligatorio y chapter debe ir vacío.\n"
+        "- 'mixed-cage': Shared cage (🐦): una lección compartida entre las jaulas "
+        "(lara, alice, jessy), cada nivel con su tarea y su comprobación. No lleva "
+        "chapter ni material: el guion de niveles lo pone después el arquitecto de la sala.\n"
         f"Capítulos disponibles: {caps}.\n"
         "Reglas: no inventes capítulos; no inventes el material (solo lo que el usuario "
         "dé o pegue). Si falta un dato clave, pregunta UNA sola cosa en vez de adivinar.\n"
@@ -4280,6 +4351,13 @@ async def study_design_handler(request):
         "- Progreso/gamificación (🏅 en el Aula): puntos, rachas, insignias y metas calculados de\n"
         " lo real (perfil, historial, dudas, lecciones, reuniones), nada se guarda aparte.\n"
         " GET /api/study/game. KRK9_JUEGO=0 lo apaga.\n"
+        "- Shared cage (🐦, sala type 'mixed-cage'): una lección compartida entre las jaulas\n"
+        " (cages) con niveles que se desbloquean de uno en uno, como un videojuego;\n"
+        " cada nivel es de una jaula y lleva tarea, pista, revela y comprueba (patrón determinista:\n"
+        " sin él no hay avance, ningún LLM lo salta). El arquitecto de esa sala fija el guion con\n"
+        " POST /api/study/rooms/{id}/lesson {title, levels}; GET .../lesson da el mapa y el nivel\n"
+        " abierto; POST .../lesson/attempt {output} es un intento; el terminal de la sala también\n"
+        " cuenta como intento. Solo el nivel abierto entra en el contexto del asistente.\n"
         "- Nota ligera por tarea: al registrar la salida real de una tarea del terminal se le pone\n"
         " una nota corta (5 corrió limpio y sin TODO, 4 corrió con TODO pendientes, 2 falló) en\n"
         " su evento 'run' (light: {score, verdict}); la tarjeta completa es la ```evalua``` de la\n"
@@ -4367,9 +4445,11 @@ def _validate_draft(prop: Dict[str, Any]):
     name = str(prop.get("name") or "").strip()[:60]
     if not name:
         return None, "falta el nombre"
-    section = prop.get("section") if prop.get("section") in ("cg", "py", "custom") else "cg"
+    section = prop.get("section") if prop.get("section") in ("cg", "py", "custom", "mixed-cage") else "cg"
     chapter = str(prop.get("chapter") or "").strip()
     material = str(prop.get("material") or "").strip()
+    if section == "mixed-cage":   # cage compartida (Shared cage): sin capítulo ni material
+        chapter, material = "", ""
     if section == "custom":
         chapter = ""
         if len(material) > 60000:
@@ -4465,6 +4545,96 @@ async def study_room_progress_handler(request):
         room.setdefault("library_items", []).append(item_id)
         _save_rooms(data)
     return web.json_response({"ok": True, "room": room, "library_item": item_id})
+
+
+def _public_lesson(lesson: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """El mapa sin spoilers: los niveles locked solo enseñan número, jaula y estado."""
+    if not isinstance(lesson, dict):
+        return lesson
+    levels = []
+    for lv in lesson.get("levels") or []:
+        if lv.get("estado") == mixed_cage.LOCKED:
+            levels.append({k: lv.get(k) for k in ("n", "cage", "estado")})
+        else:
+            levels.append(lv)
+    return dict(lesson, levels=levels)
+
+
+async def study_mixed_lesson_handler(request):
+    """GET /api/study/rooms/{room_id}/lesson → el mapa de niveles de una mixed-cage.
+
+    Aplica resume() en memoria (el primer nivel no hecho queda abierto): el
+    alumno sigue donde lo dejó aunque el servidor se haya reiniciado.
+    """
+    room = next((r for r in _all_rooms() if r["id"] == request.match_info["room_id"]), None)
+    if room is None:
+        return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+    if room.get("type") != "mixed-cage":
+        return web.json_response({"ok": False, "error": "La sala no es una cage compartida"}, status=400)
+    room = _session_room(room)
+    lv = mixed_cage.resume(room)
+    return web.json_response({"ok": True, "lesson": _public_lesson(room.get("lesson")),
+                              "lesson_title": room.get("lesson_title"), "open": lv,
+                              "digest": mixed_cage.digest(room), "cages": room.get("cages") or []})
+
+
+async def study_mixed_lesson_attempt_handler(request):
+    """POST {output, note?} → intenta pasar el nivel abierto con la salida real.
+
+    La puerta es determinista (mixed_cage.pass_level): sin patrón que case, no hay avance.
+    """
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    room_id = request.match_info["room_id"]
+    room = next((r for r in _all_rooms() if r["id"] == room_id), None)
+    if room is None:
+        return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+    if room.get("type") != "mixed-cage":
+        return web.json_response({"ok": False, "error": "La sala no es una cage compartida"}, status=400)
+    room = _session_room(room)
+    mixed_cage.resume(room)
+    passed, message = mixed_cage.pass_level(room, body.get("output") or "", body.get("note"))
+    _save_room(room)
+    return web.json_response({"ok": True, "passed": passed, "message": message,
+                              "lesson": _public_lesson(room.get("lesson")),
+                              "open": mixed_cage.open_level(room),
+                              "digest": mixed_cage.digest(room)})
+
+
+async def study_mixed_lesson_set_handler(request):
+    """POST {title?, levels: [{cage, titulo, tarea, pista, revela, comprueba}]} →
+    el arquitecto fija el guion de niveles de la mixed-cage (el primero queda abierto)."""
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    levels = body.get("levels")
+    if not isinstance(levels, list) or not levels:
+        return web.json_response({"ok": False, "error": "levels: lista de niveles requerida"}, status=400)
+    for i, lv in enumerate(levels):
+        if not isinstance(lv, dict) or not (lv.get("comprueba") or "").strip():
+            return web.json_response({"ok": False, "error": f"nivel {i + 1}: falta comprueba"}, status=400)
+        try:
+            re.compile(lv["comprueba"])
+        except re.error as exc:
+            return web.json_response({"ok": False, "error": f"nivel {i + 1}: patrón inválido ({exc})"}, status=400)
+    room_id = request.match_info["room_id"]
+    room = next((r for r in _all_rooms() if r["id"] == room_id), None)
+    if room is None:
+        return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+    if room.get("type") != "mixed-cage":
+        return web.json_response({"ok": False, "error": "La sala no es una cage compartida"}, status=400)
+    room = _session_room(room)
+    cages = {c.get("name") for c in room.get("cages") or []}
+    bad = [i + 1 for i, lv in enumerate(levels) if cages and lv.get("cage") not in cages]
+    if bad:
+        return web.json_response({"ok": False,
+                                  "error": f"nivel {bad}: jaula no válida (usa {sorted(cages)})"}, status=400)
+    mixed_cage.set_lesson(room, levels, body.get("title"))
+    _save_room(room)
+    return web.json_response({"ok": True, "lesson": room["lesson"], "digest": mixed_cage.digest(room)})
 
 
 async def study_tts_handler(request):
@@ -4721,6 +4891,9 @@ def register_study_routes(app):
     app.router.add_post("/api/study/tts", study_tts_handler)
     app.router.add_delete("/api/study/rooms/{room_id}", study_rooms_delete_handler)
     app.router.add_post("/api/study/rooms/{room_id}/progress", study_room_progress_handler)
+    app.router.add_get("/api/study/rooms/{room_id}/lesson", study_mixed_lesson_handler)
+    app.router.add_post("/api/study/rooms/{room_id}/lesson", study_mixed_lesson_set_handler)
+    app.router.add_post("/api/study/rooms/{room_id}/lesson/attempt", study_mixed_lesson_attempt_handler)
     app.router.add_post("/api/study/rooms/{room_id}/chats", study_chat_new_handler)
     app.router.add_delete("/api/study/rooms/{room_id}/chats/{chat_id}", study_chat_delete_handler)
     app.router.add_post("/api/study/rooms/{room_id}/prompt", study_room_prompt_handler)

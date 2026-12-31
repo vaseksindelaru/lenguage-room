@@ -1,0 +1,128 @@
+{
+  "cgalpha": {
+    "titulo": "cgalpha a través del terminal",
+    "sub": "un curso en el terminal de verdad · PTY · cada nivel desbloquea el siguiente",
+    "cwd": "/home/vaclav",
+    "pasos": [
+      {
+        "titulo": "Encontrarlo",
+        "pregunta": "¿cgalpha es un programa compilado o un guion de texto? Antes de ejecutarlo, mira dónde está y qué es.",
+        "comandos": ["which cgalpha", "file \"$(which cgalpha)\""],
+        "revelar": "La primera línea dice dónde vive: <code>/home/vaclav/.local/bin/cgalpha</code>, en tu PATH de usuario y no en /usr/bin. La segunda lo delata: <code>POSIX shell script, ASCII text executable</code> - no es un binario compilado, es un guion de shell. Por eso lo puedes leer entero y lo que aprendas leyéndolo vale igual que ejecutándolo.",
+        "comprueba": "local/bin/cgalpha"
+      },
+      {
+        "titulo": "Leerlo",
+        "pregunta": "Si es un guion, ¿qué hace exactamente cuando lo ejecutas?",
+        "comandos": ["head -5 ~/.local/bin/cgalpha"],
+        "revelar": "Tiene dos líneas: la shebang <code>#!/bin/sh</code> y un exec: <code>exec .../venv/bin/hermes -p cgalpha \"$@\"</code>. No contiene la TUI: reemplaza su proceso por el hermes de un entorno concreto, con el perfil cgalpha y tus argumentos. Todo lo que hace cgalpha depende de que ese camino exista.",
+        "comprueba": "7e7c8ec2"
+      },
+      {
+        "titulo": "Ejecutarlo",
+        "pregunta": "Ejecútalo tal cual: ¿arranca la TUI? ¿qué código devuelve?",
+        "comandos": ["cgalpha; echo \"código: $?\""],
+        "revelar": "No arranca nada. La salida acaba en <code>exec: .../venv/bin/hermes: not found</code> y el código es 127. Un 127 casi siempre significa «el intérprete o el programa que intento lanzar no existe», no un fallo de cgalpha en sí.",
+        "comprueba": "código: 127"
+      },
+      {
+        "titulo": "Seguir el camino",
+        "pregunta": "El lanzador exec un binario concreto: ¿sigue existiendo ese camino? ¿qué entornos hay ahora?",
+        "comandos": ["ls -la /home/vaclav/.hermes/installs/6e460975e65a06a2/environments/7e7c8ec2b8d1422daf07513e08f088ff/venv/bin/hermes", "ls ~/.hermes/installs/6e460975e65a06a2/environments/"],
+        "revelar": "El primer ls falla: el entorno 7e7c8ec2… al que apunta el lanzador ya no está. El segundo enseña los entornos que sí existen hoy - ninguno es el que pide el guion. El lanzador quedó apuntando a un entorno viejo.",
+        "comprueba": "environments"
+      },
+      {
+        "titulo": "Comparar con el que funciona",
+        "pregunta": "Si el de cgalpha está roto, ¿el hermes que funciona es el mismo binario que faltaba?",
+        "comandos": ["which hermes; hermes --version"],
+        "revelar": "No: el hermes bueno es <code>/home/vaclav/.local/bin/hermes</code> y responde con su versión y su <code>Install directory</code>. El que faltaba era un hermes dentro del venv de un entorno concreto: el mismo programa, otro camino. Por eso hay que leer la ruta entera y no quedarse con el nombre.",
+        "comprueba": "Hermes Agent v"
+      },
+      {
+        "titulo": "La TUI de verdad · entrar",
+        "pregunta": "cgalpha es una TUI. El lanzador roto intentaba arrancar hermes con el perfil cgalpha; arráncala tú con el hermes que funciona: hermes --profile cgalpha (tarda ~20 s). La primera vez pide consentimiento de métricas: lee la pantalla antes de tocar nada.",
+        "comandos": ["hermes --profile cgalpha"],
+        "revelar": "Eso que aparece no son líneas de texto: es una pantalla. La TUI pinta un diálogo con <code>↑↓ navigate  ENTER/SPACE select  ESC cancel</code> y dos opciones, compartir métricas o no. La explicación de qué se compartiría está ahí mismo, y lo importante: nada se envía sin que tú decidas.",
+        "comprueba": "No thanks"
+      },
+      {
+        "titulo": "La TUI · una acción",
+        "pregunta": "Muévete por la pantalla sin decidir: pulsa ESC. Observa qué responde la TUI y qué opción queda resaltada si usas las flechas ↑↓.",
+        "comandos": ["↑ ↓  (flechas: cambian la opción resaltada)", "ESC  (cancela sin decidir)"],
+        "revelar": "Con ESC no decides: la TUI responde <code>Not answered; Hermes will ask again</code> y respeta tu configuración. Las flechas cambian la opción resaltada y ENTER confirma - por eso una TUI se maneja por estados de pantalla y no por comandos: la misma tecla hace cosas distintas según dónde estés.",
+        "comprueba": "Not answered"
+      },
+      {
+        "titulo": "La TUI · salir y mirar el estado residual",
+        "pregunta": "Sal de la TUI con Ctrl-C y comprueba que no deja nada colgado: ¿vuelve el shell? ¿queda algún proceso de la TUI?",
+        "comandos": ["Ctrl-C", "ps aux | grep -i 'hermes --profile' | grep -v grep; jobs"],
+        "revelar": "Ctrl-C interrumpe la TUI y devuelve el prompt: la señal la maneja el proceso en primer plano, no el shell. Después, ps no muestra la TUI y jobs está vacío - nada residual. Si hubiera quedado algo, aparecería ahí y habría que matarlo por su pid.",
+        "comprueba": "vaclav@vaclav"
+      },
+      {
+        "titulo": "Romper y recuperar",
+        "pregunta": "Quítale cgalpha al PATH y devuélvelo: ¿es el mismo error que antes?",
+        "comandos": ["(PATH=/usr/bin:/bin cgalpha); echo \"en subshell: $?\"", "which cgalpha; cgalpha 2>&1 | tail -1; echo \"fuera: ${PIPESTATUS[0]}\""],
+        "revelar": "En el subshell sale <code>cgalpha: no se encontró la orden</code> con 127: el shell ni siquiera sabe dónde está. Fuera, <code>which cgalpha</code> vuelve a responder <code>/home/vaclav/.local/bin/cgalpha</code> y la última línea es otra vez <code>hermes: not found</code>, también 127 - mismo código, error distinto. Ojo con <code>$?</code>: en una tubería es el código del último comando (tail daría 0); por eso se pregunta <code>${PIPESTATUS[0]}</code>, el del cgalpha de verdad. El paréntesis aísla el cambio del PATH: el resto del terminal queda intacto.",
+        "comprueba": "en subshell: 127"
+      }
+    ]
+  },
+  "bus": {
+    "titulo": "03.2 · El bus que publica, valida y persiste",
+    "sub": "curso-CTF del capítulo 03.2 · cada nivel desbloquea el siguiente",
+    "cwd": "/home/vaclav/cgalpha-transform",
+    "pasos": [
+      {
+        "titulo": "Encontrarlo",
+        "pregunta": "El capítulo dice: «setenta y seis líneas. Eso es todo el órgano de circulación». Compruébalo antes de creértelo.",
+        "comandos": ["cd orchestration_bus && ls", "wc -l demo.py"],
+        "revelar": "El bus son <code>76 demo.py</code>: una clase con cuatro métodos en un archivo, sin broker ni cola ni servicio. Ese tamaño es el argumento del capítulo: la prueba no es una promesa, es un archivo que se puede abrir.",
+        "comprueba": "76 demo\\.py"
+      },
+      {
+        "titulo": "La anatomía",
+        "pregunta": "Cuatro métodos y ningún adorno. ¿En qué línea empieza publish, la aduana por la que pasa todo evento?",
+        "comandos": ["grep -n 'def ' demo.py"],
+        "revelar": "<code>publish</code> empieza en la línea 40; antes están <code>__init__</code> (22), <code>_load_schemas</code> (30) y <code>subscribe</code> (37). El orden no es casual: el bus aprende los contratos al construirse, acepta suscriptores y solo después deja publicar.",
+        "comprueba": "40:    def publish"
+      },
+      {
+        "titulo": "El contrato",
+        "pregunta": "El bus no conoce contratos por el nombre del archivo, sino por el hecho que declaran. Mira el contrato del chequeo constitucional.",
+        "comandos": ["cd .. && grep x-event-type contracts/meta/constitution.check.v1.yaml", "grep -n 'required' -A 10 contracts/meta/constitution.check.v1.yaml"],
+        "revelar": "El archivo se llama constitution.check.v1.yaml pero el índice del bus es <code>x-event-type: \"constitution.check.v1\"</code>: el emisor publica el hecho, no el archivo. El <code>required</code> lista los campos obligatorios del payload - si falta uno, el bus no publica.",
+        "comprueba": "constitution.check.v1"
+      },
+      {
+        "titulo": "La traza",
+        "pregunta": "¿Cuántos eventos hay en events.jsonl? ¿Y cuántas claves tiene cada línea?",
+        "comandos": ["wc -l orchestration_bus/events.jsonl", "python3 -c \"import json; [print(len(json.loads(l)), sorted(json.loads(l))) for l in open('orchestration_bus/events.jsonl')]\""],
+        "revelar": "Tres líneas y siete claves por línea: el sobre fijo (<code>event_id, event_type, schema_version, ts_utc, source_agent, correlation_id, payload</code>). La traza es el archivo: no hay una segunda copia que pueda desincronizarse. wc -l da 3 hoy y 300 si el sistema se ejecuta cien veces - la prueba crece con el uso.",
+        "comprueba": "3 orchestration_bus/events.jsonl"
+      },
+      {
+        "titulo": "Publicar de verdad",
+        "pregunta": "Ahora tú: crea un bus en un archivo temporal, suscríbete y publica un evento válido. Pega el bloque entero en el terminal.",
+        "comandos": ["uv run --quiet --with jsonschema --with pyyaml python3 - <<'EOF'\nimport os\nfrom orchestration_bus.demo import OrchestrationBus\nruta = \"/tmp/bus-curso.jsonl\"\nos.path.exists(ruta) and os.remove(ruta)\nbus = OrchestrationBus(\"contracts\", ruta)\nbus.subscribe(\"constitution.check.v1\", lambda e: print(\"suscriptor recibió:\", e[\"event_id\"]))\neid = bus.publish(\"constitution.check.v1\", \"curso\", {\n    \"check_id\": \"c1\", \"signal_ref\": \"s1\", \"guardian_id\": \"g1\",\n    \"invariants_evaluated\": [\"D-001\"], \"result\": \"PASS\",\n    \"failures\": [], \"ts_utc\": \"2026-12-29T00:00:00Z\",\n    \"correlation_id\": \"hilo-1\"})\nprint(\"event_id:\", eid)\nEOF"],
+        "revelar": "El bus buscó el contrato, validó el payload, construyó el sobre de siete claves y escribió la línea. Solo entonces avisó al suscriptor: por eso <code>suscriptor recibió</code> aparece antes que <code>event_id</code> - publish despacha antes de devolver su identificador. Un suscriptor nunca ve un evento que no validó.",
+        "comprueba": "event_id: [0-9a-f]{8}-"
+      },
+      {
+        "titulo": "Romperlo",
+        "pregunta": "Quita un campo obligatorio del payload y publica. Prueba también un tipo de evento sin contrato. ¿El bus escribe algo en los dos casos?",
+        "comandos": ["uv run --quiet --with jsonschema --with pyyaml python3 - <<'EOF'\nfrom orchestration_bus.demo import OrchestrationBus\nbus = OrchestrationBus(\"contracts\", \"/tmp/bus-curso.jsonl\")\ncasos = [\n  (\"campo que falta\", \"constitution.check.v1\", {\"check_id\": \"c1\", \"signal_ref\": \"s1\", \"guardian_id\": \"g1\", \"invariants_evaluated\": [], \"result\": \"PASS\", \"failures\": [], \"ts_utc\": \"2026-12-29T00:00:00Z\"}),\n  (\"tipo sin contrato\", \"no.existe.v1\", {}),\n]\nfor etiqueta, et, payload in casos:\n    try:\n        bus.publish(et, \"curso\", payload)\n        print(etiqueta, \"→ publicado (¡mal!)\")\n    except Exception as e:\n        print(etiqueta, \"→\", type(e).__name__)\nEOF", "wc -l /tmp/bus-curso.jsonl"],
+        "revelar": "El primer caso lanza <code>ValidationError</code>: no se construye sobre, no se escribe la línea, no se notifica a nadie. El segundo lanza <code>ValueError</code>: un evento sin contrato no se publica, no hay modo tolerante ni bandera de depuración. Y el archivo sigue con una sola línea - el bus no despilfarra: verifica antes de existir el mensaje.",
+        "comprueba": "tipo sin contrato → ValueError"
+      },
+      {
+        "titulo": "Recuperarlo",
+        "pregunta": "Arréglalo: publica el mismo evento, ahora completo y con su correlation_id. ¿Cuántas líneas hay al final del archivo?",
+        "comandos": ["uv run --quiet --with jsonschema --with pyyaml python3 - <<'EOF'\nfrom orchestration_bus.demo import OrchestrationBus\nbus = OrchestrationBus(\"contracts\", \"/tmp/bus-curso.jsonl\")\nbus.publish(\"constitution.check.v1\", \"curso\", {\n    \"check_id\": \"c1\", \"signal_ref\": \"s1\", \"guardian_id\": \"g1\",\n    \"invariants_evaluated\": [\"D-001\"], \"result\": \"PASS\",\n    \"failures\": [], \"ts_utc\": \"2026-12-29T00:00:00Z\",\n    \"correlation_id\": \"hilo-1\"})\nprint(\"publicado\")\nEOF", "wc -l /tmp/bus-curso.jsonl"],
+        "revelar": "Dos líneas: la del nivel 5 y esta. El archivo es la prueba material - cada evento verificado deja una línea, y el correlation_id permite citar el hilo. Eso es lo que D-008 exige de un cierre de fase: un documento que pueda citar qué ocurrió, no una captura de pantalla.",
+        "comprueba": "2 /tmp/bus-curso.jsonl"
+      }
+    ]
+  }
+}
