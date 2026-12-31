@@ -51,7 +51,8 @@ def pass_level(room, output, note=None):
     """Intento sobre el nivel abierto con la salida real. Devuelve (ok, mensaje)."""
     lv = open_level(room)
     if lv is None:
-        return False, "lección terminada"
+        return False, ("sin curso todavía" if not room.get("lesson", {}).get("levels")
+                       else "lección terminada")
     lv["intentos"] = lv.get("intentos", 0) + 1
     pat = lv.get("comprueba") or ""
     if not pat:
@@ -71,6 +72,8 @@ def pass_level(room, output, note=None):
 def digest(room):
     """Estado de la lección para inyectar en el contexto de cada asistente."""
     niveles = room.get("lesson", {}).get("levels", [])
+    if not niveles:
+        return "sin curso todavía (lo crea el arquitecto de la sala)"
     lv = open_level(room)
     hechos = [x["n"] for x in niveles if x.get("estado") == DONE]
     if lv is None:

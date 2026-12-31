@@ -118,6 +118,8 @@ mensaje, pero no se citan hashes sin comprobarlos.
 | 48 | exportar también dudas y errores | 42 | 44cc748 |
 | 49 | los interruptores a la vista | 43 | ab18980 |
 | 50 | cage compartida (Shared cage): lección de niveles que se desbloquean entre las 3 jaulas, con progreso que sobrevive al reinicio | - | (sin commit) |
+| 51 | Shared cage: un solo curso, creado por su arquitecto, y el curso en el abanico de Websites | - | (sin commit) |
+| 52 | la redirección prepara la jaula (terminal y curso abiertos) y el arquitecto con un solo icono | - | (sin commit) |
 
 ### Fase 50 · cage compartida (Shared cage) · 2026-12-31
 
@@ -142,6 +144,38 @@ Probado de verdad: selftest con 3 reinicios simulados; los 6 patrones de la prim
 contra la salida real; API con una sala de prueba (creada y borrada después); y el terminal
 desde la interfaz pasó el nivel 1 (✓ 1 ▶ 2). Falta documentarlo en las constituciones
 (hay propuesta en `proyectos/krk9/propuesta-constitucion-mixed-cage.md`).
+
+### Fase 51 · el curso de la Shared cage y su arquitecto · 2026-12-31
+
+Menos laberinto: en la Shared cage hay UN curso (la lección) y lo escribe su arquitecto.
+
+- La sala nace SIN curso: al crearla ya no se carga `LECCION_032` por defecto. El curso lo
+  fija el arquitecto de la sala con `POST /api/study/rooms/{id}/lesson {title, levels}`
+  cuando el alumno se lo pide (está en su prompt de arquitecto).
+- Sin curso, la API responde «sin curso todavía» (GET lesson, intento) en vez de
+  «lección terminada»; `mixed_cage.digest()` dice «sin curso todavía (lo crea el
+  arquitecto de la sala)» para el contexto del asistente.
+- En la sala se ocultan los botones del material cgAlpha (📖 Texto original, 📝 Tareas,
+  ▶ fuente del curso): el curso es el mapa de niveles, encabezado por su título.
+- El abanico de Websites (📖) gana el grupo «Curso · aquí dentro»: cada Shared cage con su
+  curso (N niveles) enlaza a su sala; los cursos CTF siguen abriéndose en el navegador del
+  escritorio.
+
+Probado de verdad: sala vacía por API y en pantalla («Aún no hay curso en esta sala»),
+intento sin curso, la Shared cage con su título y mapa (sin Texto original/Tareas),
+lara's cage sin cambios y el abanico listando las salas compartidas.
+
+### Fase 52 · la redirección prepara la jaula · 2026-12-31
+
+- El botón «↪ ir a la jaula de X» de la Shared cage abre la jaula con `?prep=terminal,course`:
+  al llegar, el terminal y el curso ya están abiertos (el alumno no tiene que abrir paneles
+  para hacer la tarea). El parámetro se lee al cargar la página, antes de que la navegación
+  reescriba la URL, y se aplica una sola vez.
+- El encabezado del panel del arquitecto mostraba dos 🏛 (uno fijo en el HTML y otro en el
+  texto traducido): se quitó el fijo.
+
+Probado en el navegador: el enlace lleva `prep=terminal,course` y al seguirlo el terminal y
+el curso quedan abiertos; el encabezado muestra «🏛 Arquitecto de la sala».
 
 ## Registro real (git log, los últimos 40 commits)
 

@@ -4176,10 +4176,13 @@ async def study_rooms_create_handler(request):
             "icon": "🐦",
             "subtitle": " · ".join(cages),
             "cages": [{"name": c, "room": _cage_room_id(c, todas)} for c in cages],
-            "lesson": mixed_cage.new_lesson(
-                body.get("lesson_title") or "Shared cage · primera lección",
-                levels or mixed_cage.LECCION_032),
         })
+        # El curso de la sala lo crea su arquitecto cuando se lo piden
+        # (POST /api/study/rooms/{id}/lesson); la sala nace sin curso.
+        if levels or body.get("lesson_title"):
+            room["lesson"] = mixed_cage.new_lesson(
+                body.get("lesson_title") or "Shared cage · curso",
+                levels or mixed_cage.LECCION_032)
     data["rooms"].append(room)
     _save_rooms(data)
     return web.json_response({"ok": True, "room": _normalize_room(room)}, status=201)
@@ -4278,7 +4281,8 @@ async def study_design_handler(request):
         "En 'custom' el campo material es obligatorio y chapter debe ir vacío.\n"
         "- 'mixed-cage': Shared cage (🐦): una lección compartida entre las jaulas "
         "(lara, alice, jessy), cada nivel con su tarea y su comprobación. No lleva "
-        "chapter ni material: el guion de niveles lo pone después el arquitecto de la sala.\n"
+        "chapter ni material: el curso lo crea el arquitecto de la sala con "
+        "POST /api/study/rooms/{id}/lesson {title, levels} cuando el alumno se lo pide.\n"
         f"Capítulos disponibles: {caps}.\n"
         "Reglas: no inventes capítulos; no inventes el material (solo lo que el usuario "
         "dé o pegue). Si falta un dato clave, pregunta UNA sola cosa en vez de adivinar.\n"

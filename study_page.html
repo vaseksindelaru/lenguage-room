@@ -12,6 +12,9 @@
   window.WIN_MODE = win || '';
   window.WIN_SUFFIX = win ? '_w' + win.replace(/[^0-9a-z]/gi, '') : '';
   window.WIN_PERSIST = q.get('persist') === '1';
+  // ?prep=terminal,course: paneles que se abren al llegar (redirección desde la Shared cage).
+  // Se lee ahora, antes de que la navegación reescriba la URL.
+  window.WIN_PREP = q.get('prep') || '';
 })();
 </script>
 <meta charset="utf-8">
@@ -59,6 +62,8 @@
   .crumb .sep { color:var(--dim); }
   .crumb .spec { color:var(--dim); font-size:.78rem; font-family:ui-monospace, Consolas, monospace; }
   .room-tools { margin-left:auto; display:flex; gap:8px; align-items:center; }
+  /* con la barra oculta, el botón ☰ Menú vive en la esquina: el selector de salas no debe quedarle debajo */
+  body.krk9-nav-hidden .room-tools { margin-right:104px; }
   .room-tools select { background:var(--panel); color:var(--txt); border:1px solid var(--line);
                        border-radius:8px; padding:7px 9px; font:inherit; font-size:.85rem; }
   /* fila de botones para ocultar/abrir cada bloque grande de la sala */
@@ -90,10 +95,10 @@
   .vt-fan-wrap:hover .vt-fan, .vt-fan-wrap.abierto .vt-fan { display:block; }
   .vt-fan-inner { display:block; background:var(--panel); border:1px solid var(--line); border-radius:10px;
                   padding:6px; box-shadow:0 12px 32px rgba(0,0,0,.55); }
-  .vt-fan button { display:flex; gap:6px; align-items:center; width:100%; text-align:left;
-                   border:1px solid transparent; background:none; color:var(--txt);
+  .vt-fan button, .vt-fan a.fan-item { display:flex; gap:6px; align-items:center; width:100%; text-align:left;
+                   border:1px solid transparent; background:none; color:var(--txt); text-decoration:none;
                    border-radius:8px; padding:6px 9px; font-size:.84rem; }
-  .vt-fan button:hover { background:rgba(88,101,242,.15); border-color:var(--blue); }
+  .vt-fan button:hover, .vt-fan a.fan-item:hover { background:rgba(88,101,242,.15); border-color:var(--blue); }
   .vt-fan .fan-head { color:var(--dim); font-size:.72rem; padding:4px 9px 2px;
                       text-transform:uppercase; letter-spacing:.04em; }
   .vt-fan .fan-sep { height:1px; background:var(--line); margin:4px 6px; }
@@ -376,6 +381,7 @@
   .lesson-open p { margin:5px 0; }
   .lesson-open .mini-btn { margin-top:6px; display:inline-block; }
   .lesson-jaulas { font-size:.8rem; color:var(--dim); padding:2px 0 8px; }
+  .lesson-title { font-weight:600; padding:2px 0 6px; }
   .yt { display:inline-flex; align-items:center; gap:7px; margin-top:6px; padding:6px 11px;
         border:1px solid var(--line); border-radius:999px; color:var(--txt); text-decoration:none; font-size:.85rem; }
   .yt:hover { border-color:var(--red); }
@@ -848,7 +854,7 @@
 
       <div class="room-actions" hidden></div>
     <div class="arch-box" id="archBox" hidden>
-      <div class="arch-head">🏛 <span data-i18n="study.architect">Arquitecto de la sala</span>
+      <div class="arch-head"><span data-i18n="study.architect">Arquitecto de la sala</span>
         <span class="arch-doc-tools">
           <button type="button" id="archPromptBtn" class="mini-btn" title="Prompt del asistente de estudio (corregible)" onclick="showRoomPrompt()">⚙ Prompt</button>
           <button type="button" id="archConstBtn" class="mini-btn" title="CONSTITUCION.md: el documento fundacional de este arquitecto (por qué existe la sala, cómo funciona, qué puede hacer)" onclick="showConstitution()" data-i18n="study.constitution">📜 Constitución</button>
@@ -1666,6 +1672,8 @@ async function openRoom(id) {
   if (S.restoreChatDraft) S.restoreChatDraft();
   movableSetupAll();   // los paneles se pueden mover y redimensionar, con su estado guardado
   restoreArchPrompt(); // Arquitecto y Prompt vuelven como se dejaron (abiertos o cerrados)
+  applyPrep(window.WIN_PREP);  // ?prep=terminal,course (una sola vez: luego se limpia)
+  window.WIN_PREP = '';
   setupStudySync();    // lo que se comparte con la otra ventana (dos monitores)
   checkOpenExam();     // si quedó un examen abierto en esta sala, aparece su barra
   saveSession();
@@ -1788,6 +1796,9 @@ function renderViewTools(room) {
         <span class="fan-sep"></span>
         <div class="fan-head">CTF · en el navegador</div>
         <div id="vtFanCtf"><div class="fan-head">acerca el cursor para ver los cursos</div></div>
+        <span class="fan-sep"></span>
+        <div class="fan-head">Curso · aquí dentro</div>
+        <div id="vtFanShared"><div class="fan-head">cargando…</div></div>
       </span></span></span>`;
   }).join('') +
   `<span class="vt-sep" aria-hidden="true"></span>
@@ -1932,6 +1943,7 @@ function ajustarAbanico(wrap) {
 
 async function cargarWebsites() {
   const host = document.getElementById('vtFanCtf');
+  cargarCursosCompartidos();
   if (!host || host.dataset.cargado === '1') return;
   try {
     const d = await (await fetch('/api/websites')).json();
@@ -1942,6 +1954,22 @@ async function cargarWebsites() {
     // Solo se da por cargada si llegó la lista con cursos: si estaba vacía
     // (servidor de cursos apagado), se vuelve a preguntar al abrir de nuevo.
     if (sitios.length) host.dataset.cargado = '1';
+  } catch (e) {
+    host.innerHTML = '<div class="fan-head">no se pudo leer la lista</div>';
+  }
+}
+
+// Los cursos de las Shared cage: se abren aquí dentro, en su sala.
+async function cargarCursosCompartidos() {
+  const host = document.getElementById('vtFanShared');
+  if (!host || host.dataset.cargado === '1') return;
+  try {
+    const d = await (await fetch('/api/study/rooms')).json();
+    const salas = (d.rooms || []).filter(r => r.type === 'mixed-cage');
+    host.innerHTML = salas.length
+      ? salas.map(r => `<a class="fan-item" href="/studying-room?room=${encodeURIComponent(r.id)}">${esc(r.icon || '🐦')} ${esc(r.name)}${r.lesson ? ' · ' + ((r.lesson.levels || []).length) + ' niveles' : ' · sin curso'}</a>`).join('')
+      : '<div class="fan-head">sin salas compartidas</div>';
+    host.dataset.cargado = '1';
   } catch (e) {
     host.innerHTML = '<div class="fan-head">no se pudo leer la lista</div>';
   }
@@ -2077,6 +2105,15 @@ function bringPanelFront(key) {
   if (key === 'course' || key === 'page') movableSetup(key + 'Box');
   if (key === 'video') { document.getElementById('videoBox').addEventListener('pointerdown', () => movableBringFront('videoBox'), true); }
   movableBringFront(key === 'terminal' ? 'term0' : key === 'chat' ? 'chatBox' : key + 'Box');
+}
+
+// ?prep=terminal,course → deja abiertos esos paneles al llegar (redirección desde la
+// Shared cage): el alumno no tiene que abrir nada a mano para hacer la tarea.
+function applyPrep(prep) {
+  if (!prep) return;
+  prep.split(',').map(s => s.trim()).filter(Boolean).forEach(k => {
+    if (PANEL_KEYS.includes(k) && !viewState(k)) toggleView(k);
+  });
 }
 
 function applyView() {
@@ -3320,6 +3357,7 @@ function renderCourse(room) {
   const box = document.getElementById('courseBox');
   // Shared cage: la cage compartida no tiene texto de curso: su curso es el mapa de niveles.
   if (room && room.type === 'mixed-cage') { renderLesson(room); return; }
+  ['materialToggle', 'tasksToggle', 'ytLink'].forEach(id => document.getElementById(id)?.classList.remove('hidden'));
   const steps = room.steps || [];
   const material = roomMaterial(room);
   // La tarjeta también existe sin pasos si hay material: el texto es parte del curso.
@@ -3370,11 +3408,25 @@ function renderLesson(room, lesson) {
   document.getElementById('courseText').hidden = true;
   const tasks = document.getElementById('courseTasks');
   tasks.hidden = false;
+  // En la Shared cage el curso es la lección: sobran los botones del material cgAlpha.
+  ['materialToggle', 'tasksToggle', 'ytLink'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
+  const jaulas = `🐦 Shared cage · jaulas: ${esc(((room.cages || []).map(c => c.name).join(' · ')) || '-')}`;
+  if (!levels.length) {
+    tasks.innerHTML = `<li class="lesson-title">🗺 ${esc(L.title || 'curso')}</li>
+      <li class="lesson-jaulas">${jaulas}</li>
+      <li class="lesson-open" style="display:block">
+        <strong>Aún no hay curso en esta sala</strong>
+        <p class="muted">El arquitecto de la Shared cage lo crea cuando se lo pidas (🏛 Arquitecto):
+          fija el guion de niveles y cada nivel se abre al resolver el anterior.</p>
+      </li>`;
+    return;
+  }
   tasks.innerHTML =
-    `<li class="lesson-map">` + levels.map(l => `
+    `<li class="lesson-title">🗺 ${esc(L.title || 'curso')}</li>
+    <li class="lesson-map">` + levels.map(l => `
       <span class="lv ${esc(l.estado || '')}" title="nivel ${l.n} · ${esc(l.cage || '')}">${
         l.estado === 'hecho' ? '✓' : l.estado === 'abierto' ? '▶' : '🔒'} ${l.n}</span>`).join('') + `</li>
-    <li class="lesson-jaulas">🐦 Shared cage · jaulas: ${esc(((room.cages || []).map(c => c.name).join(' · ')) || '-')}</li>`
+    <li class="lesson-jaulas">${jaulas}</li>`
     + (abierto ? `
       <li class="lesson-open" style="display:block">
         <strong>Nivel ${abierto.n} · ${esc(abierto.titulo || '')}</strong>
@@ -3391,7 +3443,7 @@ function renderLesson(room, lesson) {
 function cageLink(cage) {
   const c = ((S.room || {}).cages || []).find(x => x.name === cage);
   if (!c || !c.room) return `<span class="muted" style="font-size:.8rem">(sin sala enlazada para ${esc(cage)})</span>`;
-  return `<a class="mini-btn" href="/studying-room?room=${encodeURIComponent(c.room)}">↪ ir a la jaula de ${esc(cage)}</a>`;
+  return `<a class="mini-btn" href="/studying-room?room=${encodeURIComponent(c.room)}&prep=terminal,course" title="Abre la jaula con el terminal y el curso listos para la tarea">↪ ir a la jaula de ${esc(cage)}</a>`;
 }
 
 function toggleCourse() {

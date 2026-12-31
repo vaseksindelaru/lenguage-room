@@ -335,6 +335,9 @@
                 eye.textContent = '🙈';
                 eye.title = hidden ? 'Mostrar barra' : 'Ocultar barra';
             }
+            // Al ocultar la barra, el submenú abierto se cierra: si no, queda debajo del
+            // botón ☰ Menú que aparece en la esquina para desocultar el dashboard.
+            if (hidden) document.querySelectorAll('.krk9-submenu.open').forEach(p => p.classList.remove('open'));
             host.classList.toggle('krk9-hidden', hidden);
             showBtn.classList.toggle('visible', hidden);
             document.body.classList.toggle('krk9-nav-hidden', hidden);
