@@ -268,7 +268,7 @@ function renderCards() {
         ${(it.tags || []).slice(0, 3).map(t => `<span class="chip">#${escapeHtml(t)}</span>`).join('')}
       </div>
       <div class="card-actions">
-        ${(it.files || []).slice(0, 1).map(f => `<a class="mini" href="/api/library/items/${it.id}/file/${encodeURIComponent(f.name)}?download=1" title="Iniciar descarga">⤓ ${escapeHtml(f.name).slice(0, 20)}</a>`).join('')}
+        ${(it.files || []).slice(0, 1).map(f => `<a class="mini" onclick="event.stopPropagation()" href="/api/library/items/${it.id}/file/${encodeURIComponent(f.name)}?download=1" title="Iniciar descarga">⤓ ${escapeHtml(f.name).slice(0, 20)}</a>`).join('')}
         <button class="mini share" title="Compartir">⧉ Compartir</button>
         <button class="mini edit">✎ Editar</button>
         <button class="mini del">🗑</button>
@@ -304,6 +304,12 @@ const VIEW_TEXT = /\.(md|txt|json|jsonl|csv|tsv|ya?ml|py|js|ts|html|css|xml|log|
 
 function openItem(it) {
   const files = it.files || [];
+  // Si el documento trae un HTML, un clic en la tarjeta lo abre directamente.
+  const html = files.find(f => /\.html?$/i.test(f.name));
+  if (html) {
+    window.open(`/api/library/items/${it.id}/file/${encodeURIComponent(html.name)}`, '_blank');
+    return;
+  }
   const viewer = $('viewer');
   viewer.showModal();
   $('viewerTitle').textContent = `${fieldIcon(it.field)} ${it.title}`;

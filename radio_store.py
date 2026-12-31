@@ -10,6 +10,7 @@ Estado en ~/.english-bot/radio.json. Nunca descarga el audio de las canciones.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -132,12 +133,76 @@ def track_from_url(url: str) -> Optional[Dict[str, Any]]:
             "thumb": f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg"}
 
 
+def _html_playlist(pid: str, limit: int = 300) -> Dict[str, Any]:
+    """Respaldo sin yt-dlp: lee la página de YouTube y saca la cola de ytInitialData.
+
+    Sirve para los mixes automáticos (list=RD..., que yt-dlp rechaza como
+    «unviewable») y para cuando YouTube pide cookies por el control de bots.
+    Funciona con cualquier playlist pública, sea de quien sea.
+    """
+    import urllib.request
+    seed = pid[2:] if pid.startswith("RD") and len(pid) >= 13 else ""
+    url = (f"https://www.youtube.com/watch?v={seed}&list={pid}" if seed
+           else f"https://www.youtube.com/playlist?list={pid}")
+    req = urllib.request.Request(url, headers={
+        "User-Agent": ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"),
+        "Accept-Language": "es-ES,es;q=0.9,en;q=0.6",
+        "Cookie": "CONSENT=YES+1",  # se salta la pantalla de consentimiento
+    })
+    with urllib.request.urlopen(req, timeout=30) as r:
+        html = r.read().decode("utf-8", errors="replace")
+    m = re.search(r"ytInitialData\s*=\s*", html)
+    if not m:
+        raise ValueError("YouTube no devolvió los datos de la página")
+    data, _ = json.JSONDecoder().raw_decode(html[m.end():])
+    tracks: List[Dict[str, Any]] = []
+    vistos = set()
+    titulo: List[str] = []
+
+    def andar(o: Any) -> None:
+        if isinstance(o, dict):
+            p = o.get("playlistPanelVideoRenderer")
+            if isinstance(p, dict):
+                vid = p.get("videoId")
+                t = p.get("title") or {}
+                titulo_p = ("".join(r.get("text", "") for r in t.get("runs") or [])
+                            or t.get("simpleText") or "")
+                if vid and vid not in vistos:
+                    vistos.add(vid)
+                    byline = p.get("longBylineText") or p.get("shortBylineText") or {}
+                    artista = "".join(r.get("text", "") for r in byline.get("runs") or [])
+                    thumbs = ((p.get("thumbnail") or {}).get("thumbnails") or [])
+                    tracks.append({
+                        "id": vid, "title": titulo_p or vid, "artist": artista,
+                        "thumb": thumbs[-1]["url"] if thumbs else f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg",
+                    })
+            h = o.get("playlistHeaderRenderer")
+            if isinstance(h, dict) and not titulo:
+                t = h.get("title") or {}
+                s = "".join(r.get("text", "") for r in t.get("runs") or []) or t.get("simpleText") or ""
+                if s:
+                    titulo.append(s)
+            for v in o.values():
+                andar(v)
+        elif isinstance(o, list):
+            for v in o:
+                andar(v)
+
+    andar(data)
+    if not tracks:
+        raise ValueError("no encontré pistas en la página de YouTube")
+    nombre = titulo[0] if titulo else (tracks[0]["title"] if tracks else pid)
+    return {"playlist": pid, "title": nombre, "tracks": tracks[:limit]}
+
+
 def fetch_playlist(url: str, limit: int = 300) -> Dict[str, Any]:
     """Lee los metadatos de una playlist de YouTube con yt-dlp (sin descargar audio)."""
     pid = playlist_id(url)
     if not pid:
         raise ValueError("No parece una playlist de YouTube (falta list=…)")
     target = f"https://www.youtube.com/playlist?list={pid}"
+    error = ""
     try:
         out = subprocess.run(
             YTDLP_CMD + ["--flat-playlist", "-J", "--no-warnings",
@@ -146,20 +211,26 @@ def fetch_playlist(url: str, limit: int = 300) -> Dict[str, Any]:
         ).stdout
         data = json.loads(out)
     except subprocess.TimeoutExpired:
-        raise ValueError("YouTube tardó demasiado; reintenta")
+        error = "YouTube tardó demasiado"
     except subprocess.CalledProcessError as e:
-        raise ValueError((e.stderr or "yt-dlp falló").strip().splitlines()[-1][:200])
+        error = (e.stderr or "yt-dlp falló").strip().splitlines()[-1][:200]
     except (json.JSONDecodeError, OSError) as e:
-        raise ValueError(f"No se pudo leer la playlist: {e}")
-    tracks: List[Dict[str, Any]] = []
-    for e in data.get("entries") or []:
-        if not e or not e.get("id"):
-            continue
-        thumbs = e.get("thumbnails") or []
-        tracks.append({
-            "id": e["id"],
-            "title": e.get("title") or e["id"],
-            "artist": e.get("channel") or e.get("uploader") or "",
-            "thumb": (thumbs[0]["url"] if thumbs else f"https://i.ytimg.com/vi/{e['id']}/mqdefault.jpg"),
-        })
-    return {"playlist": pid, "title": data.get("title") or pid, "tracks": tracks}
+        error = f"No se pudo leer la playlist: {e}"
+    else:
+        tracks: List[Dict[str, Any]] = []
+        for e in data.get("entries") or []:
+            if not e or not e.get("id"):
+                continue
+            thumbs = e.get("thumbnails") or []
+            tracks.append({
+                "id": e["id"],
+                "title": e.get("title") or e["id"],
+                "artist": e.get("channel") or e.get("uploader") or "",
+                "thumb": (thumbs[0]["url"] if thumbs else f"https://i.ytimg.com/vi/{e['id']}/mqdefault.jpg"),
+            })
+        return {"playlist": pid, "title": data.get("title") or pid, "tracks": tracks}
+    # yt-dlp no pudo (mixes RD, control de bots…): se intenta leyendo la página.
+    try:
+        return _html_playlist(pid, limit)
+    except (ValueError, OSError) as e:
+        raise ValueError(f"{error} · respaldo leyendo la página: {e}")
