@@ -819,7 +819,7 @@ def _constitution_template(room: Dict[str, Any], branch_i: int = 0) -> str:
 - La consulta al experto es el mecanismo COMPARTIDO entre todas las jaulas: la función
   _consult_expert() de study_routes.py reformula la duda, se la pasa al experto y deja su
   respuesta para que el asistente la simplifique. La respuesta del chat lleva el campo
-  «consulta» {expert, question, answer, sources|lessons} y la interfaz (study_page.html,
+  «consulta» {{expert, question, answer, sources|lessons}} y la interfaz (study_page.html,
   _consultaBox) la pinta plegada encima de la simplificación: pregunta → respuesta
   profesional → simplificación. Si se cambia, afecta a TODAS las jaulas.
 - El arquitecto (yo) va aparte: no comparte contexto con ellos; diseño la sala y su prompt.
