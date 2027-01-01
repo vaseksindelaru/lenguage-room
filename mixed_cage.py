@@ -96,39 +96,72 @@ def set_lesson(room, levels, title=None):
 _CG = "/home/vaclav/cgalpha-transform"
 
 LECCION_032 = [
-    {"cage": "jessy", "titulo": "La anatomía, en Python",
+    {"cage": "lara", "titulo": "La anatomía, en Python",
      "tarea": "Abre %s/orchestration_bus/demo.py desde Python y muestra cada línea que "
               "define un método con su número delante (una por línea: número, espacio, línea)." % _CG,
      "pista": "enumerate(open(ruta).read().splitlines(), 1) te da número y texto; filtra las que contienen 'def '.",
+     "explica": "demo.py es el bus de orquestación de cgAlpha: carga esquemas, deja que otros se "
+                "suscriban y publica eventos. Saber en qué línea se define cada método es el índice "
+                "del capítulo: lo primero para reconstruirlo sin perderse.",
+     "comandos": ["open(ruta).read(): el archivo entero como texto.",
+                  "splitlines(): una línea por elemento.",
+                  "enumerate(texto, 1): cada línea con su número, empezando en 1.",
+                  "if 'def ' in l: solo las que definen un método.",
+                  "print(n, l): número, espacio, línea."],
      "revela": "for n, l in enumerate(open(ruta).read().splitlines(), 1):\n    if 'def ' in l: print(n, l)",
      "comprueba": r"(?m)^40\b.*def publish"},
-    {"cage": "jessy", "titulo": "El contrato",
+    {"cage": "lara", "titulo": "El contrato",
      "tarea": "Lee %s/contracts/meta/constitution.check.v1.yaml y muestra el valor de x-event-type." % _CG,
      "pista": "Busca la línea que contiene x-event-type y enseña lo que hay tras los dos puntos.",
+     "explica": "El contrato es el pacto entre quien publica un evento y quien lo escucha: dice qué "
+                "forma debe tener. x-event-type es su nombre interno, el que viaja dentro del evento.",
+     "comandos": ["for l in open(ruta): recorre el YAML línea a línea.",
+                  "if 'x-event-type' in l: se queda con esa línea.",
+                  "l.split(':', 1)[1]: lo que va tras los dos puntos.",
+                  ".strip(): sin espacios ni salto de línea."],
      "revela": "for l in open(ruta):\n    if 'x-event-type' in l: print(l.split(':', 1)[1].strip())",
      "comprueba": r"constitution\.check\.v1"},
     {"cage": "alice", "titulo": "La traza",
      "tarea": "Cuenta las líneas de %s/orchestration_bus/events.jsonl y escríbelo exactamente "
               "así: eventos: N" % _CG,
      "pista": "len(open(ruta).read().splitlines()) y un print con formato.",
+     "explica": "Lo que corre deja huella: cada evento publicado se anota en events.jsonl. Contar "
+                "sus líneas es medir lo que de verdad pasó, no lo que creemos que pasa.",
+     "comandos": ["open(ruta).read(): todo el archivo.",
+                  "splitlines(): una línea por evento.",
+                  "len(...): cuántas son.",
+                  "print('eventos:', n): el formato exacto que pide la tarea."],
      "revela": "print('eventos:', len(open(ruta).read().splitlines()))",
      "comprueba": r"(?m)^eventos: 3$"},
     {"cage": "alice", "titulo": "El sobre de 7 claves",
      "tarea": "Del primer evento de events.jsonl (cada línea es un JSON) imprime sus claves "
               "separadas por comas, en el orden del archivo.",
      "pista": "json.loads de la primera línea y ','.join(claves).",
+     "explica": "Cada evento es un sobre con las mismas 7 claves: ese formato común es lo que "
+                "permite validarlo y, más tarde, estrangular una pieza sin que el resto deje de hablar.",
+     "comandos": ["readline(): solo la primera línea.",
+                  "json.loads(l): texto JSON → diccionario.",
+                  "list(d): sus claves, en el orden del archivo.",
+                  "','.join(claves): unidas por comas."],
      "revela": "import json\ncl = list(json.loads(open(ruta).readline()))\nprint(','.join(cl))",
      "comprueba": r"event_id.*event_type.*schema_version.*ts_utc.*source_agent.*correlation_id.*payload"},
     {"cage": "lara", "titulo": "El mapa: el orden importa",
      "tarea": "Muestra, en el orden en que aparecen en demo.py, los nombres de los métodos "
               "de OrchestrationBus (solo el nombre).",
      "pista": "Recorre el archivo y guarda el nombre tras 'def ' hasta el paréntesis.",
+     "explica": "El orden de los métodos cuenta la historia de la clase: primero se arranca, luego "
+                "se cargan los datos, se conecta y al final se publica. Ese mapa es el índice del capítulo.",
+     "comandos": ["re.findall(r'def (\\w+)', texto): todos los nombres de método.",
+                  "' '.join(...): en una sola línea, en orden."],
      "revela": "import re\nprint(' '.join(re.findall(r'def (\\w+)', open(ruta).read())))",
      "comprueba": r"__init__.*_load_schemas.*subscribe.*publish"},
     {"cage": "jessy", "titulo": "Repásalo de una vez",
      "tarea": "Cierra el repaso en una línea, en este orden: el número de publish, el "
               "event-type del contrato y el recuento de eventos (40, constitution.check.v1, eventos: 3).",
      "pista": "Junta las tres respuestas con print.",
+     "explica": "Cierre: tres hallazgos en una línea. Si sale, el capítulo entero está entendido; "
+                "si no, vuelve al nivel que falla.",
+     "comandos": ["print(a, b, c): muestra los tres valores separados por espacio."],
      "revela": "print(40, 'constitution.check.v1', 'eventos: 3')",
      "comprueba": r"40.*constitution\.check\.v1.*eventos: 3"},
 ]

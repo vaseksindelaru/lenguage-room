@@ -16,6 +16,15 @@
   // Se lee ahora, antes de que la navegación reescriba la URL; se guarda en la sesión por si
   // la página se recarga a mitad de la carga (la URL ya reescrita perdería el prep).
   window.WIN_PREP = q.get('prep') || '';
+  // ?de=<sala compartida>&nivel=N: la tarea del nivel viaja con el enlace hasta la jaula
+  // (se muestra su contexto y el intento que se corra allí cuenta en la lección de origen).
+  const de = q.get('de') || '';
+  const nivel = q.get('nivel') || '';
+  window.WIN_TAREA = (de && nivel) ? de + ':' + nivel : '';
+  try {
+    if (window.WIN_TAREA) sessionStorage.setItem('krk9_tarea', window.WIN_TAREA);
+    else window.WIN_TAREA = sessionStorage.getItem('krk9_tarea') || '';
+  } catch (e) {}
   try {
     if (window.WIN_PREP) sessionStorage.setItem('krk9_prep', window.WIN_PREP);
     else window.WIN_PREP = sessionStorage.getItem('krk9_prep') || '';
@@ -740,6 +749,16 @@
       </div>
     </div>
 
+    <!-- tarea del nivel compartido: llega con el enlace de la Shared cage (?de=<sala>&nivel=N)
+         y trae la tarea, el por qué y los comandos explicados -->
+    <div class="course hidden" id="tareaPanel">
+      <div class="course-head">
+        <strong>🎯 <b id="tpTitle"></b> <span class="muted" id="tpCage"></span></strong>
+        <button class="fold" id="tpClose" onclick="cerrarTarea()" title="Cerrar la tarea">×</button>
+      </div>
+      <div class="course-body" id="tpBody"></div>
+    </div>
+
     <!-- perfil del alumno y últimas dudas: se abre con su botón de la fila y es una ventana como las demás -->
     <div class="course hidden" id="learnerBox">
       <div class="course-head">
@@ -753,6 +772,7 @@
       </div>
       <div class="course-body" id="learnerBody">
         <div class="course-text" id="learnerProfile"></div>
+        <div id="learnerSet" style="margin-top:8px"></div>
         <ul class="steps" id="learnerDoubts"></ul>
         <div id="learnerMistakes" style="margin-top:8px"></div>
         <div id="learnerHistory" style="margin-top:8px"></div>
@@ -1691,6 +1711,9 @@ async function openRoom(id) {
   applyPrep(window.WIN_PREP);  // ?prep=terminal,course (una sola vez: luego se limpia)
   window.WIN_PREP = '';
   try { sessionStorage.removeItem('krk9_prep'); } catch (e) {}
+  abrirTarea(window.WIN_TAREA);  // ?de&nivel: la tarea del nivel compartido, aquí dentro
+  window.WIN_TAREA = '';
+  try { sessionStorage.removeItem('krk9_tarea'); } catch (e) {}
   setupStudySync();    // lo que se comparte con la otra ventana (dos monitores)
   checkOpenExam();     // si quedó un examen abierto en esta sala, aparece su barra
   saveSession();
@@ -3471,17 +3494,53 @@ function renderLesson(room, lesson) {
         <span class="muted"> · jaula ${esc(abierto.cage || '')}</span>
         <p>${esc(abierto.tarea || '')}</p>
         ${abierto.pista ? `<p class="muted">💡 ${esc(abierto.pista)}</p>` : ''}
-        ${cageLink(abierto.cage)}
+        ${cageLink(abierto.cage, abierto.n)}
         <p class="muted" style="font-size:.8rem">Prueba en el terminal de esta sala: si la salida encaja, el nivel se abre solo.</p>
       </li>` : `
       <li class="lesson-open" style="display:block"><strong>Lección terminada</strong> 🎉</li>`);
 }
 
 // El botón de redirección: siempre a la jaula del nivel abierto.
-function cageLink(cage) {
+function cageLink(cage, nivel) {
   const c = ((S.room || {}).cages || []).find(x => x.name === cage);
   if (!c || !c.room) return `<span class="muted" style="font-size:.8rem">(sin sala enlazada para ${esc(cage)})</span>`;
-  return `<a class="mini-btn" href="/studying-room?room=${encodeURIComponent(c.room)}&prep=terminal,course" title="Abre la jaula con el terminal y el curso listos para la tarea">↪ ir a la jaula de ${esc(cage)}</a>`;
+  // El enlace lleva la tarea consigo: la jaula muestra el nivel (tarea, por qué, comandos)
+  // y lo que se corra allí cuenta como intento en esta lección.
+  const extra = nivel ? `&de=${encodeURIComponent((S.room || {}).id || '')}&nivel=${encodeURIComponent(nivel)}` : '';
+  return `<a class="mini-btn" href="/studying-room?room=${encodeURIComponent(c.room)}&prep=terminal,course${extra}" title="Abre la jaula con el terminal y la tarea listos">↪ ir a la jaula de ${esc(cage)}</a>`;
+}
+
+// Abre la tarea de un nivel de la Shared cage dentro de la jaula a la que apunta el enlace.
+// Pide el mapa a la sala de origen (sin spoilers) y pinta el nivel: la tarea, por qué se
+// hace, los comandos explicados y la pista.
+async function abrirTarea(t) {
+  if (!t) return;
+  const partes = t.split(':');
+  const de = partes[0], nivel = partes[1];
+  try {
+    const r = await fetch('/api/study/rooms/' + encodeURIComponent(de) + '/lesson');
+    const d = await r.json();
+    const lv = (((d || {}).lesson || {}).levels || []).find(x => String(x.n) === String(nivel));
+    const panel = document.getElementById('tareaPanel');
+    if (!lv || !panel) return;
+    document.getElementById('tpTitle').textContent = 'Tarea ' + lv.n + ' · ' + (lv.titulo || '');
+    document.getElementById('tpCage').textContent = lv.cage ? lv.cage + "'s cage" : '';
+    let html = `<p><b>La tarea:</b> ${esc(lv.tarea || '')}</p>`;
+    if (lv.explica) html += `<p><b>Por qué:</b> ${esc(lv.explica)}</p>`;
+    if ((lv.comandos || []).length) {
+      html += `<p><b>Los comandos:</b></p><ul>` + lv.comandos.map(c => `<li>${esc(c)}</li>`).join('') + `</ul>`;
+    }
+    if (lv.pista) html += `<p class="muted">💡 ${esc(lv.pista)}</p>`;
+    document.getElementById('tpBody').innerHTML = html;
+    // de aquí se acuerda de dónde vino: al correr código, el intento cuenta allí también
+    S.sharedTask = {de: de, nivel: lv.n};
+    panel.classList.remove('hidden');
+  } catch (e) {}
+}
+
+function cerrarTarea() {
+  document.getElementById('tareaPanel').classList.add('hidden');
+  S.sharedTask = null;
 }
 
 function toggleCourse() {
@@ -4053,7 +4112,8 @@ async function runCode(i) {
   outEl.className = 'term-out'; outEl.textContent = '⏳ ejecutando…';
   try {
     const r = await fetch('/api/study/run', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({code, room_id: (S.room || {}).id || ''})});
+      body: JSON.stringify({code, room_id: (S.room || {}).id || '',
+        lesson_room: (S.sharedTask || {}).de || '', lesson_level: (S.sharedTask || {}).nivel || ''})});
     const j = await r.json();
     const txt = (j.output || '') + (j.error ? '\n' + j.error : '');
     // Shared cage: la ejecución es un intento del nivel abierto; la salida real decide.
@@ -4061,6 +4121,10 @@ async function runCode(i) {
     if (j.lesson) {
       renderLesson(S.room || {}, j.lesson.lesson);
       extra = '\n\n' + (j.lesson.passed ? '✅ ' : '· ') + (j.lesson.message || '');
+    }
+    // Tarea abierta desde la Shared cage: el intento cuenta también en su lección.
+    if (j.lesson_origen) {
+      extra += '\n' + (j.lesson_origen.passed ? '✅ ' : '· ') + (j.lesson_origen.message || '') + ' (Shared cage)';
     }
     outEl.textContent = (txt.trim() || '(sin salida)') + extra;
     outEl.className = 'term-out' + (j.ok ? '' : ' err');
@@ -4854,6 +4918,20 @@ function _scoreLine(x) {
   const last = sc.last ? ` · última ${sc.last.score}/${sc.last.max}` : '';
   return ` <span class="muted">racha ${racha > 0 ? '+' + racha : racha} · ${sc.passes || 0}/${sc.attempts}${last}</span>`;
 }
+async function setLevel() {
+  // Guarda a mano el nivel de una materia: es lo que reciben como contexto
+  // los asistentes de las jaulas y los LLM padres (nivel del alumno).
+  const subject = (document.getElementById('lvlSubject').value || '').trim().toLowerCase();
+  const level = document.getElementById('lvlLevel').value;
+  if (!subject) { alert('escribe la materia (p. ej. english)'); return; }
+  const r = await fetch('/api/study/profile', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({subject, level, note: 'ajustado a mano en el panel Perfil'}),
+  }).then(x => x.json()).catch(() => ({ok: false, error: 'sin conexión'}));
+  if (!r.ok) { alert(r.error || 'no se pudo guardar'); return; }
+  loadLearner();
+}
+
 async function loadLearner() {
   try {
     const [p, d] = await Promise.all([
@@ -4874,6 +4952,18 @@ async function loadLearner() {
         (temas ? `<div class="muted" style="margin-left:1em">${temas}</div>` : '') + '</div>';
     }).join('') || '<span class="muted">Aún no hay materias: el arquitecto las añade (a sugerencia de Lila, Jenny o AR49).</span>') +
       (rules.max_score ? `<div class="muted">reglas: 0-${rules.max_score}, aprueba ${rules.pass_score}, +${rules.up_streak} sube / ${rules.down_streak} baja</div>` : '');
+    // Ajustar el nivel a mano. Sin materias el panel no dejaba fijar nada y el
+    // nivel por defecto (A1) parecía guardado cuando no había perfil.
+    const lvls = p.levels || ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+    const resumen = names.length
+      ? names.map(([k, v]) => `${k} ${v.level}`).join(' · ')
+      : 'sin perfil guardado todavía';
+    document.getElementById('learnerSet').innerHTML =
+      `<div class="muted" style="font-size:.8rem;">🎚 ${esc(resumen)} · ajustar a mano (lo reciben los asistentes y los LLM padres)</div>` +
+      `<input id="lvlSubject" list="lvlSubjects" placeholder="materia (english, python…)" style="width:12em">` +
+      `<datalist id="lvlSubjects">${names.map(([k]) => `<option value="${esc(k)}">`).join('')}</datalist> ` +
+      `<select id="lvlLevel">${lvls.map(x => `<option>${esc(x)}</option>`).join('')}</select> ` +
+      `<button class="mini-btn" onclick="setLevel()" title="guardar el nivel de la materia">guardar nivel</button>`;
     document.getElementById('learnerDoubts').innerHTML = ((d.doubts) || []).map(x =>
       `<li><code>${esc(x.route || '')}</code> ${esc(x.question || '')}</li>`).join('');
     // cuaderno de errores: lo que falló en el terminal y aún no se ha arreglado

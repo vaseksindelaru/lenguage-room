@@ -778,6 +778,21 @@ def _constitution_template(room: Dict[str, Any], branch_i: int = 0) -> str:
     kind = b.get("kind") or "cg"
     label = {"cg": "cgAlpha", "py": "Python", "custom": "material propio",
              "sandbox": "sandbox"}.get(kind, kind)
+    # En la Shared cage el arquitecto reparte los niveles entre las jaulas: que tenga
+    # claro qué enseña cada una (proyectos/krk9/fronteras-jaulas.md).
+    fronteras = ("""## 2b. Fronteras entre jaulas (enrutador de tareas)
+Cada nivel de la lección va a UNA jaula: la que enseña el por qué de la tarea.
+- jessy's cage (Python · Jenny): buscar en los vídeos de Jenny la parte que muestra la
+  problemática y añadir ejemplos y explicaciones con sabor a cgAlpha.
+- alice's cage (cgAlpha · Lila): el estado actual que realmente corre. Se abraza el
+  programa que funciona y se estrangula poco a poco sin que deje de respirar.
+- lara's cage (material propio · AR49): los capítulos del libro que describen lo que YA
+  se ha aplicado dentro de cgalpha-transform.
+Enrutador: del problema contado en un vídeo o ejemplos → jessy; de lo que corre ahora →
+alice; de un capítulo ya aplicado (leer y reconstruir el código aplicado) → lara.
+En caso de duda, gana la jaula que mejor explique POR QUÉ se hace la tarea.
+
+""" if room.get("type") == "mixed-cage" else "")
     return f"""# CONSTITUCION.md · {room.get('name', '')} / rama {kind}
 
 > Documento fundacional del arquitecto de esta sala. Se guarda por sala y por rama
@@ -795,7 +810,7 @@ def _constitution_template(room: Dict[str, Any], branch_i: int = 0) -> str:
 - Ramas: {', '.join((x.get('kind') or '') for x in room.get('branches') or [])}
 - Pasos del curso: {len(room.get('steps') or [])}
 
-## 3. Cómo funciona la sala
+{fronteras}## 3. Cómo funciona la sala
 - Recibe el material de la rama y lo muestra en el panel de curso (texto y pasos).
 - El asistente responde con el prompt de la sala y el contexto de lo que el usuario ve.
 - El terminal (estilo Colab) ejecuta Python de verdad y su código se guarda solo.
@@ -2466,13 +2481,16 @@ async def study_chat_handler(request):
                 + material.strip() + "\n\n")
     if anchor:
         ctx += _concept_context(anchor) + "\n\n"
-    # Las guías de los tres capítulos van siempre: el asistente de cualquier
-    # sala responde del curso completo, no solo del capítulo abierto.
-    ctx += _guides_context() + "\n\n"
     # Perfil del alumno y últimas dudas resueltas (fase 1): cada asistente los recibe.
+    # Va ANTES de las guías: los padres LLM reciben el contexto recortado a 8.000
+    # caracteres (ctx_txt = ctx[:8000]) y con las tres guías delante el nivel se
+    # quedaría fuera del recorte.
     _learner = _learner_context()
     if _learner:
         ctx += _learner + "\n\n"
+    # Las guías de los tres capítulos van siempre: el asistente de cualquier
+    # sala responde del curso completo, no solo del capítulo abierto.
+    ctx += _guides_context() + "\n\n"
     if room and room.get("type") == "mixed-cage":
         # Shared cage: el asistente ve el mapa y el nivel abierto (sin spoilers del siguiente).
         lv = mixed_cage.resume(room)
@@ -2481,6 +2499,10 @@ async def study_chat_handler(request):
             ctx += ("Nivel abierto %d «%s» (jaula %s)\nTarea: %s\nPista: %s\n"
                     % (lv["n"], lv.get("titulo", ""), lv.get("cage", ""),
                        lv.get("tarea", ""), lv.get("pista", "")))
+            if lv.get("explica"):
+                ctx += "Por qué esta tarea: %s\n" % lv["explica"]
+            if lv.get("comandos"):
+                ctx += "Comandos del nivel: %s\n" % "; ".join(lv["comandos"])
         ctx += "\n"
     if chapter:
         ctx += _python_context(chapter) + "\n\n"
@@ -2954,6 +2976,13 @@ async def study_run_handler(request):
     lesson = _lesson_attempt_from_output(body.get("room_id"), resp["output"])
     if lesson:
         resp["lesson"] = lesson
+    # La tarea puede haberse abierto desde otra jaula (el enlace de la Shared cage):
+    # entonces el intento cuenta también en la lección de la sala de origen.
+    origen = str(body.get("lesson_room") or "").strip()
+    if origen and origen != str(body.get("room_id") or "").strip():
+        lesson_origen = _lesson_attempt_from_output(origen, resp["output"])
+        if lesson_origen:
+            resp["lesson_origen"] = lesson_origen
     return web.json_response(resp)
 
 
