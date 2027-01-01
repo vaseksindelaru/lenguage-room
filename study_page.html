@@ -125,6 +125,12 @@
   .vt-fan .fan-head { color:var(--dim); font-size:.72rem; padding:4px 9px 2px;
                       text-transform:uppercase; letter-spacing:.04em; }
   .vt-fan .fan-sep { height:1px; background:var(--line); margin:4px 6px; }
+  /* lecciones del abanico: solo el título; la lista se abre al tocar */
+  .vt-fan .fan-lesson-head { justify-content:flex-start; font-weight:600; }
+  .vt-fan .fan-lesson.activa > .fan-lesson-head { color:var(--blue);
+                  background:rgba(88,101,242,.12); border-color:rgba(88,101,242,.35); }
+  .vt-fan .fan-lesson.abierto > .fan-lesson-head .vcaret { transform:rotate(180deg); }
+  .vt-fan .fan-lesson-body { padding-left:10px; border-left:1px solid var(--line); margin:2px 0 4px 9px; }
   /* Con el abanico abierto, el resto de la fila no se asoma por detrás: en
      ventanas estrechas la fila ocupa dos líneas y sus botones quedaban
      recortados alrededor del abanico (parecían de otro menú). */
@@ -279,10 +285,11 @@
   .video-list .vgroup-head { display:block; width:100%; text-align:left; background:none; border:none;
                              color:var(--dim); font-size:.72rem; padding:6px 8px; cursor:pointer; }
   .video-list .vgroup-head:hover { color:var(--txt); }
+  .video-list .vgroup.activa .vgroup-head { color:var(--blue); font-weight:700; background:rgba(88,101,242,.14); border-radius:6px; }  /* la lección en la que estás */
   .video-list .vgroup-body { display:none; }
-  .video-list .vgroup:hover .vgroup-body, .video-list .vgroup.abierto .vgroup-body { display:block; }
+  .video-list .vgroup.abierto .vgroup-body { display:block; }
   .video-list .vcaret { display:inline-block; transition:transform .12s ease; }
-  .video-list .vgroup:hover .vcaret, .video-list .vgroup.abierto .vcaret { transform:rotate(180deg); }
+  .video-list .vgroup.abierto .vcaret { transform:rotate(180deg); }
   .video-list .vitem small { display:block; color:var(--dim); font-size:.66rem; margin-top:2px; }
   .video-list .vdel { position:absolute; right:4px; top:6px; background:none; border:none;
                       color:var(--dim); cursor:pointer; font-size:.75rem; line-height:1; padding:2px; }
@@ -2907,38 +2914,32 @@ function videoDragSetup() {
   grip.addEventListener('pointerdown', (e) => { e.stopPropagation(); startDrag(e, 'resize'); });
 }
 
-async function renderLessonVideos(de, nivel) {
-  // grupo desplegable «lección N» en el abanico de vídeos: estado en esta máquina / en pcB
-  const items = document.getElementById('videoItems');
-  if (!items) return;
-  let j = null;
-  try {
-    j = await (await fetch(`/api/study/rooms/${encodeURIComponent(de)}/lesson/videos?nivel=${encodeURIComponent(nivel)}`)).json();
-  } catch (e) {}
-  const vids = ((j || {}).videos || []);
-  S.leccionVideos = vids;
-  if (!vids.length) return;
-  const estado = v => v.local ? 'aquí, en la lista' : (v.pcb ? 'en pcB' : 'solo en YouTube');
-  const boton = v => v.local ? '' :
+function lessonVideoRow(de, nivel, v) {
+  // el título va al fichero de pcB (se reproduce aquí); YouTube queda como enlace aparte
+  const nombre = v.local || v.pcb;
+  const href = nombre ? '/api/study/video/' + encodeURIComponent(nombre) : v.url;
+  const clic = v.local ? ` onclick="event.preventDefault(); fanVideoPlay('${esc(nombre)}')"`
+    : v.pcb ? ` onclick="event.preventDefault(); traerYVer(null, '${esc(de)}', '${esc(nivel)}', '${esc(v.yid || '')}', '${esc(v.url)}')"`
+    : ' target="_blank" rel="noopener"';
+  const yt = nombre ? ` <a class="vyt" style="font-size:.7rem;color:var(--dim);margin-left:.3rem"
+      href="${esc(v.url)}" target="_blank" rel="noopener">ver en youtube</a>` : '';
+  const boton = v.local ? '' :
     `<button type="button" class="vdel vget" data-yid="${esc(v.yid)}" data-pcb="${v.pcb ? 1 : 0}"
        title="${v.pcb ? 'Traer de pcB a esta máquina' : 'Descargar a pcB'}">${v.pcb ? '⇩' : '⤓'}</button>`;
-  // el título va al fichero de pcB (se reproduce aquí); YouTube queda como enlace aparte
-  const fila = v => {
-    const nombre = v.local || v.pcb;
-    const href = nombre ? '/api/study/video/' + encodeURIComponent(nombre) : v.url;
-    const clic = v.local ? ` onclick="event.preventDefault(); fanVideoPlay('${esc(nombre)}')"`
-      : v.pcb ? ` onclick="event.preventDefault(); traerYVer(null, '${esc(de)}', '${esc(nivel)}', '${esc(v.yid || '')}', '${esc(v.url)}')"`
-      : ' target="_blank" rel="noopener"';
-    const yt = nombre ? ` <a class="vyt" style="font-size:.7rem;color:var(--dim);margin-left:.3rem"
-        href="${esc(v.url)}" target="_blank" rel="noopener">ver en youtube</a>` : '';
-    return `<div class="vrow"><a class="vitem vlink" href="${esc(href)}"${clic} title="${esc(v.url)}">▶ ${esc(v.titulo)}<small>${estado(v)}${v.estado ? ' · ' + esc(v.estado) : ''}</small></a>${yt}${boton(v)}</div>`;
-  };
-  const enSitio = vids.filter(v => v.local || v.pcb).length;
-  items.insertAdjacentHTML('beforeend',
-    `<div class="vgroup"><button type="button" class="vgroup-head" onclick="toggleVideoGroup(this)" aria-expanded="false">📚 lección ${esc(nivel)} · ${vids.length} vídeos${enSitio ? ' · ' + enSitio + ' en pcB' : ''} <span class="vcaret">⌄</span></button><div class="vgroup-body">` +
-    vids.map(fila).join('') +
-    `</div></div>`);
-  items.querySelectorAll('.vget').forEach(b => b.addEventListener('click', async (e) => {
+  const estado = v.local ? 'aquí, en la lista' : (v.pcb ? 'en pcB' : 'solo en YouTube');
+  return `<div class="vrow"><a class="vitem vlink" href="${esc(href)}"${clic} title="${esc(v.url)}">▶ ${esc(v.titulo)}<small>${estado}${v.estado ? ' · ' + esc(v.estado) : ''}</small></a>${yt}${boton}</div>`;
+}
+
+function lessonGroupFill(g, vids) {
+  const de = g.dataset.de, nivel = g.dataset.nivel;
+  const body = g.querySelector('.vgroup-body');
+  body.dataset.cargado = '1';
+  body.innerHTML = vids.length ? vids.map(v => lessonVideoRow(de, nivel, v)).join('')
+    : '<div class="vempty">Sin vídeos en esta lección.</div>';
+  // lo que se ha visto queda a mano (p.ej. para saber a qué vídeo pertenece un yid)
+  S.leccionVideos = S.leccionVideos || [];
+  vids.forEach(v => { if (!S.leccionVideos.some(x => x.yid === v.yid)) S.leccionVideos.push(v); });
+  body.querySelectorAll('.vget').forEach(b => b.addEventListener('click', async (e) => {
     e.stopPropagation();
     b.disabled = true;
     try {
@@ -2950,11 +2951,46 @@ async function renderLessonVideos(de, nivel) {
   }));
 }
 
-function toggleVideoGroup(head) {
+async function renderLessonVideos(de, nivel) {
+  // abanico de lecciones: 📚 lección N desplegable; la lección actual va encendida.
+  // Habrá muchas lecciones: el abanico enseña solo sus títulos y despliega la que se abra.
+  const items = document.getElementById('videoItems');
+  if (!items) return;
+  const cur = String(nivel || '1');
+  let j = null;
+  try {
+    j = await (await fetch(`/api/study/rooms/${encodeURIComponent(de)}/lesson/videos?nivel=${encodeURIComponent(cur)}`)).json();
+  } catch (e) {}
+  const niveles = (((j || {}).levels) || []).map(String);
+  if (!niveles.length) return;
+  const vacio = items.querySelector('.vempty');
+  if (vacio) vacio.remove();  // hay lecciones: nada de «sin vídeos»
+  const deLeccion = (j || {}).de || de;
+  niveles.forEach(n => {
+    // todas plegadas: el abanico enseña solo los títulos de las lecciones y la
+    // lista de vídeos se abre al tocar (la actual va encendida, no abierta)
+    const g = document.createElement('div');
+    g.className = 'vgroup' + (n === cur ? ' activa' : '');
+    g.dataset.de = deLeccion;
+    g.dataset.nivel = n;
+    g.innerHTML = `<button type="button" class="vgroup-head" onclick="toggleVideoGroup(this)" aria-expanded="false" title="Lección ${esc(n)}">📚 lección ${esc(n)} <span class="vcaret">⌄</span></button><div class="vgroup-body"></div>`;
+    items.appendChild(g);
+  });
+}
+
+async function toggleVideoGroup(head) {
   const g = head && head.parentElement;
   if (!g) return;
-  g.classList.toggle('abierto');
-  head.setAttribute('aria-expanded', g.classList.contains('abierto') ? 'true' : 'false');
+  const open = g.classList.toggle('abierto');
+  head.setAttribute('aria-expanded', open ? 'true' : 'false');
+  const body = g.querySelector('.vgroup-body');
+  if (!open || !body || body.dataset.cargado === '1') return;
+  body.innerHTML = '<div class="vempty">Cargando…</div>';
+  let j = null;
+  try {
+    j = await (await fetch(`/api/study/rooms/${encodeURIComponent(g.dataset.de)}/lesson/videos?nivel=${encodeURIComponent(g.dataset.nivel)}`)).json();
+  } catch (e) {}
+  lessonGroupFill(g, ((j || {}).videos) || []);
 }
 
 async function loadVideo(room) {
@@ -3855,17 +3891,17 @@ async function cargarFanVideo() {
     if (t) {
       const [de, nivel] = t.split(':');
       const jl = await (await fetch(`/api/study/rooms/${encodeURIComponent(de)}/lesson/videos?nivel=${encodeURIComponent(nivel)}`)).json();
-      const vids = (jl && jl.videos) || [];
-      if (vids.length) {
+      const niveles = ((jl && jl.levels) || []).map(String);
+      if (niveles.length) {
         if (partes.length) partes.push('<span class="fan-sep"></span>');
-        partes.push(`<div class="fan-head">📚 lección ${esc(nivel)} · vídeos de la tarea</div>`);
-        vids.forEach(v => {
-          const nombre = v.local || v.pcb || '';
-          const clic = nombre
-            ? `fanVideoPlay('${esc(nombre)}')`
-            : `traerYVer(null, '${esc(de)}', '${esc(nivel)}', '${esc(v.yid || '')}', '${esc(v.url)}')`;
-          const yt = v.url ? ` <a style="font-size:.75rem;color:var(--dim)" href="${esc(v.url)}" target="_blank" rel="noopener">ver en youtube</a>` : '';
-          partes.push(`<button type="button" onclick="${clic}">▶ ${esc(v.titulo || v.yid || '')} <span style="color:var(--dim)">${nombre ? '· en pcB' : (v.estado ? '· ' + esc(v.estado) : '')}</span></button>${yt}`);
+        const deLeccion = (jl && jl.de) || de;
+        // solo los títulos de las lecciones: habrá muchas y la lista se abre al tocar
+        niveles.forEach(n => {
+          const activa = n === String(nivel);
+          partes.push(`<div class="fan-lesson${activa ? ' activa' : ''}" data-de="${esc(deLeccion)}" data-nivel="${esc(n)}">
+            <button type="button" class="fan-lesson-head" onclick="fanLessonToggle(this)" aria-expanded="false">📚 lección ${esc(n)} <span class="vcaret">⌄</span></button>
+            <div class="fan-lesson-body" hidden></div>
+          </div>`);
         });
       }
     }
@@ -3873,6 +3909,34 @@ async function cargarFanVideo() {
   box.innerHTML = partes.length ? partes.join('') : '<div class="fan-head">sin vídeos todavía</div>';
   box.dataset.cargado = '1';
   box.dataset.cargando = '0';
+}
+
+// Una lección del abanico: al tocar se despliega su lista de vídeos (se pide una vez).
+async function fanLessonToggle(head) {
+  const g = head && head.parentElement;
+  if (!g) return;
+  const body = g.querySelector('.fan-lesson-body');
+  if (!body) return;
+  const open = body.hidden;
+  body.hidden = !open;
+  head.setAttribute('aria-expanded', open ? 'true' : 'false');
+  g.classList.toggle('abierto', open);
+  if (!open || body.dataset.cargado === '1') return;
+  body.innerHTML = '<div class="fan-head">Cargando…</div>';
+  let j = null;
+  try {
+    j = await (await fetch(`/api/study/rooms/${encodeURIComponent(g.dataset.de)}/lesson/videos?nivel=${encodeURIComponent(g.dataset.nivel)}`)).json();
+  } catch (e) {}
+  const vids = ((j || {}).videos) || [];
+  body.innerHTML = vids.length ? vids.map(v => {
+    const nombre = v.local || v.pcb || '';
+    const clic = nombre
+      ? `fanVideoPlay('${esc(nombre)}')`
+      : `traerYVer(null, '${esc(g.dataset.de)}', '${esc(g.dataset.nivel)}', '${esc(v.yid || '')}', '${esc(v.url)}')`;
+    const yt = v.url ? ` <a style="font-size:.75rem;color:var(--dim)" href="${esc(v.url)}" target="_blank" rel="noopener">ver en youtube</a>` : '';
+    return `<button type="button" onclick="${clic}">▶ ${esc(v.titulo || v.yid || '')} <span style="color:var(--dim)">${nombre ? '· en pcB' : (v.estado ? '· ' + esc(v.estado) : '')}</span></button>${yt}`;
+  }).join('') : '<div class="fan-head">sin vídeos en esta lección</div>';
+  body.dataset.cargado = '1';
 }
 
 // Elegir un vídeo de la sala en el abanico: abre el panel si hace falta y lo reproduce.

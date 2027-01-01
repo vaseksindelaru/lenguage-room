@@ -727,7 +727,11 @@ def _session_room(room: Dict[str, Any]) -> Dict[str, Any]:
             saved = _load_builtin().get(room["id"])
             if saved:
                 _SESSION_ROOMS[room["id"]] = saved
-        return dict(_SESSION_ROOMS.get(room["id"]) or room)
+        # el estado guardado se monta SOBRE la sala fija: si no, se pierden id,
+        # nombre y ramas y la página no sabe en qué sala está
+        base = dict(room)
+        base.update(_SESSION_ROOMS.get(room["id"]) or {})
+        return base
     return dict(room)
 
 
@@ -4727,13 +4731,27 @@ def _pcb_download(yid: str) -> None:
         _VIDEO_BG[yid] = "error: %s" % exc
 
 
+def _lesson_room(room):
+    """La sala que lleva la lección: la propia o, en una jaula suelta, la compartida que la agrupa."""
+    if (room.get("lesson") or {}).get("levels"):
+        return room
+    for r in _all_rooms():
+        if any((c or {}).get("room") == room.get("id") for c in (r.get("cages") or [])):
+            if (r.get("lesson") or {}).get("levels"):
+                return r
+    return room
+
+
 async def study_lesson_videos_handler(request):
     """GET /api/study/rooms/{room_id}/lesson/videos?nivel=N → vídeos de la tarea y dónde están."""
     room = next((r for r in _all_rooms() if r["id"] == request.match_info["room_id"]), None)
     if room is None:
         return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+    # en una jaula suelta (alice, jessy, lara) la lección vive en la jaula compartida que las agrupa
+    lesson_room = _lesson_room(room)
     nivel = request.query.get("nivel") or "1"
-    lv = next((x for x in (room.get("lesson") or {}).get("levels") or [] if str(x.get("n")) == str(nivel)), None)
+    niveles = [x.get("n") for x in (lesson_room.get("lesson") or {}).get("levels") or [] if x.get("n") is not None]
+    lv = next((x for x in (lesson_room.get("lesson") or {}).get("levels") or [] if str(x.get("n")) == str(nivel)), None)
     nombres_pcb = await asyncio.get_running_loop().run_in_executor(None, _pcb_video_names)
     locales = [f.name for f in VIDEOS_DIR.glob("*.mp4")] if VIDEOS_DIR.exists() else []
     out = []
@@ -4745,7 +4763,8 @@ async def study_lesson_videos_handler(request):
                     "estado": _VIDEO_BG.get(yid, "")})
     # el título queda apuntado: el panel enseña el nombre del vídeo, no su id
     _remember_video_titles([(v.get("local") or v.get("pcb"), v.get("titulo")) for v in out])
-    return web.json_response({"ok": True, "nivel": nivel, "videos": out})
+    return web.json_response({"ok": True, "nivel": nivel, "levels": niveles,
+                              "de": lesson_room["id"], "videos": out})
 
 
 async def study_lesson_videos_action_handler(request):
