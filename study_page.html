@@ -87,8 +87,6 @@
   .crumb .sep { color:var(--dim); }
   .crumb .spec { color:var(--dim); font-size:.78rem; font-family:ui-monospace, Consolas, monospace; }
   .room-tools { margin-left:auto; display:flex; gap:8px; align-items:center; }
-  /* con la barra oculta, el botón ☰ Menú vive en la esquina: el selector de salas no debe quedarle debajo */
-  body.krk9-nav-hidden .room-tools { margin-right:104px; }
   .room-tools select { background:var(--panel); color:var(--txt); border:1px solid var(--line);
                        border-radius:8px; padding:7px 9px; font:inherit; font-size:.85rem; }
   /* fila de botones para ocultar/abrir cada bloque grande de la sala */
@@ -640,7 +638,7 @@
                 margin-right: calc(-1 * var(--krk9-fila-der, 0px));
                 padding-left: min(20px, var(--krk9-fila-izq, 0px)); box-sizing: border-box;
                 padding-right: calc(min(20px, var(--krk9-fila-izq, 0px)) + var(--krk9-esquina, 0px)); }
-  .crumb-row #crumb { flex:1 1 auto; min-width:0; overflow:hidden; white-space:nowrap; margin:0;
+  .crumb-row #crumb { flex:0 0 auto; min-width:0; overflow:hidden; white-space:nowrap; margin:0;
                       display:flex; flex-wrap:nowrap; align-items:center; gap:6px; }
   /* el nombre del padre (ar49, lila…) va opaco y sin cursiva */
   .cage-parent { opacity:.5; font-style:normal; }
@@ -736,6 +734,7 @@
         <input id="roomSearch" type="search" placeholder="🔎 buscar en la sala: lecciones, curso, dudas (varias palabras = todas)"
                oninput="scheduleSearch()">
       </div>
+      <span class="room-tools" id="roomToolsSlot"></span>
     </div>
     <div id="roomSearchOut"></div>
     <div id="searchLessonView" class="lesson-view hidden"></div>
@@ -1819,12 +1818,13 @@ function renderCrumb(room) {
     `<a href="/studying-room?home=1${WIN_MODE ? '&win=' + WIN_MODE : ''}${WIN_PERSIST ? '&persist=1' : ''}">← Cage Classrooms</a>
      <span class="sep">/</span>
      <strong>${esc(room.icon || '🎓')} ${room.num ? esc(room.num) + '/ ' : ''}${esc(room.name)}</strong>
-     ${room.parent ? `<span class="cage-parent">.${esc(room.parent)}</span>` : ''}
-     <span class="room-tools">
-       <select onchange="if(this.value) location.href=roomUrl(this.value)">
+     ${room.parent ? `<span class="cage-parent">.${esc(room.parent)}</span>` : ''}`;
+  // El selector vive fuera de las migas, después del buscador: el menú queda
+  // [descripción de la jaula] [buscador] [Cambiar de sala…].
+  const slot = document.getElementById('roomToolsSlot');
+  if (slot) slot.innerHTML = `<select onchange="if(this.value) location.href=roomUrl(this.value)">
          <option value="">Cambiar de sala…</option>${opts}
-       </select>
-     </span>`;
+       </select>`;
   // la fila de migas ya está visible: que nav.js vuelva a medir la esquina del dashboard
   if (window.krk9MarcarEsquina) window.krk9MarcarEsquina();
 }
