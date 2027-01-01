@@ -113,7 +113,7 @@
                               background:rgba(88,101,242,.12); }
   /* Websites: al pasar el cursor, el abanico de páginas (como en el dashboard) */
   .vt-fan-wrap { position:relative; display:inline-flex; }
-  .vt-fan { display:none; position:absolute; top:100%; left:0; z-index:500; padding-top:6px;
+  .vt-fan { display:none; position:absolute; top:100%; left:0; z-index:1001; padding-top:6px;
             min-width:250px; text-align:left; }
   .vt-fan-wrap:hover .vt-fan, .vt-fan-wrap.abierto .vt-fan { display:block; }
   .vt-fan-inner { display:block; background:var(--panel); border:1px solid var(--line); border-radius:10px;
@@ -266,6 +266,15 @@
                        padding:6px 24px 6px 8px; font-size:.76rem; cursor:pointer; line-height:1.25; }
   .video-list .vitem:hover { background:#151a2b; }
   .video-list .vitem.on { border-color:#5865f2; background:#161c33; }
+  .video-list .vitem.vlink { text-decoration:none; color:var(--txt); }
+  .video-list .vgroup { border-top:1px solid var(--line); margin-top:4px; }
+  .video-list .vgroup-head { display:block; width:100%; text-align:left; background:none; border:none;
+                             color:var(--dim); font-size:.72rem; padding:6px 8px; cursor:pointer; }
+  .video-list .vgroup-head:hover { color:var(--txt); }
+  .video-list .vgroup-body { display:none; }
+  .video-list .vgroup:hover .vgroup-body, .video-list .vgroup.abierto .vgroup-body { display:block; }
+  .video-list .vcaret { display:inline-block; transition:transform .12s ease; }
+  .video-list .vgroup:hover .vcaret, .video-list .vgroup.abierto .vcaret { transform:rotate(180deg); }
   .video-list .vitem small { display:block; color:var(--dim); font-size:.66rem; margin-top:2px; }
   .video-list .vdel { position:absolute; right:4px; top:6px; background:none; border:none;
                       color:var(--dim); cursor:pointer; font-size:.75rem; line-height:1; padding:2px; }
@@ -884,6 +893,8 @@
                   <span class="vp-time" id="vpTime">0:00 / 0:00</span>
                 </div>
                 <div class="vp-group right">
+                  <button type="button" id="videoYTBtn" onclick="verEnYoutube()" title="Ver este vídeo en YouTube">YT</button>
+                  <button type="button" id="videoAskBtn" onclick="consultarVideo()" title="Consultar con el asistente sobre este vídeo y la tarea">🎓</button>
                   <span class="more-wrap">
                     <button type="button" id="videoMoreBtn" onclick="toggleVideoMore(event)" title="Más opciones del vídeo" aria-expanded="false" aria-haspopup="true">⋮</button>
                     <div class="more-menu up" id="videoMoreMenu" hidden>
@@ -1939,8 +1950,10 @@ function fanScrim(on) {
   if (!s) {
     s = document.createElement('div');
     s.id = 'fanScrim';
+    // 999: por DEBAJO de la barra de botones (z 1000), para que el abanico que
+    // cuelga de ella quede visible y clicable; el scrim solo recoge clics del resto
     Object.assign(s.style, { position: 'fixed', left: '0', right: '0', bottom: '0',
-                             zIndex: '1002', display: 'none' });
+                             zIndex: '999', display: 'none' });
     s.addEventListener('click', () => {
       document.querySelectorAll('.vt-fan-wrap').forEach(w => {
         w.dataset.pin = '0'; w.classList.remove('abierto'); marcarAbanico(w, false);
@@ -1962,10 +1975,12 @@ function fanHoverIntent() {
     w.dataset.intent = '1';
     let t = null;
     const fan = w.querySelector('.vt-fan');
-    const enRect = (r, x, y) => r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    const enRect = (r, x, y, m) => r && x >= r.left - (m || 0) && x <= r.right + (m || 0) && y >= r.top - (m || 0) && y <= r.bottom + (m || 0);
     const abierto = () => w.classList.contains('abierto');
-    const dentro = (x, y) => enRect(w.getBoundingClientRect(), x, y) ||
-      (abierto() && fan && enRect(fan.getBoundingClientRect(), x, y));
+    // 12 px de tolerancia: el hueco entre el botón y el abanico (y los bordes redondeados)
+    // no deben contar como «fuera» o el abanico se cerraría al bajar el cursor
+    const dentro = (x, y) => enRect(w.getBoundingClientRect(), x, y, 12) ||
+      (abierto() && fan && enRect(fan.getBoundingClientRect(), x, y, 12));
     const marcar = on => marcarAbanico(w, on);
     const abrir = () => {
       clearTimeout(t); t = null;
@@ -1981,7 +1996,7 @@ function fanHoverIntent() {
       if (dentro(e.clientX, e.clientY)) {
         if (t) { clearTimeout(t); t = null; }
         if (!abierto() && w.matches(':hover')) abrir();
-      } else if (abierto() && !t && w.dataset.pin !== '1') cerrar();
+      } else if (abierto() && !t && w.dataset.pin !== '1' && !w.matches(':hover')) cerrar();
     });
   });
 }
@@ -2185,6 +2200,9 @@ function toggleView(key) {
   // la página estudio-cgalpha tiene su propio juego de secciones: se prepara al abrirla,
   // aunque la sala no tenga curso ni texto
   if (on && key === 'page') renderCoursePage();
+  // el panel de vídeos se recarga al abrirse: si no, la lista y el grupo de la
+  // lección quedaban como estaban al cargar la página (abanico vacío)
+  if (on && key === 'video' && typeof loadVideo === 'function') loadVideo(S.room);
   // al mostrarse, la ventana recupera su tamaño y sitio (pudo medirse estando oculta)
   // y pasa al frente: su cabecera nunca queda debajo de otra
   if (on && typeof movableSetup === 'function' && (key === 'course' || key === 'page')) {
@@ -2853,6 +2871,45 @@ function videoDragSetup() {
   grip.addEventListener('pointerdown', (e) => { e.stopPropagation(); startDrag(e, 'resize'); });
 }
 
+async function renderLessonVideos(de, nivel) {
+  // grupo desplegable «lección N» en el abanico de vídeos: estado en esta máquina / en pcB
+  const items = document.getElementById('videoItems');
+  if (!items) return;
+  let j = null;
+  try {
+    j = await (await fetch(`/api/study/rooms/${encodeURIComponent(de)}/lesson/videos?nivel=${encodeURIComponent(nivel)}`)).json();
+  } catch (e) {}
+  const vids = ((j || {}).videos || []);
+  S.leccionVideos = vids;
+  if (!vids.length) return;
+  const estado = v => v.local ? 'aquí, en la lista' : (v.pcb ? 'en pcB' : 'solo en YouTube');
+  const boton = v => v.local ? '' :
+    `<button type="button" class="vdel vget" data-yid="${esc(v.yid)}" data-pcb="${v.pcb ? 1 : 0}"
+       title="${v.pcb ? 'Traer de pcB a esta máquina' : 'Descargar a pcB'}">${v.pcb ? '⇩' : '⤓'}</button>`;
+  const enSitio = vids.filter(v => v.local || v.pcb).length;
+  items.insertAdjacentHTML('beforeend',
+    `<div class="vgroup"><button type="button" class="vgroup-head" onclick="toggleVideoGroup(this)" aria-expanded="false">📚 lección ${esc(nivel)} · ${vids.length} vídeos${enSitio ? ' · ' + enSitio + ' en pcB' : ''} <span class="vcaret">⌄</span></button><div class="vgroup-body">` +
+    vids.map(v => `<div class="vrow"><a class="vitem vlink" href="${esc(v.url)}" target="_blank" rel="noopener" title="${esc(v.url)}">▶ ${esc(v.titulo)}<small>${estado(v)}${v.estado ? ' · ' + esc(v.estado) : ''}</small></a>${boton(v)}</div>`).join('') +
+    `</div></div>`);
+  items.querySelectorAll('.vget').forEach(b => b.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    b.disabled = true;
+    try {
+      await fetch(`/api/study/rooms/${encodeURIComponent(de)}/lesson/videos`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({nivel: nivel, yid: b.dataset.yid, accion: b.dataset.pcb === '1' ? 'traer' : 'bajar-a-pcb'})});
+    } catch (err) {}
+    setTimeout(() => loadVideo(S.room), 900);
+  }));
+}
+
+function toggleVideoGroup(head) {
+  const g = head && head.parentElement;
+  if (!g) return;
+  g.classList.toggle('abierto');
+  head.setAttribute('aria-expanded', g.classList.contains('abierto') ? 'true' : 'false');
+}
+
 async function loadVideo(room) {
   const v = document.getElementById('lessonVideo');
   const items = document.getElementById('videoItems');
@@ -2892,6 +2949,18 @@ async function loadVideo(room) {
     await videoRoomChange({remove: b.dataset.del});
     await loadVideo(S.room);
   }));
+  // los vídeos de la tarea abierta también viven en este abanico, bajo «lección N»
+  try {
+    const q = new URLSearchParams(location.search);
+    let t = (q.get('de') && q.get('nivel')) ? q.get('de') + ':' + q.get('nivel') : '';
+    try { t = t || sessionStorage.getItem('krk9_tarea') || ''; } catch (e) {}
+    if (!t && S.sharedTask) t = S.sharedTask.de + ':' + S.sharedTask.nivel;
+    if (!t && S.tareaLesson) t = S.tareaLesson.de + ':' + S.tareaLesson.n;
+    if (t) {
+      const [de, nivel] = t.split(':');
+      await renderLessonVideos(de, nivel);
+    }
+  } catch (e) {}
   if (document.getElementById('videoPick').hidden === false) renderVideoPicker();
   if (!pick) {
     v.removeAttribute('src');
@@ -2989,6 +3058,54 @@ function toggleVideoPicker() {
   pick.hidden = !open;
   btn.setAttribute('aria-expanded', String(open));
   if (open) renderVideoPicker();
+}
+
+function videoLeccionInfo(nombre) {
+  // si el vídeo que suena es uno de la lección, su título y su enlace
+  const m = String(nombre || '').match(/([A-Za-z0-9_-]{11})\.[A-Za-z0-9]+$/);
+  const yid = m ? m[1] : '';
+  return ((S.leccionVideos || []).find(x => x.yid === yid)) || null;
+}
+
+function consultaVideoTexto() {
+  // mensaje para el asistente: la tarea abierta, el vídeo, el minuto y lo que se está diciendo
+  const v = document.getElementById('lessonVideo');
+  const nombre = decodeURIComponent((v.getAttribute('src') || '').split('/').pop() || '');
+  const t = v.currentTime || 0;
+  const mm = Math.floor(t / 60), ss = String(Math.floor(t % 60)).padStart(2, '0');
+  const cues = v._cues || [];
+  const cue = cues.find(c => t >= c.start && t <= c.end) || null;
+  const todo = cues.map(c => c.text).join(' ');
+  const cerca = todo.length <= 2500 ? todo
+    : cues.filter(c => Math.abs(c.start - t) < 60).slice(0, 8).map(c => c.text).join(' ');
+  const info = videoLeccionInfo(nombre);
+  const titulo = info ? info.titulo : videoLabel(nombre);
+  const tarea = S.tareaActual ? `la tarea ${S.tareaActual.n}${S.tareaActual.titulo ? ' («' + S.tareaActual.titulo + '»)' : ''}` : 'la tarea abierta';
+  return `Estoy en ${tarea} y estoy viendo el vídeo «${titulo}»${info ? ' (' + info.url + ')' : ''} por el minuto ${mm}:${ss}.\n` +
+    (cue ? `Lo que suena ahora: «${cue.text}»\n` : '') +
+    (cerca ? `Lo dicho cerca de este punto: «${cerca.slice(0, 700)}»\n` : '') +
+    `Ayúdame a conectar el vídeo con la tarea: qué parte del vídeo es la importante para resolverla, ` +
+    `qué puedo ir mirando mientras lo veo y cómo se aplica lo que explica a lo que tengo que hacer.`;
+}
+
+function consultarVideo() {
+  const ta = document.getElementById('chatInput');
+  ta.value = consultaVideoTexto();
+  ta.dispatchEvent(new Event('input'));
+  sendChat();
+}
+
+function videoYTUrl() {
+  // el id de YouTube vive en el nombre del archivo (…-<id>.mp4 o <id>.mp4)
+  const src = document.getElementById('lessonVideo').getAttribute('src') || '';
+  const name = decodeURIComponent(src.split('/').pop() || '');
+  const m = name.match(/([A-Za-z0-9_-]{11})\.[A-Za-z0-9]+$/);
+  return m ? 'https://www.youtube.com/watch?v=' + m[1] : '';
+}
+
+function verEnYoutube() {
+  const u = videoYTUrl();
+  if (u) window.open(u, '_blank', 'noopener');
 }
 
 function videoPlay(name, info, save) {
@@ -3595,6 +3712,23 @@ function cageLink(cage, nivel) {
 // Abre la tarea de un nivel de la Shared cage dentro de la jaula a la que apunta el enlace.
 // Pide el mapa a la sala de origen (sin spoilers) y pinta el nivel: la tarea, por qué se
 // hace, los comandos explicados y la pista.
+async function traerYVer(ev, de, nivel, yid, url) {
+  // enlace del panel de tarea: el vídeo se trae de pcB y se reproduce en el abanico
+  if (ev) ev.preventDefault();
+  try {
+    const j = await (await fetch(`/api/study/rooms/${encodeURIComponent(de)}/lesson/videos`, {method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({nivel: nivel, yid: yid, accion: 'traer'})})).json();
+    if (j && j.ok) {
+      document.getElementById('videoBox').classList.remove('hidden');
+      await loadVideo(S.room);
+      videoPlay(j.nombre);
+      return;
+    }
+  } catch (e) {}
+  if (url) window.open(url, '_blank', 'noopener');  // si aún no está en pcB, al menos YouTube
+}
+
 async function abrirTarea(t) {
   if (!t) return;
   const partes = t.split(':');
@@ -3607,6 +3741,7 @@ async function abrirTarea(t) {
     if (!lv || !panel) return;
     // la lista completa (sin contenido de los bloqueados) para ir atrás/adelante
     S.tareaLesson = {de: de, n: lv.n, levels: ((d || {}).lesson || {}).levels || []};
+    S.tareaActual = {n: lv.n, titulo: lv.titulo || ''};
     document.getElementById('tpTitle').textContent = 'Tarea ' + lv.n + ' · ' + (lv.titulo || '');
     document.getElementById('tpCage').textContent =
       lv.cage ? cageNum(lv.cage) + lv.cage + "'s cage" : '';
@@ -3623,6 +3758,22 @@ async function abrirTarea(t) {
       html += `<p><b>Los comandos:</b></p><ul>` + lv.comandos.map(c => `<li>${esc(c)}</li>`).join('') + `</ul>`;
     }
     if (lv.pista) html += pistaHtml(lv.pista);
+    if ((lv.videos || []).length) {
+      html += `<p><b>Vídeos:</b> <small>(se abren desde pcB)</small></p><ul>` + lv.videos.map(v => {
+        const yid = (u => { try { return new URL(u).searchParams.get('v') || ''; } catch (e) { return ''; } })(v.url);
+        return `<li><a href="${esc(v.url)}" onclick="traerYVer(event, '${esc(de)}', '${esc(lv.n)}', '${esc(yid)}', '${esc(v.url)}')">▶ ${esc(v.titulo || v.url)}</a></li>`;
+      }).join('') + `</ul>`;
+      // junto con la recomendación: lo que no esté en pcB ni aquí se archiva solo en pcB
+      fetch(`/api/study/rooms/${encodeURIComponent(de)}/lesson/videos?nivel=${encodeURIComponent(lv.n)}`)
+        .then(r => r.json())
+        .then(j => ((j || {}).videos || []).forEach(v => {
+          if (!v.local && !v.pcb) {
+            fetch(`/api/study/rooms/${encodeURIComponent(de)}/lesson/videos`, {method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({nivel: lv.n, yid: v.yid, accion: 'bajar-a-pcb'})}).catch(() => {});
+          }
+        })).catch(() => {});
+    }
     document.getElementById('tpBody').innerHTML = html;
     // de aquí se acuerda de dónde vino: al correr código, el intento cuenta allí también
     S.sharedTask = {de: de, nivel: lv.n};

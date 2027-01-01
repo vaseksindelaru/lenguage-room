@@ -835,6 +835,10 @@ Cada nivel de la lección va a UNA jaula: la que enseña el por qué de la tarea
 Enrutador: del problema contado en un vídeo o ejemplos → jessy; de lo que corre ahora →
 alice; de un capítulo ya aplicado (leer y reconstruir el código aplicado) → lara.
 En caso de duda, gana la jaula que mejor explique POR QUÉ se hace la tarea.
+- Vídeos de un nivel: cada nivel puede llevar `videos`: [{{"titulo", "url"}}] con enlaces de
+  YouTube. Los vídeos se archivan en pcB (192.168.0.164, ~/.english-bot/study_videos) y el
+  panel de tarea los enlaza a esa copia; el abanico de vídeos los muestra bajo «lección N»
+  con botón para traerlos. Al proponer una lección con vídeos, incluye el campo en el nivel.
 
 """ if room.get("type") == "mixed-cage" else "")
     return f"""# CONSTITUCION.md · {room.get('name', '')} / rama {kind}
@@ -4630,6 +4634,108 @@ async def study_room_progress_handler(request):
     return web.json_response({"ok": True, "room": room, "library_item": item_id})
 
 
+# ── vídeos de la lección: catálogo en pcB (pc2) y traída a esta máquina ──────
+PCB_SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "vaclav@192.168.0.164"]
+PCB_YTDLP = "~/.local/bin/yt-dlp"
+_VIDEO_BG: Dict[str, str] = {}  # yid → «bajando» / «ok» / «error: …»
+
+
+def _video_yid(url: str) -> str:
+    from urllib.parse import parse_qs, urlparse
+    return (parse_qs(urlparse(url or "").query).get("v") or [""])[0]
+
+
+def _pcb_video_names() -> List[str]:
+    """Nombres de los mp4 del curso en pcB (una sola conexión ssh)."""
+    try:
+        res = subprocess.run([*PCB_SSH, "ls ~/.english-bot/study_videos/*.mp4 2>/dev/null"],
+                             capture_output=True, text=True, timeout=25)
+        return [pathlib.Path(p).name for p in res.stdout.split()]
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+
+def _pcb_download(yid: str) -> None:
+    """Baja un vídeo de YouTube a pcB (hilo aparte: puede tardar minutos)."""
+    _VIDEO_BG[yid] = "bajando"
+    url = "https://www.youtube.com/watch?v=" + yid
+    cmd = (f'{PCB_YTDLP} --no-warnings -f "bv*+ba/b" --merge-output-format mp4 --remux-video mp4 '
+           f'-o "$HOME/.english-bot/study_videos/%(id)s.%(ext)s" {url}')
+    try:
+        res = subprocess.run([*PCB_SSH, cmd], capture_output=True, text=True, timeout=1800)
+        if res.returncode == 0:
+            _VIDEO_BG[yid] = "ok"
+        else:
+            cola = ((res.stderr or "") + (res.stdout or "")).strip().splitlines()
+            _VIDEO_BG[yid] = "error: " + (cola[-1][:160] if cola else "yt-dlp falló")
+    except (OSError, subprocess.SubprocessError) as exc:
+        _VIDEO_BG[yid] = "error: %s" % exc
+
+
+async def study_lesson_videos_handler(request):
+    """GET /api/study/rooms/{room_id}/lesson/videos?nivel=N → vídeos de la tarea y dónde están."""
+    room = next((r for r in _all_rooms() if r["id"] == request.match_info["room_id"]), None)
+    if room is None:
+        return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+    nivel = request.query.get("nivel") or "1"
+    lv = next((x for x in (room.get("lesson") or {}).get("levels") or [] if str(x.get("n")) == str(nivel)), None)
+    nombres_pcb = await asyncio.get_running_loop().run_in_executor(None, _pcb_video_names)
+    locales = [f.name for f in VIDEOS_DIR.glob("*.mp4")] if VIDEOS_DIR.exists() else []
+    out = []
+    for v in (lv or {}).get("videos") or []:
+        yid = _video_yid(v.get("url"))
+        out.append({"titulo": v.get("titulo") or v.get("url"), "url": v.get("url"), "yid": yid,
+                    "local": next((n for n in locales if yid and yid in n), None),
+                    "pcb": next((n for n in nombres_pcb if yid and yid in n), None),
+                    "estado": _VIDEO_BG.get(yid, "")})
+    return web.json_response({"ok": True, "nivel": nivel, "videos": out})
+
+
+async def study_lesson_videos_action_handler(request):
+    """POST {nivel, yid, accion: bajar-a-pcb|traer} → archiva el vídeo en pcB o lo trae aquí."""
+    room = next((r for r in _all_rooms() if r["id"] == request.match_info["room_id"]), None)
+    if room is None:
+        return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"ok": False, "error": "JSON inválido"}, status=400)
+    yid = str(body.get("yid") or "")
+    accion = str(body.get("accion") or "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{6,20}", yid):
+        return web.json_response({"ok": False, "error": "yid inválido"}, status=400)
+    loop = asyncio.get_running_loop()
+    nombres = await loop.run_in_executor(None, _pcb_video_names)
+    en_pcb = next((n for n in nombres if yid in n), None)
+    if accion == "bajar-a-pcb":
+        if en_pcb:
+            return web.json_response({"ok": True, "estado": "ya está en pcB", "nombre": en_pcb})
+        if _VIDEO_BG.get(yid) == "bajando":
+            return web.json_response({"ok": True, "estado": "bajando"})
+        threading.Thread(target=_pcb_download, args=(yid,), daemon=True).start()
+        return web.json_response({"ok": True, "estado": "bajando"})
+    if accion == "traer":
+        if not en_pcb:
+            return web.json_response({"ok": False, "error": "no está en pcB"}, status=404)
+        destino = VIDEOS_DIR / en_pcb
+        if not destino.exists():
+            VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
+            res = await loop.run_in_executor(None, lambda: subprocess.run(
+                ["scp", "-q", f"vaclav@192.168.0.164:~/.english-bot/study_videos/{en_pcb}", str(destino)],
+                capture_output=True, text=True, timeout=900))
+            if res.returncode != 0:
+                return web.json_response({"ok": False, "error": "scp falló: " + (res.stderr or "").strip()[:160]}, status=502)
+        room = _session_room(room)
+        videos = list(room.get("videos") or [])
+        if en_pcb not in videos:
+            videos.append(en_pcb)
+        room["videos"] = videos
+        room["video"] = en_pcb
+        _save_room(room)
+        return web.json_response({"ok": True, "nombre": en_pcb})
+    return web.json_response({"ok": False, "error": "acción desconocida"}, status=400)
+
+
 def _public_lesson(lesson: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """El mapa sin spoilers: los niveles locked solo enseñan número, jaula y estado."""
     if not isinstance(lesson, dict):
@@ -4947,6 +5053,8 @@ async def study_complete_handler(request):
 
 
 def register_study_routes(app):
+    app.router.add_get("/api/study/rooms/{room_id}/lesson/videos", study_lesson_videos_handler)
+    app.router.add_post("/api/study/rooms/{room_id}/lesson/videos", study_lesson_videos_action_handler)
     app.router.add_get("/studying-room", study_page_handler)
     app.router.add_get("/studying-room/new", study_create_page_handler)
     app.router.add_get("/api/study/data", study_data_handler)
