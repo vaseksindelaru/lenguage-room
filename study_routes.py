@@ -4453,7 +4453,9 @@ async def study_design_handler(request):
         " enlaces NO apuntan directamente a YouTube: abren el fichero de pcB"
         " (/api/study/video/<fichero>.mp4); el ÚNICO enlace a YouTube es el botón YT del menú"
         " del vídeo. 3) Si diseñas un nivel con vídeos nuevos, dilo en el guion y deja la"
-        " descarga a pcB pedida.\n"
+        " descarga a pcB pedida. 4) Cada vídeo lleva su título registrado (el panel enseña el"
+        " título, nunca el id del fichero tipo f9zwg9…) y sus subtítulos .vtt junto al vídeo"
+        " con el mismo nombre base (<id>.<lang>.vtt); sin subtítulos el botón CC no funciona.\n"
         "- Nota ligera por tarea: al registrar la salida real de una tarea del terminal se le pone\n"
         " una nota corta (5 corrió limpio y sin TODO, 4 corrió con TODO pendientes, 2 falló) en\n"
         " su evento 'run' (light: {score, verdict}); la tarjeta completa es la ```evalua``` de la\n"
@@ -4688,6 +4690,26 @@ def _video_file_for(names, yid: str):
     return exact or next((n for n in cands if ".f" not in n), cands[0])
 
 
+def _remember_video_titles(pairs) -> None:
+    """Apunta el título de YouTube de cada fichero (si falta): el panel nunca debe
+    enseñar el id del vídeo (f9zwg9…) como nombre."""
+    try:
+        titles = json.loads(VIDEO_TITLES.read_text())
+    except (OSError, json.JSONDecodeError):
+        titles = {}
+    changed = False
+    for name, titulo in pairs:
+        if name and titulo and name not in titles:
+            titles[name] = titulo
+            changed = True
+    if changed:
+        try:
+            VIDEO_TITLES.parent.mkdir(parents=True, exist_ok=True)
+            VIDEO_TITLES.write_text(json.dumps(titles, ensure_ascii=False, indent=1, sort_keys=True))
+        except OSError:
+            pass
+
+
 def _pcb_download(yid: str) -> None:
     """Baja un vídeo de YouTube a pcB (hilo aparte: puede tardar minutos)."""
     _VIDEO_BG[yid] = "bajando"
@@ -4721,6 +4743,8 @@ async def study_lesson_videos_handler(request):
                     "local": _video_file_for(locales, yid),
                     "pcb": _video_file_for(nombres_pcb, yid),
                     "estado": _VIDEO_BG.get(yid, "")})
+    # el título queda apuntado: el panel enseña el nombre del vídeo, no su id
+    _remember_video_titles([(v.get("local") or v.get("pcb"), v.get("titulo")) for v in out])
     return web.json_response({"ok": True, "nivel": nivel, "videos": out})
 
 

@@ -201,6 +201,14 @@
                background:#121722; border:1px solid #2b3446; border-radius:10px; padding:7px;
                box-shadow:0 14px 34px rgba(0,0,0,.6); }
   .more-menu.up { top:auto; bottom:calc(100% + 8px); }
+  .vol-wrap { position:relative; display:inline-flex; }
+  .vol-pop { position:absolute; right:-6px; bottom:calc(100% + 8px); z-index:9;
+             display:flex; align-items:center; gap:8px; padding:8px 10px;
+             background:var(--panel2); border:1px solid var(--line); border-radius:9px;
+             box-shadow:0 8px 22px rgba(0,0,0,.45); }
+  .vol-pop[hidden] { display:none; }
+  .vol-pop input[type=range] { width:110px; accent-color:var(--blue); }
+  .vol-pop #vpVolVal { min-width:38px; text-align:right; font-size:.78rem; color:var(--dim); }
   .more-menu .mrow { display:flex; align-items:center; gap:9px; width:100%; padding:8px 9px;
                      background:none; border:0; border-radius:7px; color:var(--text);
                      font: inherit; font-size:.84rem; text-align:left; cursor:pointer; }
@@ -280,7 +288,7 @@
                       color:var(--dim); cursor:pointer; font-size:.75rem; line-height:1; padding:2px; }
   .video-list .vdel:hover { color:#f2a5b0; }
   .video-list .vempty { color:var(--dim); font-size:.72rem; padding:8px; }
-  .video-main { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; min-height:0; }
+  .video-main { flex:1 1 auto; display:flex; flex-direction:column; min-width:0; min-height:0; container-type:inline-size; }
   /* barra del vídeo dentro de la imagen: progreso arriba y botones agrupados; se esconde al reproducir */
   .video-player-tools { position:absolute; left:0; right:0; bottom:0; z-index:3;
                         display:flex; flex-direction:column; gap:4px;
@@ -297,17 +305,19 @@
   .vp-knob { position:absolute; width:11px; height:11px; border-radius:50%; background:#fff;
              box-shadow:0 1px 4px rgba(0,0,0,.6); transform:translateX(-50%); left:0; opacity:0; transition:opacity .15s; }
   .vp-progress:hover .vp-knob, .vp-progress.dragging .vp-knob { opacity:1; }
-  .vp-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-  .vp-group { display:flex; align-items:center; gap:2px; }
+  .vp-row { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:nowrap;
+            padding-right:16px; }  /* hueco para el asa de la esquina */
+  .vp-group { display:flex; align-items:center; gap:2px; flex-wrap:nowrap; min-width:0; }
   .vp-time { font-size:.72rem; color:rgba(255,255,255,.85); font-variant-numeric:tabular-nums;
-             margin-left:6px; text-shadow:0 1px 2px rgba(0,0,0,.8); }
-  .video-player-tools .vp-group > button, .video-player-tools .more-wrap > button {
+             margin-left:6px; text-shadow:0 1px 2px rgba(0,0,0,.8);
+             white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .video-player-tools .vp-group > button, .video-player-tools .more-wrap > button, .video-player-tools .vol-wrap > button {
                                width:30px; height:30px; border-radius:0; display:inline-flex; align-items:center; justify-content:center;
                                background:none; color:#fff; border:0;
                                font-size:1.05rem; cursor:pointer; padding:0;
                                text-shadow:0 1px 3px rgba(0,0,0,.85);
                                transition:opacity .15s ease, transform .15s ease; }
-  .video-player-tools .vp-group > button:hover, .video-player-tools .more-wrap > button:hover { opacity:.7; transform:scale(1.12); }
+  .video-player-tools .vp-group > button:hover, .video-player-tools .more-wrap > button:hover, .video-player-tools .vol-wrap > button:hover { opacity:.7; transform:scale(1.12); }
   .video-player-tools .more-wrap { position:relative; display:inline-flex; }
   /* el glifo de pausa (❚❚) sale más grande que el de play: se iguala a ojo */
   #vpPlayBtn { font-size:1rem; }
@@ -331,9 +341,21 @@
                        display:block; background:#000; outline:none; }
   .video-note { padding:6px 10px; font-size:.74rem; border-top:1px solid var(--line); flex:0 0 auto; }
   .video-note:empty { display:none; }
-  .video-grip { position:absolute; right:0; bottom:0; width:18px; height:18px;
+  .video-grip { position:absolute; right:0; bottom:0; width:20px; height:20px; z-index:5;
                 cursor:nwse-resize; touch-action:none;
                 background:linear-gradient(135deg, transparent 50%, var(--dim) 50%, var(--dim) 62%, transparent 62%, transparent 74%, var(--dim) 74%, var(--dim) 86%, transparent 86%); }
+  .video-grip:hover { background:linear-gradient(135deg, transparent 50%, #fff 50%, #fff 62%, transparent 62%, transparent 74%, #fff 74%, #fff 86%, transparent 86%); }
+  /* el emoji del volumen se dibuja más alto que el resto: se baja un pelo para que la fila quede igualada */
+  #vpVolBtn { position:relative; top:3px; font-size:.98rem; }
+  /* panel estrecho: los botones se encogen para seguir en una sola fila */
+  @container (max-width: 470px) {
+    .video-player-tools .vp-group > button, .video-player-tools .more-wrap > button, .video-player-tools .vol-wrap > button { width:24px; height:24px; font-size:.9rem; }
+    .vp-time { display:none; }
+  }
+  @container (max-width: 330px) {
+    .video-player-tools .vp-group > button, .video-player-tools .more-wrap > button, .video-player-tools .vol-wrap > button { width:20px; height:20px; font-size:.8rem; }
+    .video-player-tools .vp-group { gap:0; }
+  }
   #videoBox.fs-open { inset:12px; width:auto; height:auto; }
   /* lectura agradable del texto del curso: la paleta de estudio-cgalpha
      (azul para secciones, verde para conceptos, código con colores reales) */
@@ -894,7 +916,7 @@
                 </div>
                 <div class="vp-group right">
                   <button type="button" id="videoYTBtn" onclick="verEnYoutube()" title="Ver este vídeo en YouTube">YT</button>
-                  <button type="button" id="videoAskBtn" onclick="consultarVideo()" title="Preguntar al asistente sobre este vídeo y la tarea">🤖</button>
+                  <button type="button" id="videoAskBtn" onclick="consultarVideo()" title="Preguntar al asistente sobre este vídeo y la tarea">💬</button>
                   <span class="more-wrap">
                     <button type="button" id="videoMoreBtn" onclick="toggleVideoMore(event)" title="Más opciones del vídeo" aria-expanded="false" aria-haspopup="true">⋮</button>
                     <div class="more-menu up" id="videoMoreMenu" hidden>
@@ -919,7 +941,13 @@
                     </div>
                   </span>
                   <button type="button" id="vpFsBtn" onclick="vpFullscreen()" title="Pantalla completa">⛶</button>
-                  <button type="button" id="vpMuteBtn" onclick="vpMute()" title="Silenciar">🔊</button>
+                  <span class="vol-wrap">
+                    <button type="button" id="vpVolBtn" onclick="vpVolumeToggle(event)" title="Volumen">🎚</button>
+                    <span class="vol-pop" id="vpVolPop" hidden>
+                      <input type="range" id="vpVolRange" min="0" max="100" step="5" oninput="vpSetVolume(this.value)" title="Volumen" aria-label="Volumen">
+                      <span id="vpVolVal">100%</span>
+                    </span>
+                  </span>
                   <button type="button" id="videoDragHint" onclick="videoReset()" title="Arrastra la imagen para mover la ventana; aquí vuelve a su sitio">⟲</button>
                   <button type="button" onclick="videoClose()" id="videoHideBtn" title="Cerrar el vídeo">✕</button>
                 </div>
@@ -2827,11 +2855,13 @@ function videoReset() {
 }
 
 // arrastrar la ventana por la zona del vídeo (menos botones y controles) y redimensionar por la esquina
+let VIDEO_DRAG_READY = false;
 function videoDragSetup() {
+  if (VIDEO_DRAG_READY) return;  // una sola vez: los listeners no se duplican
+  VIDEO_DRAG_READY = true;
   const box = document.getElementById('videoBox');
   const head = document.getElementById('videoStage');
   const grip = document.getElementById('videoGrip');
-  let raf = 0, pending = null;
 
   const startDrag = (e, mode) => {
     if (e.button !== undefined && e.button !== 0) return;
@@ -2842,33 +2872,26 @@ function videoDragSetup() {
     const sx = e.clientX, sy = e.clientY;
     const start = {left: r.left, top: r.top, w: r.width, h: r.height};
     box.classList.add('dragging');
-    const move = (ev) => {
-      pending = ev;
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
-        const ev2 = pending; if (!ev2) return;
-        const dx = ev2.clientX - sx, dy = ev2.clientY - sy;
-        const vw = window.innerWidth, vh = window.innerHeight;
-        if (mode === 'drag') {
-          const minTop = typeof movableMinTop === 'function' ? movableMinTop() : 0;
-          const left = Math.min(Math.max(start.left + dx, 0), vw - 80);
-          const top = Math.min(Math.max(start.top + dy, minTop), vh - 40);
-          box.style.left = left + 'px';
-          box.style.top = top + 'px';
-        } else {
-          const w = Math.min(Math.max(start.w + dx, 360), vw - start.left - 4);
-          const h = Math.min(Math.max(start.h + dy, 220), vh - start.top - 4);
-          box.style.width = w + 'px';
-          box.style.height = h + 'px';
-        }
-      });
+    // sin requestAnimationFrame: cada movimiento se aplica en el momento y el
+    // último nunca se pierde (el navegador puede saltarse el frame pendiente)
+    const apply = (cx, cy) => {
+      const dx = cx - sx, dy = cy - sy;
+      const vw = window.innerWidth, vh = window.innerHeight;
+      if (mode === 'drag') {
+        const minTop = typeof movableMinTop === 'function' ? movableMinTop() : 0;
+        box.style.left = Math.min(Math.max(start.left + dx, 0), vw - 80) + 'px';
+        box.style.top = Math.min(Math.max(start.top + dy, minTop), vh - 40) + 'px';
+      } else {
+        box.style.width = Math.min(Math.max(start.w + dx, 360), vw - start.left - 4) + 'px';
+        box.style.height = Math.min(Math.max(start.h + dy, 220), vh - start.top - 4) + 'px';
+      }
     };
-    const up = () => {
+    const move = (ev) => apply(ev.clientX, ev.clientY);
+    const up = (ev) => {
       document.removeEventListener('pointermove', move);
       document.removeEventListener('pointerup', up);
       document.removeEventListener('pointercancel', up);
-      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      if (ev && ev.clientX !== undefined) apply(ev.clientX, ev.clientY);  // el último punto cuenta
       box.classList.remove('dragging');
       videoSaveWin({
         left: parseInt(box.style.left, 10), top: parseInt(box.style.top, 10),
@@ -2938,6 +2961,10 @@ async function loadVideo(room) {
   const v = document.getElementById('lessonVideo');
   const items = document.getElementById('videoItems');
   if (!room) return;
+  // el panel se puede mover y redimensionar aunque el curso aún no haya pintado
+  // (renderCourse puede salir antes): el setup es idempotente
+  videoDragSetup();
+  videoApplyWin();
   S.videoRoom = room.id;
   // al cambiar de sala el vídeo anterior ya no vale: su posición tampoco
   if (v._videoRoom && v._videoRoom !== room.id) v._seek = 0;
@@ -3130,8 +3157,11 @@ function consultarVideo() {
   S.videoPendiente = videoContexto();
   const box = document.getElementById('chatBox');
   if (box) {
-    box.classList.remove('hidden');
-    try { winStore().setItem(viewKey('chat'), '1'); } catch (e) {}
+    // el chat puede estar oculto (hidden) o plegado (gone): se abren las dos cosas
+    box.classList.remove('hidden', 'gone');
+    try { winStore().setItem(viewKey('chat'), '1'); winStore().setItem(foldKey('chatBox'), '0'); } catch (e) {}
+    applyView();
+    syncFoldButtons();
     bringPanelFront('chat');
   }
   addMsg('assistant', `🤖 Esperando tu pregunta sobre el vídeo «${titulo}». Pregúntame lo que quieras de él y de la tarea.`);
@@ -3470,16 +3500,34 @@ function vpToggle() {
   if (v.paused) v.play().catch(() => {}); else v.pause();
 }
 
-function vpMute() {
+function vpVolumeToggle(ev) {
+  // 🔊 del panel = volumen: abre el deslizador (no hay botón de silencio)
+  if (ev) ev.stopPropagation();
+  const pop = document.getElementById('vpVolPop');
+  pop.hidden = !pop.hidden;
+  if (!pop.hidden) {
+    const v = document.getElementById('lessonVideo');
+    document.getElementById('vpVolRange').value = Math.round((v.muted ? 0 : v.volume) * 100);
+  }
+}
+
+function vpSetVolume(val) {
   const v = document.getElementById('lessonVideo');
-  v.muted = !v.muted;
+  const n = Math.max(0, Math.min(100, Number(val) || 0));
+  v.muted = false;
+  v.volume = n / 100;
   syncPlayerBar();
 }
+
+document.addEventListener('click', (e) => {
+  const pop = document.getElementById('vpVolPop');
+  if (pop && !pop.hidden && !(e.target.closest && e.target.closest('.vol-wrap'))) pop.hidden = true;
+});
 
 function syncPlayerBar() {
   const v = document.getElementById('lessonVideo');
   const play = document.getElementById('vpPlayBtn');
-  const mute = document.getElementById('vpMuteBtn');
+  const vol = document.getElementById('vpVolBtn');
   if (play) {
     const paused = v.paused;
     play.textContent = paused ? '▶' : '❚❚';
@@ -3487,7 +3535,17 @@ function syncPlayerBar() {
     // el icono de pausa se dibuja más alto que el de play: se reduce para que midan igual
     play.classList.toggle('is-pause', !paused);
   }
-  if (mute) { mute.textContent = v.muted || v.volume === 0 ? '🔇' : '🔊'; mute.title = v.muted ? 'Quitar el silencio' : 'Silenciar'; }
+  const nivel = Math.round((v.muted ? 0 : v.volume) * 100);
+  if (vol) {
+    vol.textContent = nivel === 0 ? '🔇' : '🎚';
+    vol.title = 'Volumen: ' + nivel + '%';
+  }
+  const range = document.getElementById('vpVolRange');
+  if (range && document.activeElement !== range) {
+    range.value = nivel;
+    const val = document.getElementById('vpVolVal');
+    if (val) val.textContent = nivel + '%';
+  }
   // al reproducir se esconden los botones; al parar vuelven
   const box = document.getElementById('videoBox');
   if (box) box.classList.toggle('playing', !v.paused);
