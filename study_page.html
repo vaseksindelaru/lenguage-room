@@ -55,15 +55,18 @@
   html, body { margin:0; background:var(--bg); color:var(--txt);
     font:14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .wrap { max-width: 1240px; margin: 0 auto; padding: 12px 20px 40px; }
-  header.top { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+  header.top { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:14px; }
   .ui-lang { background:#0d1018; color:#cbd5e6; border:1px solid #2a2a4a; border-radius:8px;
              padding:4px 8px; font-size:.8rem; cursor:pointer; }
   header.top h1 { margin:0 0 4px; font-size:1.35rem; }
   header.top p { margin:0 0 16px; color:var(--dim); }
   .new-room { display:inline-flex; align-items:center; gap:7px; background:transparent; color:var(--txt);
               text-decoration:none; border:1px solid var(--line); border-radius:999px; padding:7px 15px;
-              margin-right:84px;  /* deja libre la esquina: el botón de menú de la barra no lo tapa */
-              font-weight:600; font-size:.85rem; white-space:nowrap; transition:border-color .15s, background .15s; }
+              font: inherit; font-weight:600; font-size:.85rem; white-space:nowrap; cursor:pointer;
+              transition:border-color .15s, background .15s; }
+  /* los botones del inicio (Crear sala · ☰ Menú) van juntos, al borde derecho
+     del contenido: el mismo que tiene 🎓 Cage Classrooms a la izquierda */
+  .home-actions { display:flex; align-items:center; gap:8px; }
   .new-room .spark { color:var(--blue); font-size:.95rem; line-height:1; }
   .new-room:hover { border-color:var(--blue); background:rgba(88,101,242,.12); }
   /* inicio: tarjetas de salas */
@@ -711,7 +714,14 @@
   .cm-s-default .CodeMirror-activeline-background { background:rgba(88,101,242,.08); }
 </style>
 </head>
-<body data-nav-inicio-oculto>
+<body>
+<script>
+  // La jaula abre con el dashboard plegado (su menú va arriba y basta); el inicio de
+  // las salas, no. nav.js lee la marca al cargar.
+  if (/[?&]room=/.test(location.search) && !/[?&]home=1/.test(location.search)) {
+    document.body.setAttribute('data-nav-inicio-oculto', '');
+  }
+</script>
 <div id="top-nav" data-active="study"></div>
 <div class="wrap">
 
@@ -719,7 +729,10 @@
   <div id="homeView">
     <header class="top">
       <h1>🎓 Cage Classrooms</h1>
-      <a class="new-room" href="/studying-room/new"><span class="spark">✨</span> <span data-i18n="study.createRoom">Crear sala</span></a>
+      <div class="home-actions">
+        <a class="new-room" href="/studying-room/new"><span class="spark">✨</span> <span data-i18n="study.createRoom">Crear sala</span></a>
+        <button class="new-room" type="button" onclick="navMenuClick()" title="Menú del dashboard · mostrar la barra de navegación">☰ Menú</button>
+      </div>
     </header>
     <div class="rooms-grid" id="roomsGrid"></div>
     <p class="home-hint">Cada sala es una <b>especialidad</b>: puede combinar varias ramas de aprendizaje
@@ -1802,9 +1815,16 @@ async function openSearchLesson(id) {
 // ☰ Menú del dashboard: al abrirlo se pliega el menú de la jaula (migas, selector y
 // buscador) y el dashboard queda por encima de todo; al ocultarlo (👁) la fila vuelve.
 function navMenuClick() {
+  const inicio = document.getElementById('homeView');
+  const enInicio = inicio && !inicio.classList.contains('hidden');
+  const oculta = document.body.classList.contains('krk9-nav-hidden');
+  // En el inicio el botón solo abre el dashboard (nunca lo cierra).
+  if (enInicio) {
+    if (oculta) document.getElementById('krk9-nav-show').click();
+    return;
+  }
   const fila = document.querySelector('.crumb-row');
   const herramientas = document.getElementById('viewTools');
-  const oculta = document.body.classList.contains('krk9-nav-hidden');
   if (fila) fila.classList.toggle('hidden', oculta);
   if (oculta && herramientas) herramientas.classList.remove('shown');
   document.getElementById(oculta ? 'krk9-nav-show' : 'krk9-nav-hide').click();
