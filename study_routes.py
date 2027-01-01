@@ -4445,6 +4445,15 @@ async def study_design_handler(request):
         " POST /api/study/rooms/{id}/lesson {title, levels}; GET .../lesson da el mapa y el nivel\n"
         " abierto; POST .../lesson/attempt {output} es un intento; el terminal de la sala también\n"
         " cuenta como intento. Solo el nivel abierto entra en el contexto del asistente.\n"
+        "- Vídeos de una lección (metodología obligatoria al crear un curso): cada nivel puede"
+        " llevar vídeos (titulo, url). 1) Todo vídeo se archiva en pcB (pc2,"
+        " ~/.english-bot/study_videos) ANTES de dar la lección por buena: la app lo hace con"
+        " POST .../lesson/videos {nivel, yid, accion: 'bajar-a-pcb'} y el estado pasa de"
+        " 'bajando' a vacío; no cierres un nivel con vídeos 'solo en YouTube'. 2) En la app los"
+        " enlaces NO apuntan directamente a YouTube: abren el fichero de pcB"
+        " (/api/study/video/<fichero>.mp4); el ÚNICO enlace a YouTube es el botón YT del menú"
+        " del vídeo. 3) Si diseñas un nivel con vídeos nuevos, dilo en el guion y deja la"
+        " descarga a pcB pedida.\n"
         "- Nota ligera por tarea: al registrar la salida real de una tarea del terminal se le pone\n"
         " una nota corta (5 corrió limpio y sin TODO, 4 corrió con TODO pendientes, 2 falló) en\n"
         " su evento 'run' (light: {score, verdict}); la tarjeta completa es la ```evalua``` de la\n"
@@ -4485,6 +4494,19 @@ async def study_design_handler(request):
                   + _ecosystem_map() + "\n\n" + system)
     if constitution:
         system += "\n\n--- Documento fundacional de esta sala (CONSTITUCION.md) ---\n" + constitution
+    if room and not global_arch:
+        # la lección que ya existe viaja con el prompt: al diseñar la siguiente, el
+        # arquitecto la tiene a mano (continuidad, no repetición)
+        leccion = room.get("lesson") or {}
+        niveles = leccion.get("levels") or []
+        if niveles:
+            mapa = "\n".join(
+                f"- nivel {x.get('n')}: {x.get('titulo') or ''} · {str(x.get('tarea') or '')[:100]}"
+                for x in niveles)
+            system += ("\n\n--- Lección actual de esta sala (la tienes a mano) ---\n"
+                       f"{leccion.get('title') or ''}\n{mapa}\n"
+                       "Al diseñar la lección SIGUIENTE continúa este hilo: no repitas lo ya "
+                       "resuelto, enlaza con lo aprendido y di en qué cambia.")
     turns = [{"role": "system", "content": system}]
     for h in history[-8:]:
         role = "assistant" if h.get("role") == "assistant" else "user"
@@ -4655,6 +4677,17 @@ def _pcb_video_names() -> List[str]:
         return []
 
 
+def _video_file_for(names, yid: str):
+    """El fichero de un vídeo por su id: prefiere <id>.mp4 y descarta fragmentos (.f399)."""
+    if not yid:
+        return None
+    cands = [n for n in names if yid in n]
+    if not cands:
+        return None
+    exact = next((n for n in cands if re.fullmatch(re.escape(yid) + r"\.[A-Za-z0-9]+", n)), None)
+    return exact or next((n for n in cands if ".f" not in n), cands[0])
+
+
 def _pcb_download(yid: str) -> None:
     """Baja un vídeo de YouTube a pcB (hilo aparte: puede tardar minutos)."""
     _VIDEO_BG[yid] = "bajando"
@@ -4685,8 +4718,8 @@ async def study_lesson_videos_handler(request):
     for v in (lv or {}).get("videos") or []:
         yid = _video_yid(v.get("url"))
         out.append({"titulo": v.get("titulo") or v.get("url"), "url": v.get("url"), "yid": yid,
-                    "local": next((n for n in locales if yid and yid in n), None),
-                    "pcb": next((n for n in nombres_pcb if yid and yid in n), None),
+                    "local": _video_file_for(locales, yid),
+                    "pcb": _video_file_for(nombres_pcb, yid),
                     "estado": _VIDEO_BG.get(yid, "")})
     return web.json_response({"ok": True, "nivel": nivel, "videos": out})
 
@@ -4706,7 +4739,7 @@ async def study_lesson_videos_action_handler(request):
         return web.json_response({"ok": False, "error": "yid inválido"}, status=400)
     loop = asyncio.get_running_loop()
     nombres = await loop.run_in_executor(None, _pcb_video_names)
-    en_pcb = next((n for n in nombres if yid in n), None)
+    en_pcb = _video_file_for(nombres, yid)
     if accion == "bajar-a-pcb":
         if en_pcb:
             return web.json_response({"ok": True, "estado": "ya está en pcB", "nombre": en_pcb})

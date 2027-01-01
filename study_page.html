@@ -894,7 +894,7 @@
                 </div>
                 <div class="vp-group right">
                   <button type="button" id="videoYTBtn" onclick="verEnYoutube()" title="Ver este vídeo en YouTube">YT</button>
-                  <button type="button" id="videoAskBtn" onclick="consultarVideo()" title="Consultar con el asistente sobre este vídeo y la tarea">🎓</button>
+                  <button type="button" id="videoAskBtn" onclick="consultarVideo()" title="Preguntar al asistente sobre este vídeo y la tarea">🤖</button>
                   <span class="more-wrap">
                     <button type="button" id="videoMoreBtn" onclick="toggleVideoMore(event)" title="Más opciones del vídeo" aria-expanded="false" aria-haspopup="true">⋮</button>
                     <div class="more-menu up" id="videoMoreMenu" hidden>
@@ -1895,7 +1895,13 @@ function renderViewTools(room) {
     const btn = `<button id="vt-${p.key}" data-key="${p.key}" onclick="${accion}" aria-expanded="${on}"
       title="${ttl}">
       ${p.icon} ${p.label}<span class="caret">${p.key === 'page' ? '⌄' : (on ? '⌃' : '⌄')}</span></button>`;
-    if (p.key !== 'page') return btn;
+    if (p.key !== 'page' && p.key !== 'video') return btn;
+    // Video: al acercar el cursor se despliega igual que Websites, con la lista
+    // de vídeos de la sala y la lección (el panel se sigue abriendo con el clic).
+    if (p.key === 'video') return `<span class="vt-fan-wrap" onmouseenter="cargarFanVideo(); ajustarAbanico(this)">${btn}
+      <span class="vt-fan"><span class="vt-fan-inner" id="vtFanVideo">
+        <div class="fan-head">acerca el cursor para ver los vídeos</div>
+      </span></span></span>`;
     // Websites: al acercar el cursor se despliega el abanico de páginas; la guía
     // de lectura se abre aquí dentro y los cursos CTF en el navegador del escritorio.
     return `<span class="vt-fan-wrap" onmouseenter="cargarWebsites(); ajustarAbanico(this)">${btn}
@@ -1923,6 +1929,8 @@ function renderViewTools(room) {
   // Precarga la lista de páginas: así el abanico no cambia de tamaño justo
   // cuando el cursor ya está encima de una opción.
   cargarWebsites();
+  // ídem el abanico de vídeo: la lista tarda (los títulos salen del disco de pcB)
+  if (S.room) cargarFanVideo();
 }
 
 // El abanico de Websites se abre con intención de hover (clase propia + 250 ms
@@ -2162,7 +2170,12 @@ function syncRoomActions() {
 }
 
 function toggleView(key) {
-  const on = !viewState(key);
+  // se decide por lo que se VE, no por lo guardado: si el estado guardado y el
+  // panel real no coinciden (p. ej. tras recargar), el primer clic no hacía nada
+  const box = document.getElementById(key + 'Box');
+  // 'hidden' (paneles) o 'hide-box' (curso/progreso): cerrado de verdad
+  const cerradoAhora = box ? (box.classList.contains('hidden') || box.classList.contains('hide-box')) : !viewState(key);
+  const on = cerradoAhora;
   winStore().setItem(viewKey(key), on ? '1' : '0');
   // Terminal: abierto enseña SOLO el terminal (se repliega la tarjeta de contenido);
   // cerrado, la tarjeta vuelve a su sitio.
@@ -2886,10 +2899,21 @@ async function renderLessonVideos(de, nivel) {
   const boton = v => v.local ? '' :
     `<button type="button" class="vdel vget" data-yid="${esc(v.yid)}" data-pcb="${v.pcb ? 1 : 0}"
        title="${v.pcb ? 'Traer de pcB a esta máquina' : 'Descargar a pcB'}">${v.pcb ? '⇩' : '⤓'}</button>`;
+  // el título va al fichero de pcB (se reproduce aquí); YouTube queda como enlace aparte
+  const fila = v => {
+    const nombre = v.local || v.pcb;
+    const href = nombre ? '/api/study/video/' + encodeURIComponent(nombre) : v.url;
+    const clic = v.local ? ` onclick="event.preventDefault(); fanVideoPlay('${esc(nombre)}')"`
+      : v.pcb ? ` onclick="event.preventDefault(); traerYVer(null, '${esc(de)}', '${esc(nivel)}', '${esc(v.yid || '')}', '${esc(v.url)}')"`
+      : ' target="_blank" rel="noopener"';
+    const yt = nombre ? ` <a class="vyt" style="font-size:.7rem;color:var(--dim);margin-left:.3rem"
+        href="${esc(v.url)}" target="_blank" rel="noopener">ver en youtube</a>` : '';
+    return `<div class="vrow"><a class="vitem vlink" href="${esc(href)}"${clic} title="${esc(v.url)}">▶ ${esc(v.titulo)}<small>${estado(v)}${v.estado ? ' · ' + esc(v.estado) : ''}</small></a>${yt}${boton(v)}</div>`;
+  };
   const enSitio = vids.filter(v => v.local || v.pcb).length;
   items.insertAdjacentHTML('beforeend',
     `<div class="vgroup"><button type="button" class="vgroup-head" onclick="toggleVideoGroup(this)" aria-expanded="false">📚 lección ${esc(nivel)} · ${vids.length} vídeos${enSitio ? ' · ' + enSitio + ' en pcB' : ''} <span class="vcaret">⌄</span></button><div class="vgroup-body">` +
-    vids.map(v => `<div class="vrow"><a class="vitem vlink" href="${esc(v.url)}" target="_blank" rel="noopener" title="${esc(v.url)}">▶ ${esc(v.titulo)}<small>${estado(v)}${v.estado ? ' · ' + esc(v.estado) : ''}</small></a>${boton(v)}</div>`).join('') +
+    vids.map(fila).join('') +
     `</div></div>`);
   items.querySelectorAll('.vget').forEach(b => b.addEventListener('click', async (e) => {
     e.stopPropagation();
@@ -2956,6 +2980,9 @@ async function loadVideo(room) {
     try { t = t || sessionStorage.getItem('krk9_tarea') || ''; } catch (e) {}
     if (!t && S.sharedTask) t = S.sharedTask.de + ':' + S.sharedTask.nivel;
     if (!t && S.tareaLesson) t = S.tareaLesson.de + ':' + S.tareaLesson.n;
+    // sin tarea abierta: el grupo enseña la lección de la sala en su primer nivel,
+    // que es de donde salen los vídeos del curso (antes el abanico salía vacío)
+    if (!t && S.room && S.room.id) t = S.room.id + ':1';
     if (t) {
       const [de, nivel] = t.split(':');
       await renderLessonVideos(de, nivel);
@@ -3067,8 +3094,8 @@ function videoLeccionInfo(nombre) {
   return ((S.leccionVideos || []).find(x => x.yid === yid)) || null;
 }
 
-function consultaVideoTexto() {
-  // mensaje para el asistente: la tarea abierta, el vídeo, el minuto y lo que se está diciendo
+function videoContexto() {
+  // el vídeo que suena ahora, con la tarea abierta: viaja con la próxima pregunta
   const v = document.getElementById('lessonVideo');
   const nombre = decodeURIComponent((v.getAttribute('src') || '').split('/').pop() || '');
   const t = v.currentTime || 0;
@@ -3083,16 +3110,33 @@ function consultaVideoTexto() {
   const tarea = S.tareaActual ? `la tarea ${S.tareaActual.n}${S.tareaActual.titulo ? ' («' + S.tareaActual.titulo + '»)' : ''}` : 'la tarea abierta';
   return `Estoy en ${tarea} y estoy viendo el vídeo «${titulo}»${info ? ' (' + info.url + ')' : ''} por el minuto ${mm}:${ss}.\n` +
     (cue ? `Lo que suena ahora: «${cue.text}»\n` : '') +
-    (cerca ? `Lo dicho cerca de este punto: «${cerca.slice(0, 700)}»\n` : '') +
+    (cerca ? `Lo dicho cerca de este punto: «${cerca.slice(0, 700)}»\n` : '');
+}
+
+function consultaVideoTexto() {
+  // mensaje para el asistente: la tarea abierta, el vídeo, el minuto y lo que se está diciendo
+  return videoContexto() +
     `Ayúdame a conectar el vídeo con la tarea: qué parte del vídeo es la importante para resolverla, ` +
     `qué puedo ir mirando mientras lo veo y cómo se aplica lo que explica a lo que tengo que hacer.`;
 }
 
 function consultarVideo() {
+  // 🤖 del vídeo: abre el chat de la sala y avisa que espera la pregunta sobre ESTE vídeo;
+  // el contexto (vídeo, minuto, subtítulo, tarea) viaja con la próxima pregunta.
+  const v = document.getElementById('lessonVideo');
+  const nombre = decodeURIComponent((v.getAttribute('src') || '').split('/').pop() || '');
+  const info = videoLeccionInfo(nombre);
+  const titulo = info ? info.titulo : videoLabel(nombre);
+  S.videoPendiente = videoContexto();
+  const box = document.getElementById('chatBox');
+  if (box) {
+    box.classList.remove('hidden');
+    try { winStore().setItem(viewKey('chat'), '1'); } catch (e) {}
+    bringPanelFront('chat');
+  }
+  addMsg('assistant', `🤖 Esperando tu pregunta sobre el vídeo «${titulo}». Pregúntame lo que quieras de él y de la tarea.`);
   const ta = document.getElementById('chatInput');
-  ta.value = consultaVideoTexto();
-  ta.dispatchEvent(new Event('input'));
-  sendChat();
+  if (ta) ta.focus();
 }
 
 function videoYTUrl() {
@@ -3729,6 +3773,62 @@ async function traerYVer(ev, de, nivel, yid, url) {
   if (url) window.open(url, '_blank', 'noopener');  // si aún no está en pcB, al menos YouTube
 }
 
+// Abanico del botón Video (al pasar el cursor, igual que Websites): los vídeos de
+// esta sala y los de la lección de la tarea. Se rellena una vez por render.
+async function cargarFanVideo() {
+  const box = document.getElementById('vtFanVideo');
+  if (!box || box.dataset.cargado === '1' || box.dataset.cargando === '1') return;
+  box.dataset.cargando = '1';
+  const partes = [];
+  try {
+    if (S.room && S.room.id) {
+      const j = await (await fetch('/api/study/rooms/' + encodeURIComponent(S.room.id) + '/videos')).json();
+      const lista = (j && j.videos) || [];
+      if (lista.length) {
+        partes.push('<div class="fan-head">Esta sala</div>');
+        lista.forEach(x => partes.push(`<button type="button" onclick="fanVideoPlay('${esc(x.name)}')">▶ ${esc(videoLabel(x.name))}</button>`));
+      }
+    }
+    let t = '';
+    try { t = sessionStorage.getItem('krk9_tarea') || ''; } catch (e) {}
+    if (!t && S.sharedTask) t = S.sharedTask.de + ':' + S.sharedTask.nivel;
+    if (!t && S.tareaLesson) t = S.tareaLesson.de + ':' + S.tareaLesson.n;
+    if (!t && S.room && S.room.id) t = S.room.id + ':1';
+    if (t) {
+      const [de, nivel] = t.split(':');
+      const jl = await (await fetch(`/api/study/rooms/${encodeURIComponent(de)}/lesson/videos?nivel=${encodeURIComponent(nivel)}`)).json();
+      const vids = (jl && jl.videos) || [];
+      if (vids.length) {
+        if (partes.length) partes.push('<span class="fan-sep"></span>');
+        partes.push(`<div class="fan-head">📚 lección ${esc(nivel)} · vídeos de la tarea</div>`);
+        vids.forEach(v => {
+          const nombre = v.local || v.pcb || '';
+          const clic = nombre
+            ? `fanVideoPlay('${esc(nombre)}')`
+            : `traerYVer(null, '${esc(de)}', '${esc(nivel)}', '${esc(v.yid || '')}', '${esc(v.url)}')`;
+          const yt = v.url ? ` <a style="font-size:.75rem;color:var(--dim)" href="${esc(v.url)}" target="_blank" rel="noopener">ver en youtube</a>` : '';
+          partes.push(`<button type="button" onclick="${clic}">▶ ${esc(v.titulo || v.yid || '')} <span style="color:var(--dim)">${nombre ? '· en pcB' : (v.estado ? '· ' + esc(v.estado) : '')}</span></button>${yt}`);
+        });
+      }
+    }
+  } catch (e) {}
+  box.innerHTML = partes.length ? partes.join('') : '<div class="fan-head">sin vídeos todavía</div>';
+  box.dataset.cargado = '1';
+  box.dataset.cargando = '0';
+}
+
+// Elegir un vídeo de la sala en el abanico: abre el panel si hace falta y lo reproduce.
+async function fanVideoPlay(name) {
+  const v = document.getElementById('videoBox');
+  if (v.classList.contains('hidden')) {
+    v.classList.remove('hidden');
+    winStore().setItem(viewKey('video'), '1');
+    bringPanelFront('video');
+  }
+  await loadVideo(S.room);
+  videoPlay(name);
+}
+
 async function abrirTarea(t) {
   if (!t) return;
   const partes = t.split(':');
@@ -3759,20 +3859,28 @@ async function abrirTarea(t) {
     }
     if (lv.pista) html += pistaHtml(lv.pista);
     if ((lv.videos || []).length) {
+      // dónde está cada vídeo (en pcB o aquí) para enlazar al fichero, no a YouTube
+      let info = [];
+      try {
+        const rv = await fetch(`/api/study/rooms/${encodeURIComponent(de)}/lesson/videos?nivel=${encodeURIComponent(lv.n)}`);
+        info = ((await rv.json()) || {}).videos || [];
+      } catch (e) {}
       html += `<p><b>Vídeos:</b> <small>(se abren desde pcB)</small></p><ul>` + lv.videos.map(v => {
         const yid = (u => { try { return new URL(u).searchParams.get('v') || ''; } catch (e) { return ''; } })(v.url);
-        return `<li><a href="${esc(v.url)}" onclick="traerYVer(event, '${esc(de)}', '${esc(lv.n)}', '${esc(yid)}', '${esc(v.url)}')">▶ ${esc(v.titulo || v.url)}</a></li>`;
+        const i = info.find(x => (yid && x.yid === yid) || x.url === v.url) || {};
+        const nombre = i.local || i.pcb;
+        const href = nombre ? '/api/study/video/' + encodeURIComponent(nombre) : v.url;
+        const yt = href !== v.url ? ` <a style="font-size:.75rem;color:var(--dim)" href="${esc(v.url)}" target="_blank" rel="noopener">ver en youtube</a>` : '';
+        return `<li><a href="${esc(href)}" onclick="traerYVer(event, '${esc(de)}', '${esc(lv.n)}', '${esc(yid)}', '${esc(v.url)}')">▶ ${esc(v.titulo || v.url)}</a>${yt}</li>`;
       }).join('') + `</ul>`;
       // junto con la recomendación: lo que no esté en pcB ni aquí se archiva solo en pcB
-      fetch(`/api/study/rooms/${encodeURIComponent(de)}/lesson/videos?nivel=${encodeURIComponent(lv.n)}`)
-        .then(r => r.json())
-        .then(j => ((j || {}).videos || []).forEach(v => {
-          if (!v.local && !v.pcb) {
-            fetch(`/api/study/rooms/${encodeURIComponent(de)}/lesson/videos`, {method: 'POST',
-              headers: {'Content-Type': 'application/json'},
-              body: JSON.stringify({nivel: lv.n, yid: v.yid, accion: 'bajar-a-pcb'})}).catch(() => {});
-          }
-        })).catch(() => {});
+      info.forEach(v => {
+        if (!v.local && !v.pcb) {
+          fetch(`/api/study/rooms/${encodeURIComponent(de)}/lesson/videos`, {method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({nivel: lv.n, yid: v.yid, accion: 'bajar-a-pcb'})}).catch(() => {});
+        }
+      });
     }
     document.getElementById('tpBody').innerHTML = html;
     // de aquí se acuerda de dónde vino: al correr código, el intento cuenta allí también
@@ -4869,6 +4977,9 @@ async function sendChat(ev, opts) {
   const input = document.getElementById('chatInput');
   const text = input.value.trim();
   if (!text) return;
+  // si antes se pulsó 🤖 en el vídeo, su contexto (vídeo, minuto, subtítulo, tarea) viaja delante
+  const conVideo = S.videoPendiente ? S.videoPendiente + '\nMi pregunta: ' + text : text;
+  S.videoPendiente = '';
   const practice = (opts && opts.practice) || '';
   const fromMic = MIC_LAST;
   MIC_LAST = false;
@@ -4885,7 +4996,7 @@ async function sendChat(ev, opts) {
   const b = S.room.branches[S.branch] || {};
   try {
     const r = await fetch('/api/study/chat', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({message:text,
+      body: JSON.stringify({message: conVideo,
         chat_id: chat ? chat.id : '',
         repeat: fromMic,
         practice,
