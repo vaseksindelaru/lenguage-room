@@ -77,10 +77,7 @@
   .room-card-top { display:flex; justify-content:space-between; align-items:center; font-size:1.05rem; }
   .room-card .prog { color:var(--dim); font-size:.78rem; }
   .room-name { font-weight:700; margin-top:6px; }
-  .room-spec { color:var(--dim); font-size:.76rem; font-family:ui-monospace, Consolas, monospace; margin-top:3px; }
-  .room-sub { color:var(--txt); font-size:.8rem; opacity:.85; margin-top:2px; }
-  .room-tag { display:inline-block; margin-top:7px; font-size:.7rem; color:var(--dim);
-              border:1px solid var(--line); border-radius:999px; padding:1px 8px; }
+  .room-desc { color:var(--dim); font-size:.78rem; margin-top:3px; }
   .home-hint { color:var(--dim); margin:16px 0; }
   /* vista de sala */
   .crumb { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
@@ -735,8 +732,6 @@
       </div>
     </header>
     <div class="rooms-grid" id="roomsGrid"></div>
-    <p class="home-hint">Cada sala es una <b>especialidad</b>: puede combinar varias ramas de aprendizaje
-      (el libro, Python, material propio, un terminal libre) en un mismo sitio.</p>
   </div>
 
   <!-- SALA: una especialidad con sus ramas -->
@@ -1486,12 +1481,12 @@ function renderHome() {
   const grid = document.getElementById('roomsGrid');
   grid.innerHTML = S.rooms.map(r => {
     const icons = r.icon || '🎓';
+    // misma identidad que la cabecera de la jaula: 🎓 3/ lara's cage .ar49
+    const num = r.num ? `${esc(String(r.num))}/ ` : '';
+    const parent = r.parent ? ` <span class="cage-parent">.${esc(r.parent)}</span>` : '';
     return `<a class="room-card" href="${roomUrl(r.id)}">
-      <div class="room-card-top"><span>${icons}</span></div>
-      <div class="room-name">${esc(r.name)}</div>
-      ${r.subtitle ? `<div class="room-sub">${esc(r.subtitle)}</div>` : ''}
-      <div class="room-spec">${esc(r.specialty || '')}</div>
-      ${r.builtin ? '<span class="room-tag">básica</span>' : ''}
+      <div class="room-name">${icons} ${num}${esc(r.name)}${parent}</div>
+      <div class="room-desc">${esc(r.subtitle || '')}${r.specialty ? ' · ' + esc(r.specialty) : ''}</div>
     </a>`;
   }).join('') || '<p class="muted">Aún no hay salas. Crea la primera con «✨ Crear sala».</p>';
 }

@@ -549,6 +549,9 @@ def _normalize_room(room: Dict[str, Any]) -> Dict[str, Any]:
         sec = r.get("section") if r.get("section") in BRANCH_KINDS else "cg"
         r["branches"] = [_branch(sec, r.get("name", ""), r.get("chapter", ""), r.get("material", ""))]
     r["specialty"] = r.get("specialty") or _specialty(r["branches"])
+    # descripción de la tarjeta: las jaulas normales son «basic», la compartida «shared»
+    if not r.get("subtitle"):
+        r["subtitle"] = "shared" if r.get("type") == "mixed-cage" else "basic"
     r.update(_cage_tag(r))  # num y parent para la fila de migas («3/ lara's cage .ar49»)
     return r
 
@@ -4174,6 +4177,7 @@ async def study_data_handler(request):
         kinds = [b.get("kind", "cg") for b in r["branches"]]
         rooms.append({"id": r["id"], "name": r["name"], "specialty": r["specialty"],
                       "subtitle": r.get("subtitle", ""), "icon": r.get("icon", ""),
+                      "num": r.get("num"), "parent": r.get("parent"),
                       "kinds": kinds, "builtin": bool(r.get("builtin")),
                       "steps": len(r.get("steps") or []), "done": len(r.get("done") or []),
                       "chats": len(r.get("chats") or []),
@@ -4192,7 +4196,7 @@ async def study_room_handler(request):
     room = next((r for r in _all_rooms() if r["id"] == request.match_info["room_id"]), None)
     if room is None:
         return web.json_response({"ok": False, "error": "Sala no encontrada"}, status=404)
-    room = _session_room(room)   # las fijas, con lo guardado (charlas, prompt…)
+    room = _normalize_room(_session_room(room))   # las fijas, con lo guardado (charlas, prompt…)
     return web.json_response({"ok": True, "room": room})
 
 
