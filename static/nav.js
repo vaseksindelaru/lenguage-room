@@ -450,6 +450,25 @@
         window.krk9RefreshBell = refreshBell;   // otras páginas (Messages) apagan la campanita al marcar leído
         showBtn.addEventListener('click', () => applyHidden(false));
 
+        // La esquina del dashboard flota sobre la primera fila del contenido: la fila
+        // de migas (con su buscador) reserva su ancho para que nada quede debajo.
+        const marcarEsquina = () => {
+            const ids = ['krk9-bell', 'krk9-lang-btn', 'krk9-radio-mute', 'krk9-nav-hide', 'krk9-nav-show'];
+            const xs = ids.map(id => {
+                const e = document.getElementById(id);
+                const r = e && e.getBoundingClientRect();
+                return r && r.width ? r.left : Infinity;
+            });
+            const fila = document.querySelector('.crumb-row');
+            const minX = Math.min(...xs);
+            const reserva = fila && isFinite(minX)
+                ? Math.max(0, Math.round(fila.getBoundingClientRect().right - minX + 10)) : 0;
+            document.documentElement.style.setProperty('--krk9-esquina', reserva + 'px');
+        };
+        marcarEsquina();
+        window.krk9MarcarEsquina = marcarEsquina;  // la sala la vuelve a medir al abrirse
+        window.addEventListener('resize', marcarEsquina);
+
         window.addEventListener('resize', () => {
             const hidden = host.classList.contains('krk9-hidden');
             updateHeightVar(hidden);

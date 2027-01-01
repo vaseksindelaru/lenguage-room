@@ -631,7 +631,15 @@
               color:#a9e3b2; background:#080a10; }
   .term-out.err { color:#ff9c94; }
   .term-out:empty { display:none; }
-  .room-search { padding: 8px 16px 0; }
+  /* migas y buscador en la misma fila: el buscador ocupa el hueco libre y la
+     fila reserva a la derecha el ancho de la esquina del dashboard (--krk9-esquina,
+     que mide nav.js) para que el buscador no quede debajo */
+  .crumb-row { display:flex; align-items:center; gap:10px; flex-wrap:nowrap;
+                padding-right: var(--krk9-esquina, 0px); }
+  .crumb-row #crumb { flex:1 1 auto; min-width:0; overflow:hidden; white-space:nowrap;
+                      display:flex; flex-wrap:nowrap; align-items:center; gap:6px; }
+  .room-search { padding: 0; }
+  .crumb-row .room-search { flex:0 1 340px; min-width:140px; }
   .room-search input { width: 100%; max-width: 520px; padding: 6px 10px; border-radius: 8px;
                        border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; }
   .sr-group { margin: 6px 0 0; font-size: .82rem; max-width: 720px; }
@@ -709,13 +717,15 @@
 
   <!-- SALA: una especialidad con sus ramas -->
   <div id="roomView" class="hidden">
-    <div class="crumb" id="crumb"></div>
-    <div class="room-search hidden" id="roomSearchRow">
-      <input id="roomSearch" type="search" placeholder="🔎 buscar en la sala: lecciones, curso, dudas (varias palabras = todas)"
-             oninput="scheduleSearch()">
-      <div id="roomSearchOut"></div>
-      <div id="searchLessonView" class="lesson-view hidden"></div>
+    <div class="crumb-row">
+      <div class="crumb" id="crumb"></div>
+      <div class="room-search hidden" id="roomSearchRow">
+        <input id="roomSearch" type="search" placeholder="🔎 buscar en la sala: lecciones, curso, dudas (varias palabras = todas)"
+               oninput="scheduleSearch()">
+      </div>
     </div>
+    <div id="roomSearchOut"></div>
+    <div id="searchLessonView" class="lesson-view hidden"></div>
     <div class="view-tools autohide" id="viewTools"></div>
     <!-- barra de avance: independiente del curso, se oculta con «Progreso» -->
     <div class="progress-row" id="courseBarWrap">
@@ -1783,13 +1793,13 @@ function renderCrumb(room) {
     `<a href="/studying-room?home=1${WIN_MODE ? '&win=' + WIN_MODE : ''}${WIN_PERSIST ? '&persist=1' : ''}">← Cage Classrooms</a>
      <span class="sep">/</span>
      <strong>${esc(room.icon || '🎓')} ${esc(room.name)}</strong>
-     <span class="spec">${esc(room.specialty || '')}</span>
-     <span class="krk9-build" style="opacity:.45;font-size:11px;margin-left:8px" title="versión de la página">· pág 31DIC-21:05</span>
      <span class="room-tools">
        <select onchange="if(this.value) location.href=roomUrl(this.value)">
          <option value="">Cambiar de sala…</option>${opts}
        </select>
      </span>`;
+  // la fila de migas ya está visible: que nav.js vuelva a medir la esquina del dashboard
+  if (window.krk9MarcarEsquina) window.krk9MarcarEsquina();
 }
 
 // --- ocultar/abrir cada bloque grande con botones en fila (se recuerda por navegador) ---
