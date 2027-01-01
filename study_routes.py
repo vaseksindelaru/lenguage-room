@@ -78,6 +78,23 @@ LILA_TIMEOUT = int(os.environ.get("KRK9_LILA_TIMEOUT", "240"))
 # modelo de lila1: por defecto subq (el perfil cgalpha ya tiene subq-savant-1.4
 # como predeterminado); KRK9_LILA_MODEL="" lo deja al del perfil
 LILA_MODEL = os.environ.get("KRK9_LILA_MODEL", "subq")
+
+
+def _hermes_profile_model() -> str:
+    """Modelo del perfil de Hermes que atiende a los expertos (AR49, Lila, Jenny).
+
+    Se lee de su config.yaml para poder imprimirlo junto a la consulta; si no se
+    encuentra, se devuelve vacío y la interfaz simplemente no lo muestra.
+    """
+    cfg = pathlib.Path.home() / ".hermes" / "profiles" / LILA_PROFILE / "config.yaml"
+    try:
+        for line in cfg.read_text(errors="ignore").splitlines():
+            m = re.match(r"^\s*model:\s*(\S+)", line)
+            if m:
+                return m.group(1)
+    except OSError:
+        pass
+    return ""
 _lila_locks: Dict[str, threading.Lock] = {}
 _lila_locks_guard = threading.Lock()
 
@@ -227,7 +244,7 @@ def _ecosystem_map() -> str:
         f"jessy's cage [{jenny}] Jessy ↔ Jenny (Python); lara's cage [{ar49}] Lara ↔ AR49 (libro/NAF).\n"
         "- El Operador solo habla con Alice, Jessy y Lara; ellas consultan a las expertas.\n"
         "- Piezas COMPARTIDAS entre jaulas (las posees tú): el bloque de consulta "
-        "(_consult_expert + _consultaBox, contrato {expert, question, answer, sources|lessons}), "
+        "(_consult_expert + _consultaBox, contrato {expert, question, answer, sources|lessons, model, latency_ms}), "
         "la malla de expertos, la apelación de notas, la reunión semanal, el perfil y su "
         "puntuación, los ajustes vivos y la interfaz multilingüe.\n"
         "- Ficheros y estado: la app en ~/discord-english-room (study_routes.py, study_page.html, "
@@ -607,7 +624,10 @@ _SYSTEM = (
     "ayuda, o dice que se rinde («me rindo», «give up», «no sé»), entonces muestra la "
     "tarea resuelta paso a paso, con el código completo y una explicación breve de cada "
     "línea; y anímale a reescribirla él mismo. Nunca des la solución entera a la primera. "
-    "El usuario también practica inglés: responde en inglés simple si te escribe en inglés."
+    "El usuario también practica inglés: si te escribe en inglés, empieza la respuesta "
+    "repitiendo su petición corregida al inglés americano natural y común (una línea, "
+    "«You meant: …»), para que vea cómo debió sonar, y luego responde en inglés simple; "
+    "si te escribe en español, responde en español sin repetir nada."
 )
 
 
@@ -1240,15 +1260,17 @@ async def _consult_expert(name: str, ask: Callable[[str], Dict[str, Any]], messa
     try:
         res = await asyncio.wait_for(asyncio.to_thread(ask, q), timeout=timeout)
     except asyncio.TimeoutError:
-        return {"ok": False, "question": q, "reply": "", "data": {},
-                "error": f"{name} no respondió en {timeout} s"}
+        return {"ok": False, "question": q, "reply": "", "data": {}, "model": _hermes_profile_model(),
+                "latency_ms": None, "error": f"{name} no respondió en {timeout} s"}
     except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "question": q, "reply": "", "data": {}, "error": f"{name}: {exc}"}
+        return {"ok": False, "question": q, "reply": "", "data": {}, "model": _hermes_profile_model(),
+                "latency_ms": None, "error": f"{name}: {exc}"}
     reply = (res.get("reply") or "").strip()
+    meta = {"model": _hermes_profile_model(), "latency_ms": res.get("latency_ms")}
     if not res.get("ok") or not reply:
-        return {"ok": False, "question": q, "reply": "", "data": res,
+        return {"ok": False, "question": q, "reply": "", "data": res, **meta,
                 "error": res.get("error") or f"{name} no respondió"}
-    return {"ok": True, "question": q, "reply": reply, "error": "", "data": res}
+    return {"ok": True, "question": q, "reply": reply, "error": "", "data": res, **meta}
 
 
 # --- Malla de expertos: un experto consulta a otro ---------------------------
@@ -2600,6 +2622,7 @@ async def study_chat_handler(request):
                 + (("\nFuentes que NO se pudieron verificar (no las presentes como ciertas):\n" + malas)
                    if malas else ""))})
             consulta = {"expert": "Lila", "question": c["question"], "answer": c["reply"][:6000],
+                        "model": c.get("model"), "latency_ms": c.get("latency_ms"),
                         "sources": [x["path"] + (f":{x['line']}" if x["line"] else "")
                                     for x in lila_cites["verified"][:5]]}
             _journal_consultation(room, "alice", "/lila", "cgalpha",
@@ -2635,6 +2658,7 @@ async def study_chat_handler(request):
             if c["ok"]:
                 jenny_used = True
                 consulta = {"expert": "Jenny", "question": c["question"], "answer": c["reply"][:6000],
+                            "model": c.get("model"), "latency_ms": c.get("latency_ms"),
                             "lessons": [f"{h['lesson']} min {h['minute']}" for h in hits]}
                 turns.append({"role": "system", "content": (
                     "Respuesta profesional de Jenny (experta de Python; es tu fuente principal y "
@@ -2706,6 +2730,7 @@ async def study_chat_handler(request):
                 if c2["ok"]:
                     ar_reply = _mesh_clean(c2["reply"])
             consulta = {"expert": "AR49", "question": c["question"], "answer": ar_reply[:6000],
+                        "model": c.get("model"), "latency_ms": c.get("latency_ms"),
                         "sources": [], "peers": peers}
             turns.append({"role": "system", "content": (
                 "Respuesta profesional de AR49 (experto del método de transformación; es tu fuente "

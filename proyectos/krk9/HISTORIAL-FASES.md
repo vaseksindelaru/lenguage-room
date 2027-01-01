@@ -229,3 +229,23 @@ a646de9 2026-12-28 feat(cage-classrooms): fase 16 - apelacion de notas
 - Las secciones 1-5 de la constitución de lila1: hay una propuesta escrita en
   `design-session/notes-inbox/propuesta-constitucion-lila1.md`, sin aplicar.
 - Un examen generado desde el cuaderno de errores.
+
+## Fase 52 - la tarea en la jaula, colores y perfil ajustable (2027-01-01)
+
+Commiteado antes de empezar los ajustes: `ff5450e feat(study): la tarea viaja a la jaula destino (panel, comandos y por qué) y el intento cuenta en la Shared cage`.
+
+Lo que queda de esta fase (probado en navegador, SIN commitear):
+
+- Barra de avance en trozos: un segmento por nivel, cada uno con su color (opacidad
+  según estado: bloqueado tenue, abierto a medias, hecho lleno); el mapa usa ese
+  mismo color en cada nivel.
+- El panel de tarea es una ventana más: se mueve, se redimensiona y lleva el marco
+  del color de su nivel; botones ‹ › para ir a la tarea vecina (apagados si el
+  vecino está bloqueado: los bloqueados no se sirven).
+- Numeración de jaulas junto al nombre: (3) lara · (1) alice · (2) jessy.
+- «explique» en el chat: manda al asistente la petición de explicar la tarea
+  abierta con detalle y a tu nivel; el asistente relee su contexto.
+- Al superar el nivel: confeti y vuelta al mapa de la Shared cage.
+- Perfil: el panel deja fijar el nivel a mano (sin materias no se podía) y el
+  bloque del alumno va primero en el contexto, porque los padres LLM solo
+  reciben los primeros 8.000 caracteres.

@@ -150,6 +150,7 @@
   .progress-row { display:flex; align-items:center; gap:10px; margin:0 0 14px; }
   .progress-row .bar { flex:1; height:7px; border-radius:99px; background:var(--panel2); overflow:hidden; }
   .progress-row .bar i { display:block; height:100%; background:var(--green); width:0; }
+  @keyframes confettiFall { to { top: 105%; transform: rotate(720deg); } }
   .content-tools { display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
   .card-head .speak { margin-left:auto; }
   .course-head .bar { flex:1; min-width:120px; height:7px; border-radius:99px; background:var(--panel2); overflow:hidden; }
@@ -754,6 +755,8 @@
     <div class="course hidden" id="tareaPanel">
       <div class="course-head">
         <strong>🎯 <b id="tpTitle"></b> <span class="muted" id="tpCage"></span></strong>
+        <button class="mini-btn" id="tpPrev" onclick="tareaVecina(-1)" title="Tarea anterior">‹</button>
+        <button class="mini-btn" id="tpNext" onclick="tareaVecina(1)" title="Tarea siguiente">›</button>
         <button class="fold" id="tpClose" onclick="cerrarTarea()" title="Cerrar la tarea">×</button>
       </div>
       <div class="course-body" id="tpBody"></div>
@@ -949,6 +952,7 @@
           <span class="ch-title" id="chatTitle" data-i18n="study.assistant">💬 Asistente de estudio</span>
           <span class="ctx" id="chatCtx">Python</span>
           <span class="chat-tools">
+            <button id="chatExplain" type="button" class="mini-btn" title="El asistente explica la tarea abierta a tu nivel (relee su contexto: nivel, por qué, comandos, perfil)" onclick="explicame()">💡 explique</button>
             <button type="button" id="chatNewBtn" title="Nueva conversación" onclick="newChat()">＋</button>
             <button type="button" id="chatListBtn" title="Conversaciones guardadas" onclick="toggleChatList()">☰</button>
             <button type="button" id="chatVoiceBtn" title="Leer también en voz alta cada respuesta" onclick="toggleVoice()">🔊</button>
@@ -962,12 +966,13 @@
         </div>
         <div class="chat-list" id="chatList" hidden></div>
         <div class="chat-log" id="chatLog"></div>
-        <div class="practice-bar" id="practiceBar">
+        <div class="practice-bar hidden" id="practiceBar">
           <button class="btn ghost" id="practiceBtn" type="button" onclick="togglePractice()"
                   data-i18n="study.practice"
                   title="Práctica oral: conversa en el idioma elegido; al parar, te puntúa">🗣 Practicar</button>
           <select id="practiceLang" title="Idioma de la práctica y de la lectura"
                   onchange="winStore().setItem('krk9_practice_lang', this.value)">
+            <option value="es">Español</option>
             <option value="en">English</option>
             <option value="de">Deutsch</option>
           </select>
@@ -3454,6 +3459,21 @@ function renderCourse(room) {
 }
 
 // --- Shared cage: lección de niveles que se desbloquean (sala mixed-cage) ---
+// Un color fijo por nivel: el mismo en la barra de avance, el mapa y el marco
+// del panel de tarea. Y el número de cada jaula, junto a su nombre.
+const LEVEL_COLORS = ['#4fae7a', '#d6a84a', '#5aa9e6', '#c77dff', '#f26d6d', '#7bd88f'];
+const CAGE_NUM = {lara: 3, alice: 1, jessy: 2};
+function levelColor(n) { return LEVEL_COLORS[(Math.max(1, Number(n) || 1) - 1) % LEVEL_COLORS.length]; }
+function cageNum(c) { return CAGE_NUM[c] ? `(${CAGE_NUM[c]}) ` : ''; }
+
+// La pista va detrás de un botón: se despliega al pulsar (no spoilea la tarea
+// nada más abrirla) y las órdenes se leen en monoespaciado, que es código.
+function pistaHtml(pista) {
+  const id = 'pista' + Math.random().toString(36).slice(2, 8);
+  return `<p><button class="mini-btn" onclick="document.getElementById('${id}').classList.toggle('hidden')">💡 pista</button></p>` +
+    `<p class="muted hidden" id="${id}"><code>${esc(pista)}</code></p>`;
+}
+
 function renderLesson(room, lesson) {
   const L = lesson || room.lesson || { levels: [] };
   if (lesson) room.lesson = lesson;
@@ -3463,15 +3483,23 @@ function renderLesson(room, lesson) {
   document.getElementById('courseBox').classList.remove('hidden');
   document.getElementById('courseProg').textContent = `${hechos}/${levels.length}`;
   document.getElementById('courseProgInline').textContent = `${hechos}/${levels.length} niveles`;
-  document.getElementById('courseBar').style.width =
-    (levels.length ? Math.round(100 * hechos / levels.length) : 0) + '%';
+  // Barra didáctica: un trozo por nivel, cada uno con su color; la opacidad dice
+  // el estado (bloqueado tenue · abierto a medias · hecho lleno).
+  const bar = document.getElementById('courseBar');
+  bar.style.width = '100%';
+  bar.style.display = 'flex';
+  bar.style.background = 'transparent';
+  bar.innerHTML = levels.map((l, k) =>
+    `<span title="nivel ${l.n}" style="flex:1;background:${levelColor(l.n)};opacity:${
+      l.estado === 'abierto' ? .55 : l.estado === 'hecho' ? 1 : .22
+    };${k ? 'border-left:2px solid var(--bg)' : ''}"></span>`).join('');
   document.getElementById('courseTextBody').innerHTML = '';
   document.getElementById('courseText').hidden = true;
   const tasks = document.getElementById('courseTasks');
   tasks.hidden = false;
   // En la Shared cage el curso es la lección: sobran los botones del material cgAlpha.
   ['materialToggle', 'tasksToggle', 'ytLink'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
-  const jaulas = `🐦 Shared cage · jaulas: ${esc(((room.cages || []).map(c => c.name).join(' · ')) || '-')}`;
+  const jaulas = `🐦 Shared cage · jaulas: ${esc(((room.cages || []).map(c => cageNum(c.name) + c.name).join(' · ')) || '-')}`;
   if (!levels.length) {
     tasks.innerHTML = `<li class="lesson-title">🗺 ${esc(L.title || 'curso')}</li>
       <li class="lesson-jaulas">${jaulas}</li>
@@ -3485,7 +3513,7 @@ function renderLesson(room, lesson) {
   tasks.innerHTML =
     `<li class="lesson-title">🗺 ${esc(L.title || 'curso')}</li>
     <li class="lesson-map">` + levels.map(l => `
-      <span class="lv ${esc(l.estado || '')}" title="nivel ${l.n} · ${esc(l.cage || '')}">${
+      <span class="lv ${esc(l.estado || '')}" style="color:${levelColor(l.n)}" title="nivel ${l.n} · ${esc(l.cage || '')}">${
         l.estado === 'hecho' ? '✓' : l.estado === 'abierto' ? '▶' : '🔒'} ${l.n}</span>`).join('') + `</li>
     <li class="lesson-jaulas">${jaulas}</li>`
     + (abierto ? `
@@ -3493,7 +3521,7 @@ function renderLesson(room, lesson) {
         <strong>Nivel ${abierto.n} · ${esc(abierto.titulo || '')}</strong>
         <span class="muted"> · jaula ${esc(abierto.cage || '')}</span>
         <p>${esc(abierto.tarea || '')}</p>
-        ${abierto.pista ? `<p class="muted">💡 ${esc(abierto.pista)}</p>` : ''}
+        ${abierto.pista ? pistaHtml(abierto.pista) : ''}
         ${cageLink(abierto.cage, abierto.n)}
         <p class="muted" style="font-size:.8rem">Prueba en el terminal de esta sala: si la salida encaja, el nivel se abre solo.</p>
       </li>` : `
@@ -3507,7 +3535,7 @@ function cageLink(cage, nivel) {
   // El enlace lleva la tarea consigo: la jaula muestra el nivel (tarea, por qué, comandos)
   // y lo que se corra allí cuenta como intento en esta lección.
   const extra = nivel ? `&de=${encodeURIComponent((S.room || {}).id || '')}&nivel=${encodeURIComponent(nivel)}` : '';
-  return `<a class="mini-btn" href="/studying-room?room=${encodeURIComponent(c.room)}&prep=terminal,course${extra}" title="Abre la jaula con el terminal y la tarea listos">↪ ir a la jaula de ${esc(cage)}</a>`;
+  return `<a class="mini-btn" href="/studying-room?room=${encodeURIComponent(c.room)}&prep=terminal,course${extra}" title="Abre la jaula con el terminal y la tarea listos">↪ ir a la jaula de ${cageNum(cage)}${esc(cage)}</a>`;
 }
 
 // Abre la tarea de un nivel de la Shared cage dentro de la jaula a la que apunta el enlace.
@@ -3523,24 +3551,74 @@ async function abrirTarea(t) {
     const lv = (((d || {}).lesson || {}).levels || []).find(x => String(x.n) === String(nivel));
     const panel = document.getElementById('tareaPanel');
     if (!lv || !panel) return;
+    // la lista completa (sin contenido de los bloqueados) para ir atrás/adelante
+    S.tareaLesson = {de: de, n: lv.n, levels: ((d || {}).lesson || {}).levels || []};
     document.getElementById('tpTitle').textContent = 'Tarea ' + lv.n + ' · ' + (lv.titulo || '');
-    document.getElementById('tpCage').textContent = lv.cage ? lv.cage + "'s cage" : '';
+    document.getElementById('tpCage').textContent =
+      lv.cage ? cageNum(lv.cage) + lv.cage + "'s cage" : '';
+    // el marco del panel tiene el color de su nivel (el mismo de la barra y el mapa)
+    panel.style.borderColor = levelColor(lv.n);
+    const vecino = delta => (S.tareaLesson.levels || []).find(x => Number(x.n) === Number(lv.n) + delta);
+    const prev = vecino(-1), next = vecino(1);
+    // bloqueado = no se sirve: el botón se apaga en vez de abrir un nivel vacío
+    document.getElementById('tpPrev').disabled = !prev || prev.estado === 'locked';
+    document.getElementById('tpNext').disabled = !next || next.estado === 'locked';
     let html = `<p><b>La tarea:</b> ${esc(lv.tarea || '')}</p>`;
     if (lv.explica) html += `<p><b>Por qué:</b> ${esc(lv.explica)}</p>`;
     if ((lv.comandos || []).length) {
       html += `<p><b>Los comandos:</b></p><ul>` + lv.comandos.map(c => `<li>${esc(c)}</li>`).join('') + `</ul>`;
     }
-    if (lv.pista) html += `<p class="muted">💡 ${esc(lv.pista)}</p>`;
+    if (lv.pista) html += pistaHtml(lv.pista);
     document.getElementById('tpBody').innerHTML = html;
     // de aquí se acuerda de dónde vino: al correr código, el intento cuenta allí también
     S.sharedTask = {de: de, nivel: lv.n};
     panel.classList.remove('hidden');
+    if (typeof movableSetup === 'function') movableSetup('tareaPanel');
   } catch (e) {}
+}
+
+// ‹ / › del panel: solo entre niveles servidos (el bloqueado queda apagado).
+function tareaVecina(delta) {
+  const T = S.tareaLesson || {};
+  const n = Number(T.n) + delta;
+  const lv = (T.levels || []).find(x => Number(x.n) === n);
+  if (!lv || lv.estado === 'locked') return;
+  abrirTarea(T.de + ':' + n);
 }
 
 function cerrarTarea() {
   document.getElementById('tareaPanel').classList.add('hidden');
   S.sharedTask = null;
+}
+
+// Confeti breve al superar el nivel y vuelta a la Shared cage (si la tarea vino de allí)
+// para ver el mapa avanzado. Sin `de` no se navega: ya estás en la sala.
+function celebrate(de) {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:9999;overflow:hidden';
+  for (let k = 0; k < 80; k++) {
+    const p = document.createElement('i');
+    p.style.cssText = `position:absolute;left:${Math.random() * 100}%;top:-16px;width:8px;height:13px;` +
+      `background:${LEVEL_COLORS[k % LEVEL_COLORS.length]};border-radius:2px;` +
+      `transform:rotate(${Math.random() * 360}deg);` +
+      `animation:confettiFall ${1.1 + Math.random()}s ease-in forwards;animation-delay:${Math.random() * .4}s`;
+    box.appendChild(p);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 3000);
+  if (de) setTimeout(() => { location.href = '/studying-room?room=' + encodeURIComponent(de); }, 1800);
+}
+
+// «explique»: manda la petición al asistente, que relee su contexto (nivel, por qué,
+// comandos, perfil) y añade lo que no esté mencionado. La personalidad la ajusta el
+// arquitecto de la jaula o el usuario, así que aquí no se impone tono.
+function explicame() {
+  const ta = document.getElementById('chatInput');
+  ta.value = 'Explícame esta tarea con detalle y a mi nivel: qué escribo y qué significa cada cosa, ' +
+    'qué hace el curso mientras eso pasa, por qué esta puerta y qué mirar mientras la hago. ' +
+    'Usa lo que ya tienes en contexto y añade lo que no esté mencionado.';
+  ta.dispatchEvent(new Event('input'));
+  sendChat();
 }
 
 function toggleCourse() {
@@ -3658,7 +3736,6 @@ function renderBranchTabs(room) {
 }
 
 function terminalHtml(i, placeholder) {
-  const hasCourse = (S.room.steps || []).length;
   return `<div class="term-block" id="term${i}"><div class="term">
     <div class="term-head"><span><span class="dot" id="t${i}Dot"></span>🐍 Python · terminal (el asistente ve lo que escribes)</span>
       <span style="display:flex;gap:8px;align-items:center;"><span class="term-state" id="t${i}State"></span>
@@ -3685,7 +3762,6 @@ function terminalHtml(i, placeholder) {
       <button class="btn" onclick="runCode(${i})">▶ Ejecutar</button>
       <button class="btn ghost" onclick="clearCode(${i})">Limpiar</button>
       <button class="btn ghost" onclick="askAboutCode(${i})">Preguntar al asistente</button>
-      ${hasCourse ? `<button class="btn ghost" onclick="askProfessor(${i})">🪠 Estoy atascado</button>` : ''}
     </div>
   </div></div>`;
 }
@@ -3916,7 +3992,6 @@ async function copiarMaterial(i) {
 function updateCtx() {
   const b = S.room && S.room.branches[S.branch];
   const parts = [];
-  if (S.chapter) parts.push('cap. ' + S.chapter);
   if (S.concept) parts.push(S.concept.title);
   const label = b ? ((KIND[b.kind] || {}).label || 'Rama') : 'Sala';
   // El encabezado no repite «Apuntes»: la rama propia ya se identifica por sus migas.
@@ -4130,6 +4205,10 @@ async function runCode(i) {
     outEl.className = 'term-out' + (j.ok ? '' : ' err');
     dot.className = 'dot' + (j.ok ? '' : ' err');
     state.textContent = j.ok ? '' : 'error';
+    // nivel superado desde la jaula: confeti y vuelta al mapa de la Shared cage
+    if ((j.lesson_origen && j.lesson_origen.passed) || (j.lesson && j.lesson.passed)) {
+      celebrate((S.sharedTask || {}).de || '');
+    }
     S.lastRun[i] = {code, output: txt};
     studyBroadcastTerm(i);
     if (S.tarea && S.tarea.id) {
@@ -4537,21 +4616,6 @@ function toggleFileBar(i) {
   document.querySelectorAll('.file-bar').forEach(bar => applyFileBar(bar.id.replace('fileBar', '')));
 }
 
-function askProfessor(i) {
-  const code = codeValue(i);
-  const out = document.getElementById('t' + i + 'Out').textContent;
-  const room = S.room || {};
-  const steps = (room.steps || []).map((s, n) => `${n + 1}. ${s}`).join('\n');
-  const done = (room.done || []).join('; ') || 'none yet';
-  document.getElementById('chatInput').value =
-    (code.trim()
-      ? `I'm stuck with this code. My code:\n\n${code.slice(0, 1200)}\n\nIts output: ${(out || '(nothing yet)').slice(0, 600)}\n\n`
-      : `I'm stuck and I don't know how to start. `) +
-    `Give me a hint first, not the full solution. If I ask again or say I give up, then show me the completed task, step by step, and explain it.\n\n` +
-    `Course: ${room.name || ''}\nTasks:\n${steps}\nAlready done: ${done}`;
-  document.getElementById('chatInput').focus();
-}
-
 function askAboutCode(i) {
   const code = codeValue(i);
   if (!code.trim()) { addMsg('err', 'El terminal está vacío: escribe código primero.'); return; }
@@ -4566,7 +4630,9 @@ function _consultaBox(c) {
   const det = document.createElement('details');
   det.className = 'consulta';
   const sum = document.createElement('summary');
-  sum.textContent = `🔎 consulta a ${c.expert}: ${c.question}`;
+  // modelo y tiempo de la consulta (los da el servidor junto con la respuesta)
+  const meta = [c.model, c.latency_ms ? (c.latency_ms / 1000).toFixed(1) + ' s' : ''].filter(Boolean).join(' · ');
+  sum.textContent = `🔎 consulta a ${c.expert}${meta ? ' · ' + meta : ''}: ${c.question}`;
   det.appendChild(sum);
   const ans = document.createElement('div');
   ans.className = 'consulta-answer';

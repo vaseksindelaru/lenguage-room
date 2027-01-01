@@ -258,7 +258,7 @@ function movableSetup(id) {
 
 // prepara todos los paneles movibles de la sala (el vídeo ya tiene lo suyo)
 function movableSetupAll() {
-  const ids = ['courseBox', 'pageBox', 'chatBox', 'archBox', 'promptBox', 'learnerBox'];
+  const ids = ['courseBox', 'pageBox', 'chatBox', 'archBox', 'promptBox', 'learnerBox', 'tareaPanel'];
   document.querySelectorAll('.term-block').forEach((el) => { if (el.id) ids.push(el.id); });
   ids.forEach(movableSetup);
   window.addEventListener('resize', () => ids.forEach((id) => {
