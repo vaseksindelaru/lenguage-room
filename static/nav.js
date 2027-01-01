@@ -343,6 +343,9 @@
             document.body.classList.toggle('krk9-nav-hidden', hidden);
             try { localStorage.setItem(STORAGE_KEY, hidden ? '1' : '0'); } catch (e) {}
             updateHeightVar(hidden);
+            // La esquina cambia de tamaño al ocultar/mostrar la barra: la fila de migas
+            // vuelve a reservar su ancho (marcarEsquina se define más abajo).
+            if (window.krk9MarcarEsquina) window.krk9MarcarEsquina();
         }
 
         document.getElementById('krk9-nav-hide').addEventListener('click', () => applyHidden(true));
@@ -451,7 +454,8 @@
         showBtn.addEventListener('click', () => applyHidden(false));
 
         // La esquina del dashboard flota sobre la primera fila del contenido: la fila
-        // de migas (con su buscador) reserva su ancho para que nada quede debajo.
+        // de migas (con su buscador) se estira hasta los bordes de la ventana y reserva
+        // el ancho de la esquina para que nada quede debajo.
         const marcarEsquina = () => {
             const ids = ['krk9-bell', 'krk9-lang-btn', 'krk9-radio-mute', 'krk9-nav-hide', 'krk9-nav-show'];
             const xs = ids.map(id => {
@@ -460,10 +464,24 @@
                 return r && r.width ? r.left : Infinity;
             });
             const fila = document.querySelector('.crumb-row');
-            const minX = Math.min(...xs);
-            const reserva = fila && isFinite(minX)
-                ? Math.max(0, Math.round(fila.getBoundingClientRect().right - minX + 10)) : 0;
-            document.documentElement.style.setProperty('--krk9-esquina', reserva + 'px');
+            const vw = document.documentElement.clientWidth;   // sin la barra de desplazamiento
+            // Con la barra oculta la esquina queda vacía (el ☰ Menú vive en la fila).
+            const minX = document.body.classList.contains('krk9-nav-hidden') ? Infinity : Math.min(...xs);
+            const reserva = fila && isFinite(minX) ? Math.max(0, Math.round(vw - minX + 10)) : 0;
+            // Cuánto le falta a la fila para tocar los bordes: se mide sobre su contenedor
+            // (.wrap, con su margen automático), no sobre la fila ya estirada.
+            const caja = fila && (fila.closest('.wrap') || fila.parentElement);
+            let izq = 0, der = 0;
+            if (caja) {
+                const cr = caja.getBoundingClientRect();
+                const s = getComputedStyle(caja);
+                izq = Math.max(0, Math.round(cr.left + parseFloat(s.paddingLeft || 0)));
+                der = Math.max(0, Math.round(vw - (cr.right - parseFloat(s.paddingRight || 0))));
+            }
+            const raiz = document.documentElement.style;
+            raiz.setProperty('--krk9-esquina', reserva + 'px');
+            raiz.setProperty('--krk9-fila-izq', izq + 'px');
+            raiz.setProperty('--krk9-fila-der', der + 'px');
         };
         marcarEsquina();
         window.krk9MarcarEsquina = marcarEsquina;  // la sala la vuelve a medir al abrirse

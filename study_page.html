@@ -631,16 +631,29 @@
               color:#a9e3b2; background:#080a10; }
   .term-out.err { color:#ff9c94; }
   .term-out:empty { display:none; }
-  /* migas y buscador en la misma fila: el buscador ocupa el hueco libre y la
-     fila reserva a la derecha el ancho de la esquina del dashboard (--krk9-esquina,
-     que mide nav.js) para que el buscador no quede debajo */
-  .crumb-row { display:flex; align-items:center; gap:10px; flex-wrap:nowrap;
-                padding-right: var(--krk9-esquina, 0px); }
-  .crumb-row #crumb { flex:1 1 auto; min-width:0; overflow:hidden; white-space:nowrap;
+  /* el ☰ Menú vive en la fila de herramientas (vt-nav-menu), no en la esquina */
+  #krk9-nav-show { display:none !important; }
+  /* fila simétrica: migas a la izquierda · buscador en el centro ocupando el
+     hueco · selector a la derecha; todo con la misma altura */
+  .crumb-row { display:flex; align-items:center; gap:10px; flex-wrap:nowrap; height:34px;
+                margin-left: calc(-1 * var(--krk9-fila-izq, 0px));
+                margin-right: calc(-1 * var(--krk9-fila-der, 0px));
+                padding-left: min(20px, var(--krk9-fila-izq, 0px)); box-sizing: border-box;
+                padding-right: calc(min(20px, var(--krk9-fila-izq, 0px)) + var(--krk9-esquina, 0px)); }
+  .crumb-row #crumb { flex:1 1 auto; min-width:0; overflow:hidden; white-space:nowrap; margin:0;
                       display:flex; flex-wrap:nowrap; align-items:center; gap:6px; }
-  .room-search { padding: 0; }
-  .crumb-row .room-search { flex:0 1 340px; min-width:140px; }
-  .room-search input { width: 100%; max-width: 520px; padding: 6px 10px; border-radius: 8px;
+  /* el nombre del padre (ar49, lila…) va opaco y sin cursiva */
+  .cage-parent { opacity:.5; font-style:normal; }
+  /* la descripción de la jaula se queda a la izquierda; el selector y el buscador
+     se separan a la derecha */
+  .crumb-row .room-tools { margin-left:auto; }
+  .room-search { padding: 0; display:flex; align-items:center; }
+  .crumb-row .room-search { flex:1 1 auto; min-width:160px; max-width:none; }
+  /* en ventanas estrechas el buscador cede espacio para que el selector quepa entero */
+  @media (max-width: 900px) { .crumb-row .room-search { min-width: 120px; } }
+  .crumb-row .room-tools select { height:32px; padding:0 8px; border-radius:8px;
+                                  border:1px solid var(--line); background:var(--panel); color:var(--text); font:inherit; }
+  .room-search input { width: 100%; height:32px; padding: 0 10px; border-radius: 8px;
                        border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; }
   .sr-group { margin: 6px 0 0; font-size: .82rem; max-width: 720px; }
   .sr-item { margin: 2px 0 0 12px; }
@@ -1788,11 +1801,14 @@ async function openSearchLesson(id) {
 }
 
 function renderCrumb(room) {
-  const opts = S.rooms.map(r => `<option value="${esc(r.id)}" ${r.id === room.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
+  // El selector empieza siempre en «Cambiar de sala…»: el nombre de la sala ya
+  // está en la miga (3/ lara's cage .ar49) y repetirlo al lado no aporta.
+  const opts = S.rooms.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
   document.getElementById('crumb').innerHTML =
     `<a href="/studying-room?home=1${WIN_MODE ? '&win=' + WIN_MODE : ''}${WIN_PERSIST ? '&persist=1' : ''}">← Cage Classrooms</a>
      <span class="sep">/</span>
-     <strong>${esc(room.icon || '🎓')} ${esc(room.name)}</strong>
+     <strong>${esc(room.icon || '🎓')} ${room.num ? esc(room.num) + '/ ' : ''}${esc(room.name)}</strong>
+     ${room.parent ? `<span class="cage-parent">.${esc(room.parent)}</span>` : ''}
      <span class="room-tools">
        <select onchange="if(this.value) location.href=roomUrl(this.value)">
          <option value="">Cambiar de sala…</option>${opts}
@@ -1861,7 +1877,9 @@ function renderViewTools(room) {
      title="Pide al evaluador un examen corto del tema y que puntúe" data-i18n="study.evaluate">🎯 Evaluar</button>
    <button id="vt-arch" class="vt-action" onclick="toggleArchitect()"
      title="Room's architect · Mejorar esta sala con el arquitecto: combinar ramas, diseño, prompt, pasos"
-     aria-expanded="false">🏛 Arquitecto</button>`;
+     aria-expanded="false">🏛 Arquitecto</button>
+   <button id="vt-nav-menu" class="vt-action" onclick="document.getElementById('krk9-nav-show').click()"
+     title="Menú del dashboard · mostrar la barra de navegación">☰ Menú</button>`;
   applyView();
   syncRoomActions();
   fanHoverIntent();

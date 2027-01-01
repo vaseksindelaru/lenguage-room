@@ -70,9 +70,6 @@
 
         const show = () => {
             clearTimeout(hideTimer);
-            // Con la barra oculta no se abre nada: el panel quedaría en la esquina,
-            // debajo del botón ☰ Menú que desoculta el dashboard.
-            if (document.body.classList.contains('krk9-nav-hidden')) return;
             // Solo un submenú abierto a la vez.
             document.querySelectorAll('.krk9-submenu.open').forEach(p => { if (p !== panel) p.classList.remove('open'); });
             if (!built) {
@@ -92,7 +89,12 @@
                 }, window.innerWidth);
             const ancho = panel.offsetWidth || 250;
             panel.style.left = Math.max(8, Math.min(rect.left, esquina - 12 - ancho)) + 'px';
-            panel.style.top = (rect.bottom + 4) + 'px';
+            // El panel se abre por debajo del dashboard, nunca encima de él; con la barra
+            // oculta, desde el extremo superior de la página.
+            const barra = document.querySelector('.top-nav');
+            const oculta = document.body.classList.contains('krk9-nav-hidden');
+            const borde = !oculta && barra ? barra.getBoundingClientRect().bottom : 0;
+            panel.style.top = Math.max(oculta ? 4 : rect.bottom + 4, borde + 4) + 'px';
             panel.classList.add('open');
         };
         const hide = () => { hideTimer = setTimeout(() => panel.classList.remove('open'), 180); };

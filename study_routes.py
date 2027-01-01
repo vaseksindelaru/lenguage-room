@@ -51,6 +51,26 @@ LESSON_REVIEWERS = {"python": ["jenny"], "cgalpha": ["lila"], "cgalpha-naf": ["l
 # El Aula del dashboard resume las tres jaulas (asistente ↔ experta).
 AULA_ENABLED = os.environ.get("KRK9_AULA", "1") != "0"
 CAGES = (("cgalpha", "Alice", "Lila"), ("python", "Jessy", "Jenny"), ("sr-3943aa9a", "Lara", "AR49"))
+# Número de cada jaula y LLM padre al que consulta (se muestra junto al nombre: «3/ lara's cage .ar49»).
+CAGE_NUM = {"lara": 3, "alice": 1, "jessy": 2}
+CAGE_PARENT = {"lara": "ar49", "alice": "lila", "jessy": "jenny"}
+
+
+def _cage_tag(room: Dict[str, Any]) -> Dict[str, str]:
+    """Número y padre de una jaula para la fila de migas.
+
+    En una jaula normal: num «3», parent «ar49». En la compartida, el conjunto:
+    num «(1,2,3)» y parent «lila·jenny·ar49», en el mismo orden.
+    """
+    cages = [c.get("name", "") for c in (room.get("cages") or [])] if room.get("type") == "mixed-cage" else []
+    if not cages:
+        cages = [c.lower() for rid, c, _p in CAGES if rid == room.get("id")]
+    cages = sorted([c for c in cages if c in CAGE_NUM], key=lambda c: CAGE_NUM[c])
+    if not cages:
+        return {}
+    nums = [str(CAGE_NUM[c]) for c in cages]
+    num = nums[0] if len(nums) == 1 else "(" + ",".join(nums) + ")"
+    return {"num": num, "parent": "·".join(CAGE_PARENT[c] for c in cages)}
 # Repaso espaciado: una lección leída vuelve a los 1, 3, 7 y 21 días (ajustable).
 REPASO_ENABLED = os.environ.get("KRK9_REPASO", "1") != "0"
 REPASO_DAYS = [int(x) for x in os.environ.get("KRK9_REPASO_DIAS", "1,3,7,21").split(",") if x.strip().isdigit()] or [1, 3, 7, 21]
@@ -529,6 +549,7 @@ def _normalize_room(room: Dict[str, Any]) -> Dict[str, Any]:
         sec = r.get("section") if r.get("section") in BRANCH_KINDS else "cg"
         r["branches"] = [_branch(sec, r.get("name", ""), r.get("chapter", ""), r.get("material", ""))]
     r["specialty"] = r.get("specialty") or _specialty(r["branches"])
+    r.update(_cage_tag(r))  # num y parent para la fila de migas («3/ lara's cage .ar49»)
     return r
 
 
