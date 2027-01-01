@@ -90,11 +90,16 @@
             const ancho = panel.offsetWidth || 250;
             panel.style.left = Math.max(8, Math.min(rect.left, esquina - 12 - ancho)) + 'px';
             // El panel se abre por debajo del dashboard, nunca encima de él; con la barra
-            // oculta, desde el extremo superior de la página.
+            // oculta, desde el extremo superior. Y nunca tapa el menú de la jaula (migas
+            // + fila de herramientas), que sigue siendo clicable encima del panel.
             const barra = document.querySelector('.top-nav');
             const oculta = document.body.classList.contains('krk9-nav-hidden');
             const borde = !oculta && barra ? barra.getBoundingClientRect().bottom : 0;
-            panel.style.top = Math.max(oculta ? 4 : rect.bottom + 4, borde + 4) + 'px';
+            const filas = ['.crumb-row', '#viewTools']
+                .map(sel => document.querySelector(sel))
+                .filter(e => e && e.getBoundingClientRect().height);
+            const bajoCage = filas.length ? Math.max(...filas.map(e => e.getBoundingClientRect().bottom)) : 0;
+            panel.style.top = Math.max(oculta ? 4 : rect.bottom + 4, borde + 4, bajoCage + 6) + 'px';
             panel.classList.add('open');
         };
         const hide = () => { hideTimer = setTimeout(() => panel.classList.remove('open'), 180); };

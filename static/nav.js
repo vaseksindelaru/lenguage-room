@@ -204,7 +204,7 @@
             .krk9-nav-show.visible { display: inline-flex; }
             .top-nav .nav-links a.has-sub::after { content: '▾'; margin-left: 4px; font-size: .62rem; opacity: .7; }
             .krk9-submenu {
-                position: fixed; z-index: 1002; width: 250px; max-height: 340px; overflow-y: auto;
+                position: fixed; z-index: 1000; width: 250px; max-height: 340px; overflow-y: auto;
                 background: #10152b; border: 1px solid #3b4275; border-radius: 10px;
                 box-shadow: 0 10px 30px rgba(0,0,0,.5); padding: 6px;
                 display: none; font-size: .8rem;
@@ -341,6 +341,8 @@
             host.classList.toggle('krk9-hidden', hidden);
             showBtn.classList.toggle('visible', hidden);
             document.body.classList.toggle('krk9-nav-hidden', hidden);
+            // Al ocultar el dashboard vuelve el menú de la jaula (☰ Menú lo había plegado).
+            if (hidden) document.querySelectorAll('.crumb-row').forEach(f => f.classList.remove('hidden'));
             try { localStorage.setItem(STORAGE_KEY, hidden ? '1' : '0'); } catch (e) {}
             updateHeightVar(hidden);
             // La esquina cambia de tamaño al ocultar/mostrar la barra: la fila de migas
@@ -494,6 +496,8 @@
 
         let initiallyHidden = false;
         try { initiallyHidden = localStorage.getItem(STORAGE_KEY) === '1'; } catch (e) {}
+        // Páginas que arrancan con el dashboard plegado (la jaula: su menú va arriba y basta).
+        if (document.body.hasAttribute('data-nav-inicio-oculto')) initiallyHidden = true;
         applyHidden(initiallyHidden);
         requestAnimationFrame(() => updateHeightVar(initiallyHidden));
 

@@ -96,7 +96,7 @@
   /* autohide: la fila se oculta y reaparece al acercar el cursor al borde superior
      (como los paneles XFCE en modo «ocultar automáticamente»). Se queda visible
      mientras el cursor está sobre ella o el foco de teclado está dentro. */
-  .view-tools.autohide { position:fixed; top:0; left:0; right:0; z-index:1003;
+  .view-tools.autohide { position:fixed; top:0; left:0; right:0; z-index:1000;
     margin:0; padding:8px 14px; align-items:center;
     background:var(--bg, #16171d); border-bottom:1px solid var(--line);
     box-shadow:0 4px 14px rgba(0,0,0,.35);
@@ -713,7 +713,7 @@
   .cm-s-default .CodeMirror-activeline-background { background:rgba(88,101,242,.08); }
 </style>
 </head>
-<body>
+<body data-nav-inicio-oculto>
 <div id="top-nav" data-active="study"></div>
 <div class="wrap">
 
@@ -1800,6 +1800,17 @@ async function openSearchLesson(id) {
   } catch (e) { view.classList.remove('hidden'); view.textContent = 'Error de red al abrir la lección.'; }
 }
 
+// ☰ Menú del dashboard: al abrirlo se pliega el menú de la jaula (migas, selector y
+// buscador) y el dashboard queda por encima de todo; al ocultarlo (👁) la fila vuelve.
+function navMenuClick() {
+  const fila = document.querySelector('.crumb-row');
+  const herramientas = document.getElementById('viewTools');
+  const oculta = document.body.classList.contains('krk9-nav-hidden');
+  if (fila) fila.classList.toggle('hidden', oculta);
+  if (oculta && herramientas) herramientas.classList.remove('shown');
+  document.getElementById(oculta ? 'krk9-nav-show' : 'krk9-nav-hide').click();
+}
+
 function renderCrumb(room) {
   // El selector empieza siempre en «Cambiar de sala…»: el nombre de la sala ya
   // está en la miga (3/ lara's cage .ar49) y repetirlo al lado no aporta.
@@ -1878,7 +1889,7 @@ function renderViewTools(room) {
    <button id="vt-arch" class="vt-action" onclick="toggleArchitect()"
      title="Room's architect · Mejorar esta sala con el arquitecto: combinar ramas, diseño, prompt, pasos"
      aria-expanded="false">🏛 Arquitecto</button>
-   <button id="vt-nav-menu" class="vt-action" onclick="document.getElementById('krk9-nav-show').click()"
+   <button id="vt-nav-menu" class="vt-action" onclick="navMenuClick()"
      title="Menú del dashboard · mostrar la barra de navegación">☰ Menú</button>`;
   applyView();
   syncRoomActions();
